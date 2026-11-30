@@ -30,3 +30,7 @@ public/.well-known
 /.zed
 .DS_Store
 Thumbs.db
+/bootstrap/ssr
+.phpactor.json
+npm-debug.log
+/.vscode
