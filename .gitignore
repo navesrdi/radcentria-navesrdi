@@ -1,0 +1,32 @@
+# secrets / local
+.env
+.env.backup
+.env.production
+docs/*.local.md
+
+# database
+database/*.sqlite*
+
+# dependencies
+/node_modules
+/vendor
+
+# well-known (AutoSSL)
+/.well-known
+public/.well-known
+
+# laravel
+/public/hot
+/public/storage
+/storage/*.key
+/storage/pail
+.phpunit.result.cache
+.phpunit.cache
+/auth.json
+
+# editors / OS
+/.idea
+/.fleet
+/.zed
+.DS_Store
+Thumbs.db
