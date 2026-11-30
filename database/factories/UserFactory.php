@@ -29,7 +29,19 @@ class UserFactory extends Factory
             'email_verified_at' => now(),
             'password' => static::$password ??= Hash::make('password'),
             'remember_token' => Str::random(10),
+            'role' => \App\Enums\Role::Patient,
+            'is_demo' => false,
         ];
+    }
+
+    public function role(\App\Enums\Role $role): static
+    {
+        return $this->state(fn () => ['role' => $role]);
+    }
+
+    public function demo(): static
+    {
+        return $this->state(fn () => ['is_demo' => true]);
     }
 
     /**

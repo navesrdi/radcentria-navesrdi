@@ -1,33 +1,55 @@
-import { PlaceholderPattern } from '@/components/ui/placeholder-pattern';
 import AppLayout from '@/layouts/app-layout';
-import { type BreadcrumbItem } from '@/types';
-import { Head } from '@inertiajs/react';
+import { roleMeta } from '@/lib/roles';
+import { type BreadcrumbItem, type Role, type SharedData } from '@/types';
+import { Head, usePage } from '@inertiajs/react';
 
-const breadcrumbs: BreadcrumbItem[] = [
-    {
-        title: 'Dashboard',
-        href: '/dashboard',
-    },
-];
+const breadcrumbs: BreadcrumbItem[] = [{ title: 'Home', href: '/dashboard' }];
+
+interface DashboardProps {
+    role: Role;
+    roleLabel: string;
+    institution: { name: string; presetLabel: string; presetSummary: string } | null;
+    [key: string]: unknown;
+}
 
 export default function Dashboard() {
+    const { auth } = usePage<SharedData>().props;
+    const { role, roleLabel, institution } = usePage<DashboardProps>().props;
+    const meta = roleMeta[role];
+    const Icon = meta.icon;
+
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title="Dashboard" />
-            <div className="flex h-full flex-1 flex-col gap-4 rounded-xl p-4">
-                <div className="grid auto-rows-min gap-4 md:grid-cols-3">
-                    <div className="border-sidebar-border/70 dark:border-sidebar-border relative aspect-video overflow-hidden rounded-xl border">
-                        <PlaceholderPattern className="absolute inset-0 size-full stroke-neutral-900/20 dark:stroke-neutral-100/20" />
-                    </div>
-                    <div className="border-sidebar-border/70 dark:border-sidebar-border relative aspect-video overflow-hidden rounded-xl border">
-                        <PlaceholderPattern className="absolute inset-0 size-full stroke-neutral-900/20 dark:stroke-neutral-100/20" />
-                    </div>
-                    <div className="border-sidebar-border/70 dark:border-sidebar-border relative aspect-video overflow-hidden rounded-xl border">
-                        <PlaceholderPattern className="absolute inset-0 size-full stroke-neutral-900/20 dark:stroke-neutral-100/20" />
+            <Head title="Home" />
+            <div className="flex flex-1 flex-col gap-6 p-4 lg:p-6">
+                <div className="flex items-start gap-4 rounded-xl border bg-white p-5 dark:bg-neutral-900">
+                    <span className="bg-brand-navy flex size-11 shrink-0 items-center justify-center rounded-lg text-teal-300">
+                        <Icon className="size-5" aria-hidden="true" />
+                    </span>
+                    <div>
+                        <h1 className="text-xl font-semibold">Welcome, {auth.user?.name}</h1>
+                        <p className="text-muted-foreground text-sm">
+                            Signed in as <strong className="text-foreground font-medium">{roleLabel}</strong>
+                            {institution && (
+                                <>
+                                    {' '}
+                                    at <strong className="text-foreground font-medium">{institution.name}</strong>
+                                </>
+                            )}
+                        </p>
+                        {institution && (
+                            <p className="text-muted-foreground mt-2 text-sm">
+                                <span className="bg-accent text-accent-foreground mr-2 rounded-full px-2 py-0.5 text-xs font-medium">
+                                    {institution.presetLabel}
+                                </span>
+                                {institution.presetSummary}
+                            </p>
+                        )}
                     </div>
                 </div>
-                <div className="border-sidebar-border/70 dark:border-sidebar-border relative min-h-[100vh] flex-1 rounded-xl border md:min-h-min">
-                    <PlaceholderPattern className="absolute inset-0 size-full stroke-neutral-900/20 dark:stroke-neutral-100/20" />
+
+                <div className="text-muted-foreground rounded-xl border border-dashed p-8 text-center text-sm">
+                    Your {roleLabel.toLowerCase()} workspace ({meta.blurb.toLowerCase()}) is being built.
                 </div>
             </div>
         </AppLayout>

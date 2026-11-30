@@ -1,0 +1,29 @@
+<?php
+
+return [
+    // Product name is configurable and is not proof of trademark clearance.
+    'product_name' => env('APP_NAME', 'RadCentria'),
+
+    'tagline' => 'One patient. One journey. One connected care team.',
+
+    // One-click role entry for synthetic demo users. Never enable with real data.
+    'demo_mode' => (bool) env('DEMO_MODE', false),
+
+    'banner' => 'RSNA Hackathon prototype • Synthetic data only • Not for clinical use.',
+
+    'repository_url' => env('REPOSITORY_URL', 'https://github.com/navesrdi/radcentria-navesrdi'),
+
+    'ai' => [
+        'api_key' => env('ANTHROPIC_API_KEY'),
+        'model' => env('ANTHROPIC_MODEL', 'claude-sonnet-5-5'),
+        'model_fast' => env('ANTHROPIC_MODEL_FAST', 'claude-haiku-5-5'),
+        'timeout' => (int) env('ANTHROPIC_TIMEOUT', 20),
+        'daily_call_cap' => (int) env('AI_DAILY_CALL_CAP', 500),
+        'session_call_cap' => (int) env('AI_SESSION_CALL_CAP', 60),
+    ],
+
+    'siim' => [
+        'api_key' => env('SIIM_API_KEY'),
+        'fhir_base_url' => env('SIIM_FHIR_BASE_URL', 'https://hackathon.siim.org/fhir/'),
+    ],
+];

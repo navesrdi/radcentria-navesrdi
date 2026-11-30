@@ -91,9 +91,9 @@ export default function Login({ status, canResetPassword }: LoginProps) {
                 </div>
 
                 <div className="text-muted-foreground text-center text-sm">
-                    Don't have an account?{' '}
-                    <TextLink href={route('register')} tabIndex={5}>
-                        Sign up
+                    Judges and visitors: use one-click demo entry on the{' '}
+                    <TextLink href={route('home')} tabIndex={5}>
+                        home page
                     </TextLink>
                 </div>
             </form>

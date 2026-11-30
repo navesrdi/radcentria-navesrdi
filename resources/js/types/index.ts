@@ -23,7 +23,9 @@ export interface NavItem {
 
 export interface SharedData {
     name: string;
-    quote: { message: string; author: string };
+    tagline: string;
+    banner: string;
+    demoMode: boolean;
     auth: Auth;
     [key: string]: unknown;
 }
@@ -33,8 +35,13 @@ export interface User {
     name: string;
     email: string;
     avatar?: string;
+    title?: string | null;
     email_verified_at: string | null;
-    created_at: string;
-    updated_at: string;
+    role: Role;
+    roleLabel: string;
+    institution: string | null;
+    isDemo: boolean;
     [key: string]: unknown; // This allows for additional properties...
 }
+
+export type Role = 'patient' | 'nurse' | 'technologist' | 'radiologist' | 'admin';

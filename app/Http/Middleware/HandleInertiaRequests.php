@@ -2,7 +2,6 @@
 
 namespace App\Http\Middleware;
 
-use Illuminate\Foundation\Inspiring;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -36,14 +35,24 @@ class HandleInertiaRequests extends Middleware
      */
     public function share(Request $request): array
     {
-        [$message, $author] = str(Inspiring::quotes()->random())->explode('-');
-
         return array_merge(parent::share($request), [
             ...parent::share($request),
             'name' => config('app.name'),
-            'quote' => ['message' => trim($message), 'author' => trim($author)],
+            'tagline' => config('radcentria.tagline'),
+            'banner' => config('radcentria.banner'),
+            'demoMode' => (bool) config('radcentria.demo_mode'),
             'auth' => [
-                'user' => $request->user(),
+                'user' => $request->user() ? [
+                    'id' => $request->user()->id,
+                    'name' => $request->user()->name,
+                    'title' => $request->user()->title,
+                    'email' => $request->user()->email,
+                    'email_verified_at' => $request->user()->email_verified_at,
+                    'role' => $request->user()->role->value,
+                    'roleLabel' => $request->user()->role->label(),
+                    'institution' => $request->user()->institution?->name,
+                    'isDemo' => $request->user()->is_demo,
+                ] : null,
             ],
         ]);
     }
