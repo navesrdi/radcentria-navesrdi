@@ -57,7 +57,8 @@ function FactRow({ item, caseId, version, canEdit }: { item: FactItem; caseId: n
                     </div>
                     {cur && (
                         <p className="text-muted-foreground mt-0.5 text-xs">
-                            {cur.author ? `${cur.author.name} (${cur.author.role})` : cur.sourceDetail ?? 'System'} · {formatDateTime(cur.createdAt)}
+                            {cur.author ? `${cur.author.name} (${cur.author.role})` : cur.sourceDetail ?? 'System'}
+                            {cur.source === 'imported' && cur.author && cur.sourceDetail ? ` · Imported · ${cur.sourceDetail}` : ''} · {formatDateTime(cur.createdAt)}
                             {cur.note ? ` · “${cur.note}”` : ''}
                         </p>
                     )}

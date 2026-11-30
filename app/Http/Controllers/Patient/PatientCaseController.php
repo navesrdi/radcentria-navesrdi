@@ -81,13 +81,14 @@ class PatientCaseController extends Controller
     public function confirmDraft(Request $request, ImagingCase $case, CaseFact $fact, FactService $facts): RedirectResponse
     {
         Gate::authorize('answerIntake', $case);
-        $data = $request->validate(['version' => ['required', 'integer'], 'accept' => ['required', 'boolean']]);
+        // The draft id identifies exactly what is confirmed, so no case-version check is needed here.
+        $data = $request->validate(['accept' => ['required', 'boolean']]);
         abort_unless($fact->imaging_case_id === $case->id && $fact->status === 'draft', 404);
         if ($case->state !== CaseState::Draft) {
             throw new WorkflowException('Your pre-screening was already submitted.');
         }
         if ($data['accept']) {
-            $facts->confirmDraft($case, $fact, $request->user(), (int) $data['version']);
+            $facts->confirmDraft($case, $fact, $request->user());
         } else {
             $fact->status = 'rejected';
             $fact->save();

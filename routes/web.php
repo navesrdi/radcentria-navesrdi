@@ -8,6 +8,7 @@ use App\Http\Controllers\HomeController;
 use App\Http\Controllers\LandingController;
 use App\Http\Controllers\Patient\PatientCaseController;
 use App\Http\Controllers\Staff\CaseController;
+use App\Http\Controllers\Staff\FhirController;
 use App\Http\Controllers\Staff\LibraryController;
 use App\Http\Controllers\Staff\PassportController;
 use App\Http\Controllers\Staff\WorklistController;
@@ -51,6 +52,12 @@ Route::middleware(['auth'])->group(function () {
         Route::post('passport/redeem', [PassportController::class, 'redeem'])->middleware('throttle:20,1')->name('passport.redeem');
         Route::get('protocols', [LibraryController::class, 'protocols'])->name('protocols');
         Route::get('evidence', [LibraryController::class, 'evidence'])->name('evidence');
+    });
+
+    // SIIM FHIR import (nursing intake).
+    Route::middleware('role:nurse')->group(function () {
+        Route::get('fhir', [FhirController::class, 'index'])->name('fhir.index');
+        Route::post('fhir/import', [FhirController::class, 'import'])->middleware('throttle:10,1')->name('fhir.import');
     });
 
     // Institution admin.

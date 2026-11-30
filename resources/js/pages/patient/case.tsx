@@ -124,6 +124,11 @@ export default function PatientCase() {
     const required = p.questions.filter((q) => q.required).length;
     const reload = () => router.reload({ only: ['messages', 'questions', 'drafts', 'urgent', 'case'] });
 
+    const confirmDraft = (id: number, accept: boolean) => {
+        setSaving(`draft-${id}`);
+        router.post(route('patient.drafts.confirm', [c.id, id]), { accept }, { preserveScroll: true, onFinish: () => setSaving(null) });
+    };
+
     const save = (key: string, value: string) => {
         setSaving(key);
         router.post(route('patient.intake', c.id), { version: c.version, items: [{ key, value }] }, { preserveScroll: true, onFinish: () => setSaving(null) });
@@ -173,10 +178,10 @@ export default function PatientCase() {
                                             <span className="font-medium">{d.label}:</span> {formatValue(d.value)}
                                         </span>
                                         <span className="flex gap-1.5">
-                                            <Button size="sm" onClick={() => router.post(route('patient.drafts.confirm', [c.id, d.id]), { version: c.version, accept: true }, { preserveScroll: true })}>
+                                            <Button size="sm" disabled={saving !== null} onClick={() => confirmDraft(d.id, true)}>
                                                 That's right
                                             </Button>
-                                            <Button size="sm" variant="outline" onClick={() => router.post(route('patient.drafts.confirm', [c.id, d.id]), { version: c.version, accept: false }, { preserveScroll: true })}>
+                                            <Button size="sm" variant="outline" disabled={saving !== null} onClick={() => confirmDraft(d.id, false)}>
                                                 Not right
                                             </Button>
                                         </span>

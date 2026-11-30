@@ -59,7 +59,7 @@ Variables marked "default" can be omitted; the app uses the value shown.
 | Purpose | Command |
 |---|---|
 | Restore the synthetic demo seed (drops all data) | `cd ~/radcentria.navesrdi.com && php artisan demo:reset` (or the button in Admin) |
-| Check SIIM reachability from the server (no key needed; expect HTTP 403 without a key) | `curl -s -o /dev/null -w '%{http_code}\n' https://hackathon.siim.org/fhir/metadata` |
+| Check SIIM FHIR from the server (after pasting `SIIM_API_KEY` and running `deploy.sh`) | `cd ~/radcentria.navesrdi.com && php artisan siim:check` |
 
 ## 5. After each deploy (from the PC, Git Bash)
 
@@ -73,4 +73,4 @@ Checks HTTPS 200, banner present, no debug output, `/.env` not served, HTTP→HT
 
 | Date (BRT) | Change | Action needed |
 |---|---|---|
-| 2026-11-30 | Initial app (Phases 0–2) | First deploy (§1), then paste `ANTHROPIC_API_KEY` and run `deploy.sh` |
+| 2026-11-30 | Initial app (Phases 0–3) | First deploy (§1), then paste `ANTHROPIC_API_KEY` (and `SIIM_API_KEY` when available) and run `deploy.sh` |

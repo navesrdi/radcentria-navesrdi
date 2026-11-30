@@ -1,0 +1,43 @@
+{
+  "_note": "OFFLINE FIXTURES — written locally in the shape of FHIR R5 Patient/ImagingStudy resources. NOT retrieved from the SIIM server. Synthetic data only.",
+  "patients": [
+    {
+      "resourceType": "Patient",
+      "id": "offline-fixture-1",
+      "name": [{ "family": "Fixture", "given": ["Sam"], "text": "Sam Fixture (offline fixture)" }],
+      "gender": "male",
+      "birthDate": "1957-05-14"
+    },
+    {
+      "resourceType": "Patient",
+      "id": "offline-fixture-2",
+      "name": [{ "family": "Fixture", "given": ["Robin"], "text": "Robin Fixture (offline fixture)" }],
+      "gender": "female",
+      "birthDate": "1979-10-02"
+    }
+  ],
+  "imagingStudies": {
+    "offline-fixture-1": [
+      {
+        "resourceType": "ImagingStudy",
+        "id": "offline-study-1",
+        "status": "available",
+        "started": "2024-03-18T09:40:00Z",
+        "modality": [{ "coding": [{ "system": "http://dicom.nema.org/resources/ontology/DCM", "code": "CT" }] }],
+        "description": "CT abdomen and pelvis (offline fixture)",
+        "numberOfSeries": 3
+      }
+    ],
+    "offline-fixture-2": [
+      {
+        "resourceType": "ImagingStudy",
+        "id": "offline-study-2",
+        "status": "available",
+        "started": "2023-11-07T14:05:00Z",
+        "modality": [{ "coding": [{ "system": "http://dicom.nema.org/resources/ontology/DCM", "code": "MR" }] }],
+        "description": "MRI brain (offline fixture)",
+        "numberOfSeries": 5
+      }
+    ]
+  }
+}

@@ -22,7 +22,7 @@ import {
     type TimelineEvent,
     type WorkflowAction,
 } from '@/types/case';
-import { Head, usePage, usePoll } from '@inertiajs/react';
+import { Head, router, usePage, usePoll } from '@inertiajs/react';
 import { Info, QrCode, RefreshCw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
@@ -53,11 +53,15 @@ export default function CasePage() {
     usePoll(8000);
 
     // Tell the user when the case changed under them (optimistic versioning made visible).
+    // Changes made by this user's own submissions don't trigger the notice.
     const lastVersion = useRef(c.version);
+    const ownEdit = useRef(false);
     const [changedTo, setChangedTo] = useState<number | null>(null);
+    useEffect(() => router.on('start', (e) => void (e.detail.visit.method !== 'get' && (ownEdit.current = true))), []);
     useEffect(() => {
         if (c.version !== lastVersion.current) {
-            setChangedTo(c.version);
+            if (!ownEdit.current) setChangedTo(c.version);
+            ownEdit.current = false;
             lastVersion.current = c.version;
         }
     }, [c.version]);
@@ -89,7 +93,7 @@ export default function CasePage() {
                                 {c.isSandbox && <span className="rounded bg-teal-100 px-1.5 py-0.5 text-xs font-medium text-teal-800">sandbox</span>}
                             </div>
                             <p className="text-muted-foreground mt-1 text-sm">
-                                <strong className="text-foreground">{c.patient.name}</strong> · {c.patient.age} y · {c.patient.sex === 'F' ? 'female' : 'male'} · MRN{' '}
+                                <strong className="text-foreground">{c.patient.name}</strong> · {c.patient.age} y · {c.patient.sex === 'F' ? 'female' : c.patient.sex === 'M' ? 'male' : 'sex not recorded'} · MRN{' '}
                                 {c.patient.mrn} {c.patient.synthetic && '(synthetic)'}
                                 {c.patient.external === 'siim_fhir' && ' · imported from SIIM FHIR'}
                             </p>

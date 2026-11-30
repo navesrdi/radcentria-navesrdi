@@ -79,6 +79,11 @@ class FactCatalog
                 'question' => null,
                 'type' => 'tri', 'patient' => false, 'safety' => true, 'required' => false, 'group' => 'Safety',
             ],
+            'prior_imaging' => [
+                'label' => 'Prior imaging (external record)',
+                'question' => null,
+                'type' => 'text', 'patient' => false, 'safety' => false, 'required' => false, 'group' => 'History',
+            ],
             'staff_note' => [
                 'label' => 'Staff note',
                 'question' => null,
@@ -107,7 +112,7 @@ class FactCatalog
     {
         return collect(self::all())
             ->filter(fn ($d) => $d['patient'])
-            ->reject(fn ($d) => ($d['femaleOnly'] ?? false) && $patient->sex !== 'F')
+            ->reject(fn ($d) => ($d['femaleOnly'] ?? false) && $patient->sex === 'M')
             ->all();
     }
 
@@ -116,7 +121,7 @@ class FactCatalog
     {
         return collect(self::all())
             ->filter(fn ($d) => $d['required'])
-            ->reject(fn ($d) => ($d['femaleOnly'] ?? false) && $patient->sex !== 'F')
+            ->reject(fn ($d) => ($d['femaleOnly'] ?? false) && $patient->sex === 'M')
             ->keys()
             ->all();
     }

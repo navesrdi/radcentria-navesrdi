@@ -7,7 +7,9 @@
         "dev": "vite",
         "format": "prettier --write resources/",
         "format:check": "prettier --check resources/",
-        "lint": "eslint . --fix"
+        "lint": "eslint . --fix",
+        "ui-check": "node scripts/ui-check.mjs",
+        "e2e": "node scripts/e2e-hero.mjs"
     },
     "devDependencies": {
         "@eslint/js": "^9.19.0",

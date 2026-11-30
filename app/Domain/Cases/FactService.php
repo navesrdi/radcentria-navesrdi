@@ -121,7 +121,7 @@ class FactService
     }
 
     /** Promote an agent-proposed draft fact into an active patient-reported fact (human confirmation). */
-    public function confirmDraft(ImagingCase $case, CaseFact $draft, User $user, int $expectedVersion): CaseFact
+    public function confirmDraft(ImagingCase $case, CaseFact $draft, User $user, ?int $expectedVersion = null): CaseFact
     {
         abort_unless($draft->imaging_case_id === $case->id && $draft->status === 'draft', 404);
         [$fact] = $this->record($case, $user, $draft->source_type, [[

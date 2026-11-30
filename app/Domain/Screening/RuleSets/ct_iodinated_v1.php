@@ -133,14 +133,14 @@ return [
         ] + $draft,
         [
             'id' => 'pregnancy.possible', 'inputs' => ['pregnancy'],
-            'condition' => fn ($c) => $c['patient']['sex'] === 'F' && $c['v']('pregnancy') === 'yes',
+            'condition' => fn ($c) => $c['patient']['sex'] !== 'M' && $c['v']('pregnancy') === 'yes',
             'outcome' => S::ClinicianReviewRequired,
             'message' => 'Possible pregnancy — needs clinician review.',
             'sources' => [$sources['pregnancy']],
         ] + $draft,
         [
             'id' => 'pregnancy.unknown', 'inputs' => ['pregnancy'],
-            'condition' => fn ($c) => $c['patient']['sex'] === 'F' && $c['v']('pregnancy') === 'unknown',
+            'condition' => fn ($c) => $c['patient']['sex'] !== 'M' && $c['v']('pregnancy') === 'unknown',
             'outcome' => S::InformationRequired,
             'message' => 'Pregnancy status unknown.',
             'sources' => [$sources['pregnancy']],

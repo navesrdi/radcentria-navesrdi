@@ -101,7 +101,7 @@ class CasePresenter
         $current = $this->facts->current($case);
         $out = [];
         foreach (FactCatalog::all() as $key => $def) {
-            if (($def['femaleOnly'] ?? false) && $case->patient->sex !== 'F') {
+            if (($def['femaleOnly'] ?? false) && $case->patient->sex === 'M') {
                 continue;
             }
             $history = $all->where('key', $key)->where('status', 'active')->values();

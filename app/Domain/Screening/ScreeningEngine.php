@@ -153,6 +153,9 @@ class ScreeningEngine
         if ($age < 18) {
             return $base + ['status' => 'not_applicable', 'reason' => 'pediatric patient'];
         }
+        if (! in_array($sex, ['F', 'M'], true)) {
+            return $base + ['status' => 'not_applicable', 'reason' => 'sex not recorded — CKD-EPI 2021 cannot be computed'];
+        }
         $scr = $facts['serum_creatinine'] ?? null;
         if (! $scr) {
             return $base + ['status' => 'missing', 'reason' => 'no serum creatinine on file'];
