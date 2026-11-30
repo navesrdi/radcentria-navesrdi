@@ -1,30 +1,64 @@
 <?php
 
+use App\Http\Controllers\Admin\AdminController;
+use App\Http\Controllers\AgentController;
 use App\Http\Controllers\Demo\DemoEntryController;
+use App\Http\Controllers\Demo\SandboxController;
+use App\Http\Controllers\HomeController;
 use App\Http\Controllers\LandingController;
+use App\Http\Controllers\Patient\PatientCaseController;
+use App\Http\Controllers\Staff\CaseController;
+use App\Http\Controllers\Staff\LibraryController;
+use App\Http\Controllers\Staff\PassportController;
+use App\Http\Controllers\Staff\WorklistController;
 use Illuminate\Support\Facades\Route;
-use Inertia\Inertia;
 
 Route::get('/', LandingController::class)->name('home');
 
-Route::post('demo/enter/{user}', [DemoEntryController::class, 'store'])
-    ->middleware('throttle:30,1')
-    ->name('demo.enter');
+Route::post('demo/enter/{user}', [DemoEntryController::class, 'store'])->middleware('throttle:30,1')->name('demo.enter');
+Route::post('demo/sandbox', [SandboxController::class, 'store'])->middleware('throttle:6,1')->name('demo.sandbox');
+
+// QR target: reveals nothing without an authorized staff session.
+Route::get('p/{token}', [PassportController::class, 'open'])->middleware('throttle:30,1')->where('token', '[A-Za-z0-9_-]{20,100}')->name('passport.open');
 
 Route::middleware(['auth'])->group(function () {
-    Route::get('dashboard', function () {
-        $user = request()->user()->load('institution');
+    Route::get('dashboard', HomeController::class)->name('dashboard');
 
-        return Inertia::render('dashboard', [
-            'role' => $user->role->value,
-            'roleLabel' => $user->role->label(),
-            'institution' => $user->institution ? [
-                'name' => $user->institution->name,
-                'presetLabel' => $user->institution->preset->label(),
-                'presetSummary' => $user->institution->preset->summary(),
-            ] : null,
-        ]);
-    })->name('dashboard');
+    // Patient (own cases only — enforced by policy).
+    Route::middleware('role:patient')->prefix('my')->name('patient.')->group(function () {
+        Route::get('/', [PatientCaseController::class, 'home'])->name('home');
+        Route::get('cases/{case}', [PatientCaseController::class, 'show'])->name('case');
+        Route::post('cases/{case}/intake', [PatientCaseController::class, 'saveIntake'])->name('intake');
+        Route::post('cases/{case}/drafts/{fact}', [PatientCaseController::class, 'confirmDraft'])->name('drafts.confirm');
+        Route::post('cases/{case}/passport', [PatientCaseController::class, 'issuePassport'])->name('passport.issue');
+        Route::delete('cases/{case}/passport', [PatientCaseController::class, 'revokePassport'])->name('passport.revoke');
+    });
+
+    // Workflow actions: any role, authorized per case and action on the server.
+    Route::post('cases/{case}/actions/{action}', [CaseController::class, 'action'])
+        ->where('action', '[a-z_]{3,40}')->middleware('throttle:60,1')->name('cases.action');
+
+    // Case assistant (step runner: one model call per request).
+    Route::post('cases/{case}/agent', [AgentController::class, 'start'])->middleware('throttle:30,1')->name('agent.start');
+    Route::post('agent-runs/{run}/step', [AgentController::class, 'step'])->middleware('throttle:60,1')->name('agent.step');
+
+    // Clinical staff.
+    Route::middleware('role:nurse,technologist,radiologist')->group(function () {
+        Route::get('worklist', WorklistController::class)->name('worklist');
+        Route::get('cases/{case}', [CaseController::class, 'show'])->name('cases.show');
+        Route::post('cases/{case}/facts', [CaseController::class, 'facts'])->name('cases.facts');
+        Route::get('passport/scan', [PassportController::class, 'scan'])->name('passport.scan');
+        Route::post('passport/redeem', [PassportController::class, 'redeem'])->middleware('throttle:20,1')->name('passport.redeem');
+        Route::get('protocols', [LibraryController::class, 'protocols'])->name('protocols');
+        Route::get('evidence', [LibraryController::class, 'evidence'])->name('evidence');
+    });
+
+    // Institution admin.
+    Route::middleware('role:admin')->prefix('admin')->name('admin.')->group(function () {
+        Route::get('/', [AdminController::class, 'index'])->name('index');
+        Route::put('settings', [AdminController::class, 'updateSettings'])->name('settings');
+        Route::post('demo-reset', [AdminController::class, 'resetDemo'])->name('reset');
+    });
 });
 
 require __DIR__.'/settings.php';

@@ -1,0 +1,76 @@
+# Deploy — what to run on the server
+
+Kept current by the coding agent. Paste each command as **one line** in the SSH session (right-click to paste).
+
+## 1. First deploy (once)
+
+```
+cd ~/radcentria.navesrdi.com
+```
+```
+git fetch origin
+```
+```
+git checkout -B main origin/main
+```
+```
+bash scripts/server-setup.sh
+```
+
+`server-setup.sh` installs `composer.phar` into `~/bin` (checksum-verified), creates `.env` with production values if it does not exist, installs PHP dependencies, generates `APP_KEY`, creates the SQLite database, migrates, seeds the synthetic demo data, and caches config.
+
+If `git checkout` complains about "untracked working tree files" (e.g. a default file cPanel put in `public/`), send the output to the agent instead of deleting anything.
+
+## 2. Every later deploy
+
+```
+bash ~/radcentria.navesrdi.com/scripts/deploy.sh
+```
+
+Pulls `origin/main`, runs `composer install --no-dev`, migrates, and rebuilds caches. Never touches `.env` or the database.
+
+**After editing `.env`, always run `deploy.sh` again** — config is cached, so changes are not picked up until then.
+
+## 3. `.env` on the server
+
+Edit `~/radcentria.navesrdi.com/.env` in cPanel → File Manager (Settings → Show Hidden Files). Never paste keys in chat, git or URLs.
+
+| Variable | Value | Required | Notes |
+|---|---|---|---|
+| `APP_ENV` | `production` | set by setup | |
+| `APP_DEBUG` | `false` | set by setup | |
+| `APP_URL` | `https://radcentria.navesrdi.com` | set by setup | |
+| `DEMO_MODE` | `true` | set by setup | one-click demo entry + sandbox + admin reset |
+| `SESSION_SECURE_COOKIE` | `true` | set by setup | demo login only works over **HTTPS** |
+| `ANTHROPIC_API_KEY` | your key | **yes, for live AI** | without it the assistant runs in the labeled offline mode |
+| `ANTHROPIC_MODEL` | `claude-sonnet-5-5` | default | staff assistant |
+| `ANTHROPIC_MODEL_FAST` | `claude-haiku-5-5` | default | patient chat |
+| `ANTHROPIC_TIMEOUT` | `20` | default | seconds per model call; keep below the PHP web limit |
+| `ANTHROPIC_EFFORT` | `low` | default | `low` keeps each step fast; `medium` if answers feel thin and latency allows |
+| `AI_DAILY_CALL_CAP` | `500` | default | model calls per day across all users, then offline mode |
+| `AI_SESSION_CALL_CAP` | `60` | default | model calls per browser session |
+| `SIIM_API_KEY` | your `siimrsna_…` key | for live FHIR (C4) | without it the FHIR import uses labeled offline fixtures |
+| `SIIM_FHIR_BASE_URL` | `https://hackathon.siim.org/fhir/` | default | |
+
+Variables marked "default" can be omitted; the app uses the value shown.
+
+## 4. Useful commands
+
+| Purpose | Command |
+|---|---|
+| Restore the synthetic demo seed (drops all data) | `cd ~/radcentria.navesrdi.com && php artisan demo:reset` (or the button in Admin) |
+| Check SIIM reachability from the server (no key needed; expect HTTP 403 without a key) | `curl -s -o /dev/null -w '%{http_code}\n' https://hackathon.siim.org/fhir/metadata` |
+
+## 5. After each deploy (from the PC, Git Bash)
+
+```
+bash scripts/smoke.sh
+```
+
+Checks HTTPS 200, banner present, no debug output, `/.env` not served, HTTP→HTTPS redirect, `/up` health.
+
+## Change log for the server
+
+| Date (BRT) | Change | Action needed |
+|---|---|---|
+| 2026-11-30 | Initial app (Phases 0–2) | First deploy (§1), then paste `ANTHROPIC_API_KEY` and run `deploy.sh` |

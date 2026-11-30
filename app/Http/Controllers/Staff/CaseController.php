@@ -1,0 +1,79 @@
+<?php
+
+namespace App\Http\Controllers\Staff;
+
+use App\Domain\Cases\CasePresenter;
+use App\Domain\Cases\FactService;
+use App\Domain\Cases\FactSource;
+use App\Domain\Screening\ScreeningEngine;
+use App\Domain\Workflow\WorkflowEngine;
+use App\Enums\Role;
+use App\Http\Controllers\Controller;
+use App\Models\ImagingCase;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class CaseController extends Controller
+{
+    public function show(Request $request, ImagingCase $case, CasePresenter $presenter): Response|RedirectResponse
+    {
+        Gate::authorize('view', $case);
+        if ($request->user()->role === Role::Patient) {
+            return redirect()->route('patient.case', $case);
+        }
+
+        return Inertia::render('staff/case', $presenter->staffView($case, $request->user()) + [
+            'ruleset' => ScreeningEngine::describe(),
+        ]);
+    }
+
+    /** Clients send action names only; the server resolves target states. */
+    public function action(Request $request, ImagingCase $case, string $action, WorkflowEngine $engine): RedirectResponse
+    {
+        Gate::authorize('view', $case);
+        $data = $request->validate([
+            'version' => ['required', 'integer'],
+            'reason' => ['nullable', 'string', 'max:2000'],
+            'question' => ['nullable', 'string', 'max:2000'],
+            'note' => ['nullable', 'string', 'max:1000'],
+            'protocol_id' => ['nullable', 'integer'],
+            'decision' => ['nullable', 'string', 'max:40'],
+            'evidence_ids' => ['nullable', 'array', 'max:12'],
+            'evidence_ids.*' => ['string', 'max:80'],
+            'agent_run_id' => ['nullable', 'integer'],
+        ]);
+
+        if (isset($data['agent_run_id']) && ! $case->agentRuns()->where('id', $data['agent_run_id'])->exists()) {
+            unset($data['agent_run_id']);
+        }
+
+        $engine->perform($case, $action, $request->user(), $data, (int) $data['version']);
+
+        return back()->with('success', 'Done: '.str_replace('_', ' ', $action).'.');
+    }
+
+    /** Nurse/staff confirm, correct or supplement facts. Originals are never erased. */
+    public function facts(Request $request, ImagingCase $case, FactService $facts): RedirectResponse
+    {
+        Gate::authorize('recordStaffFacts', $case);
+        $data = $request->validate([
+            'version' => ['required', 'integer'],
+            'items' => ['required', 'array', 'min:1', 'max:20'],
+            'items.*.key' => ['required', 'string', 'max:60'],
+            'items.*.value' => ['required'],
+            'items.*.unit' => ['nullable', 'string', 'in:mg/dL,umol/L'],
+            'items.*.observed_on' => ['nullable', 'date', 'before_or_equal:today'],
+            'items.*.note' => ['nullable', 'string', 'max:500'],
+            'items.*.supersedes_id' => ['nullable', 'integer'],
+        ]);
+
+        // Source note required for staff-entered values: who/what it came from.
+        $facts->record($case, $request->user(), FactSource::StaffConfirmed, $data['items'], (int) $data['version'],
+            'Recorded by '.$request->user()->role->label());
+
+        return back()->with('success', 'Saved with provenance. Original answers are preserved.');
+    }
+}

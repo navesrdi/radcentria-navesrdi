@@ -34,3 +34,4 @@ Thumbs.db
 .phpactor.json
 npm-debug.log
 /.vscode
+/ui-check-output

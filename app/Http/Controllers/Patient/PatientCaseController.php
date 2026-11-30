@@ -1,0 +1,124 @@
+<?php
+
+namespace App\Http\Controllers\Patient;
+
+use App\Domain\Cases\CasePresenter;
+use App\Domain\Cases\FactCatalog;
+use App\Domain\Cases\FactService;
+use App\Domain\Cases\FactSource;
+use App\Domain\Passport\PassportService;
+use App\Domain\Workflow\CaseState;
+use App\Domain\Workflow\WorkflowException;
+use App\Http\Controllers\Controller;
+use App\Models\CaseFact;
+use App\Models\ImagingCase;
+use BaconQrCode\Renderer\Image\SvgImageBackEnd;
+use BaconQrCode\Renderer\ImageRenderer;
+use BaconQrCode\Renderer\RendererStyle\RendererStyle;
+use BaconQrCode\Writer;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class PatientCaseController extends Controller
+{
+    public function home(Request $request): RedirectResponse|Response
+    {
+        $cases = ImagingCase::whereHas('patient', fn ($q) => $q->where('user_id', $request->user()->id))
+            ->orderByDesc('id')->get();
+        if ($cases->count() === 1) {
+            return redirect()->route('patient.case', $cases->first());
+        }
+
+        return Inertia::render('patient/home', [
+            'cases' => $cases->map(fn ($c) => ['id' => $c->id, 'examName' => $c->exam_name, 'stateLabel' => $c->state->label(), 'scheduledAt' => $c->scheduled_at?->toIso8601String()]),
+        ]);
+    }
+
+    public function show(Request $request, ImagingCase $case, CasePresenter $presenter, PassportService $passports): Response
+    {
+        Gate::authorize('answerIntake', $case);
+        $active = $passports->activeForPatient($case);
+        $qr = null;
+        if (($active['status'] ?? null) === 'active') {
+            $qr = $this->qrSvg(route('passport.open', ['token' => $active['token']]));
+        }
+
+        return Inertia::render('patient/case', $presenter->patientView($case) + [
+            'passport' => $case->state === CaseState::Draft ? null : [
+                'status' => $active['status'] ?? 'none',
+                'code' => $active['code'] ?? null,
+                'expiresAt' => $active['expiresAt'] ?? null,
+                'qrSvg' => $qr,
+            ],
+        ]);
+    }
+
+    /** Patient answers / direct edits to the checklist (only before submission). */
+    public function saveIntake(Request $request, ImagingCase $case, FactService $facts): RedirectResponse
+    {
+        Gate::authorize('answerIntake', $case);
+        $data = $request->validate([
+            'version' => ['required', 'integer'],
+            'items' => ['required', 'array', 'min:1', 'max:20'],
+            'items.*.key' => ['required', 'string', 'max:60'],
+            'items.*.value' => ['required', 'string', 'max:1000'],
+        ]);
+        if ($case->state !== CaseState::Draft) {
+            throw new WorkflowException('Your pre-screening was already submitted. Please tell the staff about any changes.');
+        }
+        $allowed = array_keys(FactCatalog::patientQuestions($case->patient));
+        foreach ($data['items'] as $item) {
+            abort_unless(in_array($item['key'], $allowed, true), 422);
+        }
+        $facts->record($case, $request->user(), FactSource::PatientReported, $data['items'], (int) $data['version']);
+
+        return back();
+    }
+
+    public function confirmDraft(Request $request, ImagingCase $case, CaseFact $fact, FactService $facts): RedirectResponse
+    {
+        Gate::authorize('answerIntake', $case);
+        $data = $request->validate(['version' => ['required', 'integer'], 'accept' => ['required', 'boolean']]);
+        abort_unless($fact->imaging_case_id === $case->id && $fact->status === 'draft', 404);
+        if ($case->state !== CaseState::Draft) {
+            throw new WorkflowException('Your pre-screening was already submitted.');
+        }
+        if ($data['accept']) {
+            $facts->confirmDraft($case, $fact, $request->user(), (int) $data['version']);
+        } else {
+            $fact->status = 'rejected';
+            $fact->save();
+        }
+
+        return back();
+    }
+
+    public function issuePassport(Request $request, ImagingCase $case, PassportService $passports): RedirectResponse
+    {
+        Gate::authorize('answerIntake', $case);
+        if ($case->state === CaseState::Draft || $case->state->isTerminal()) {
+            throw new WorkflowException('A passport is available after you submit your pre-screening.');
+        }
+        $passports->issue($case, $request->user());
+
+        return back()->with('success', 'New Imaging Passport issued. Any previous one no longer works.');
+    }
+
+    public function revokePassport(Request $request, ImagingCase $case, PassportService $passports): RedirectResponse
+    {
+        Gate::authorize('answerIntake', $case);
+        $passports->revoke($case, $request->user());
+
+        return back()->with('success', 'Passport revoked.');
+    }
+
+    private function qrSvg(string $url): string
+    {
+        $renderer = new ImageRenderer(new RendererStyle(240, 1), new SvgImageBackEnd);
+
+        return (new Writer($renderer))->writeString($url);
+    }
+}

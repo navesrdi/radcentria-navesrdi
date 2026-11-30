@@ -32,8 +32,8 @@ it('logs in as a demo user with a real server-side session', function () {
     $this->post(route('demo.enter', $nurse))->assertRedirect(route('dashboard'));
 
     $this->assertAuthenticatedAs($nurse);
-    $this->get(route('dashboard'))->assertOk()
-        ->assertInertia(fn ($page) => $page->component('dashboard')->where('role', 'nurse'));
+    $this->get(route('dashboard'))->assertRedirect(route('worklist'));
+    $this->get(route('worklist'))->assertOk()->assertInertia(fn ($page) => $page->component('staff/worklist')->has('queue'));
 });
 
 it('refuses demo entry for non-demo users', function () {

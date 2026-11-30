@@ -18,6 +18,8 @@ return [
         'model' => env('ANTHROPIC_MODEL', 'claude-sonnet-5-5'),
         'model_fast' => env('ANTHROPIC_MODEL_FAST', 'claude-haiku-5-5'),
         'timeout' => (int) env('ANTHROPIC_TIMEOUT', 20),
+        // Lower effort keeps each step well under the host's PHP time limit.
+        'effort' => env('ANTHROPIC_EFFORT', 'low'),
         'daily_call_cap' => (int) env('AI_DAILY_CALL_CAP', 500),
         'session_call_cap' => (int) env('AI_SESSION_CALL_CAP', 60),
     ],

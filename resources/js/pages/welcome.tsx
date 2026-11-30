@@ -3,7 +3,7 @@ import { DemoBanner } from '@/components/demo-banner';
 import { roleMeta } from '@/lib/roles';
 import { type Role, type SharedData } from '@/types';
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { ArrowRight, BookOpenCheck, GitBranch, QrCode, ShieldCheck } from 'lucide-react';
+import { ArrowRight, BookOpenCheck, FlaskConical, GitBranch, QrCode, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 
 interface DemoUser {
@@ -55,9 +55,14 @@ const pillars = [
 ];
 
 export default function Welcome() {
-    const { auth, name, tagline } = usePage<SharedData>().props;
+    const { auth, name, tagline, sandboxCaseId } = usePage<SharedData & { sandboxCaseId: number | null }>().props;
     const { demoMode, institutions, repositoryUrl } = usePage<WelcomeProps>().props;
     const [entering, setEntering] = useState<number | null>(null);
+
+    const startSandbox = (institutionId: number) => {
+        setEntering(-institutionId);
+        router.post(route('demo.sandbox'), { institution_id: institutionId }, { onFinish: () => setEntering(null) });
+    };
 
     const enter = (userId: number) => {
         setEntering(userId);
@@ -112,8 +117,17 @@ export default function Welcome() {
                                     <p className="text-muted-foreground mt-1 text-sm">
                                         One click, no sign-up. Each role sees only what it is allowed to see; permissions are enforced on the server.
                                     </p>
+                                    <p className="text-muted-foreground mt-1 text-sm">
+                                        <strong className="text-foreground">Suggested path:</strong> start a fresh sandbox case (you become the patient) → complete pre-screening →
+                                        come back here and enter as Nurse → Technologist → Radiologist of the same hospital. Each opens your sandbox case directly.
+                                    </p>
                                 </div>
                             </div>
+                            {sandboxCaseId && (
+                                <p className="mt-3 flex items-center gap-1.5 rounded-md bg-teal-50 px-3 py-2 text-sm text-teal-900 dark:bg-teal-950 dark:text-teal-100">
+                                    <FlaskConical className="size-4" aria-hidden /> Your sandbox case is active. Staff roles of the same hospital will open it directly.
+                                </p>
+                            )}
 
                             <div className="mt-6 grid gap-6 lg:grid-cols-2">
                                 {institutions.map((inst) => (
@@ -126,6 +140,15 @@ export default function Welcome() {
                                                 </span>
                                             </div>
                                             <p className="text-muted-foreground mt-1 text-sm">{inst.presetSummary}</p>
+                                            <button
+                                                type="button"
+                                                onClick={() => startSandbox(inst.id)}
+                                                disabled={entering !== null}
+                                                className="bg-brand-teal mt-3 inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium text-white hover:opacity-90 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:opacity-60"
+                                            >
+                                                <FlaskConical className="size-4" aria-hidden />
+                                                {entering === -inst.id ? 'Creating…' : 'Start a fresh sandbox case'}
+                                            </button>
                                         </div>
                                         <ul className="divide-y">
                                             {inst.users.map((u) => {

@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Domain\Demo\ScenarioFactory;
 use App\Enums\Role;
 use App\Enums\WorkflowPreset;
 use App\Models\Institution;
@@ -68,6 +69,13 @@ class DemoSeeder extends Seeder
                 $user->email_verified_at = now();
                 $user->save();
             }
+        }
+
+        $this->call(EvidenceSeeder::class);
+
+        $factory = app(ScenarioFactory::class);
+        foreach (Institution::orderBy('id')->get() as $institution) {
+            $factory->seedInstitution($institution);
         }
     }
 }

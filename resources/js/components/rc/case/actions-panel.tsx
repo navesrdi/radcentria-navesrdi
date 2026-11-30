@@ -1,0 +1,243 @@
+import { FieldLabel, NativeSelect, Panel, Textarea } from '@/components/rc/fields';
+import { Button } from '@/components/ui/button';
+import { type EvidenceCard, type Protocol, type WorkflowAction } from '@/types/case';
+import { router } from '@inertiajs/react';
+import { Ban, Bot, Loader2, Lock } from 'lucide-react';
+import { useEffect, useState } from 'react';
+
+interface Props {
+    caseId: number;
+    version: number;
+    actions: WorkflowAction[];
+    protocols: Protocol[];
+    currentProtocolId: number | null;
+    evidence: EvidenceCard[];
+    role: string;
+    escalationDraft?: { reason: string; question: string; agentRunId: number | null } | null;
+    onRequestDraft?: () => void;
+    drafting?: boolean;
+}
+
+function post(caseId: number, action: string, data: Record<string, unknown>, setBusy: (b: boolean) => void, onSuccess?: () => void) {
+    setBusy(true);
+    router.post(route('cases.action', [caseId, action]), data as never, { preserveScroll: true, onFinish: () => setBusy(false), onSuccess });
+}
+
+function EvidencePicker({ evidence, value, onChange }: { evidence: EvidenceCard[]; value: string[]; onChange: (v: string[]) => void }) {
+    return (
+        <fieldset>
+            <legend className="mb-1 text-xs font-medium">Sources consulted (from the curated catalog only)</legend>
+            <div className="max-h-36 space-y-1 overflow-auto rounded-md border p-2">
+                {evidence.map((e) => (
+                    <label key={e.id} className="flex items-start gap-2 text-xs">
+                        <input
+                            type="checkbox"
+                            className="mt-0.5"
+                            checked={value.includes(e.id)}
+                            onChange={(ev) => onChange(ev.target.checked ? [...value, e.id] : value.filter((x) => x !== e.id))}
+                        />
+                        <span>
+                            {e.title} {e.relevant && <span className="font-medium text-teal-700">(relevant)</span>}
+                        </span>
+                    </label>
+                ))}
+            </div>
+        </fieldset>
+    );
+}
+
+function ActionForm({ a, props }: { a: WorkflowAction; props: Props }) {
+    const { caseId, version, protocols, currentProtocolId, evidence, role, escalationDraft, onRequestDraft, drafting } = props;
+    const [busy, setBusy] = useState(false);
+    const [reason, setReason] = useState('');
+    const [question, setQuestion] = useState('');
+    const [note, setNote] = useState('');
+    const [protocolId, setProtocolId] = useState<string>(currentProtocolId ? String(currentProtocolId) : '');
+    const [decision, setDecision] = useState('approve');
+    const [evidenceIds, setEvidenceIds] = useState<string[]>(evidence.filter((e) => e.relevant).map((e) => e.id));
+    const [agentRunId, setAgentRunId] = useState<number | null>(null);
+
+    useEffect(() => {
+        if (a.name === 'escalate' && escalationDraft) {
+            setReason(escalationDraft.reason);
+            setQuestion(escalationDraft.question);
+            setAgentRunId(escalationDraft.agentRunId);
+        }
+    }, [escalationDraft, a.name]);
+
+    const blocked = a.blockedReason;
+    const id = `act-${a.name}`;
+    const eligible = protocols.filter((p) => p.status === 'APPROVED' && (role !== 'technologist' || p.standingEligible));
+
+    if (a.name === 'select_protocol') {
+        return (
+            <div className="space-y-2">
+                <FieldLabel htmlFor={id}>{a.label}</FieldLabel>
+                <NativeSelect id={id} value={protocolId} onChange={(e) => setProtocolId(e.target.value)}>
+                    <option value="">Choose from the institution library…</option>
+                    {eligible.map((p) => (
+                        <option key={p.id} value={p.id}>
+                            {p.code} — {p.name}
+                        </option>
+                    ))}
+                </NativeSelect>
+                {a.reasonRequired && (
+                    <>
+                        <FieldLabel htmlFor={`${id}-r`} hint="required">
+                            Rationale
+                        </FieldLabel>
+                        <Textarea id={`${id}-r`} rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
+                        <EvidencePicker evidence={evidence} value={evidenceIds} onChange={setEvidenceIds} />
+                    </>
+                )}
+                <Button
+                    size="sm"
+                    disabled={busy || !protocolId || (a.reasonRequired && !reason.trim())}
+                    onClick={() => post(caseId, a.name, { version, protocol_id: Number(protocolId), reason, evidence_ids: evidenceIds }, setBusy)}
+                >
+                    {a.label}
+                </Button>
+            </div>
+        );
+    }
+
+    if (a.name === 'escalate') {
+        return (
+            <div className="space-y-2 rounded-lg border border-red-200 bg-red-50/50 p-3 dark:border-red-900 dark:bg-red-950/30">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm font-semibold">{a.label}</p>
+                    {onRequestDraft && (
+                        <Button size="sm" variant="outline" onClick={onRequestDraft} disabled={drafting}>
+                            {drafting ? <Loader2 className="size-3.5 animate-spin" /> : <Bot className="size-3.5" />} Draft with assistant
+                        </Button>
+                    )}
+                </div>
+                {agentRunId && <p className="text-xs text-teal-800 dark:text-teal-300">Drafted by the assistant — review and edit before sending. A human sends it.</p>}
+                <FieldLabel htmlFor={`${id}-r`} hint="required">
+                    Reason
+                </FieldLabel>
+                <Textarea id={`${id}-r`} rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
+                <FieldLabel htmlFor={`${id}-q`}>Question for the radiologist</FieldLabel>
+                <Textarea id={`${id}-q`} rows={4} value={question} onChange={(e) => setQuestion(e.target.value)} />
+                <Button
+                    size="sm"
+                    variant="destructive"
+                    disabled={busy || !reason.trim()}
+                    onClick={() => post(caseId, a.name, { version, reason, question, agent_run_id: agentRunId }, setBusy)}
+                >
+                    Send escalation
+                </Button>
+            </div>
+        );
+    }
+
+    if (a.name === 'record_decision') {
+        const needsProtocol = decision === 'modify_protocol' || (decision === 'approve' && !currentProtocolId);
+        return (
+            <div className="space-y-2 rounded-lg border p-3">
+                <p className="text-sm font-semibold">{a.label}</p>
+                <div role="radiogroup" aria-label="Decision" className="grid grid-cols-2 gap-2">
+                    {[
+                        ['approve', 'Approve'],
+                        ['modify_protocol', 'Modify protocol'],
+                        ['request_information', 'Request information'],
+                        ['decline', 'Decline'],
+                    ].map(([v, l]) => (
+                        <button
+                            key={v}
+                            type="button"
+                            role="radio"
+                            aria-checked={decision === v}
+                            onClick={() => setDecision(v)}
+                            className={`rounded-md border px-2 py-1.5 text-sm ${decision === v ? 'border-brand-navy bg-brand-navy text-white dark:bg-teal-400 dark:text-neutral-950' : 'bg-white dark:bg-neutral-900'}`}
+                        >
+                            {l}
+                        </button>
+                    ))}
+                </div>
+                {(needsProtocol || decision === 'approve') && (
+                    <>
+                        <FieldLabel htmlFor={`${id}-p`}>{decision === 'modify_protocol' ? 'New protocol' : 'Protocol approved'}</FieldLabel>
+                        <NativeSelect id={`${id}-p`} value={protocolId} onChange={(e) => setProtocolId(e.target.value)}>
+                            <option value="">Choose…</option>
+                            {protocols
+                                .filter((p) => p.status === 'APPROVED')
+                                .map((p) => (
+                                    <option key={p.id} value={p.id}>
+                                        {p.code} — {p.name}
+                                    </option>
+                                ))}
+                        </NativeSelect>
+                    </>
+                )}
+                <FieldLabel htmlFor={`${id}-r`} hint="required; returned to the team">
+                    Rationale
+                </FieldLabel>
+                <Textarea id={`${id}-r`} rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Your clinical reasoning (simulated decision)." />
+                <EvidencePicker evidence={evidence} value={evidenceIds} onChange={setEvidenceIds} />
+                <p className="text-muted-foreground text-xs">Simulated decision for a research prototype. The AI does not decide or sign.</p>
+                <Button
+                    size="sm"
+                    disabled={busy || !reason.trim() || (needsProtocol && !protocolId)}
+                    onClick={() =>
+                        post(caseId, a.name, { version, decision, reason, protocol_id: protocolId ? Number(protocolId) : null, evidence_ids: evidenceIds }, setBusy)
+                    }
+                >
+                    Record decision
+                </Button>
+            </div>
+        );
+    }
+
+    if (a.name === 'record_acquisition') {
+        return (
+            <div className="space-y-2">
+                <FieldLabel htmlFor={id} hint="optional">
+                    Acquisition note (simulated)
+                </FieldLabel>
+                <Textarea id={id} rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
+                <Button size="sm" disabled={busy || !!blocked} onClick={() => post(caseId, a.name, { version, note }, setBusy)}>
+                    {a.label}
+                </Button>
+            </div>
+        );
+    }
+
+    return (
+        <div>
+            <Button size="sm" variant={a.name === 'confirm_safety_check' ? 'default' : 'default'} disabled={busy || !!blocked} onClick={() => post(caseId, a.name, { version }, setBusy)}>
+                {busy && <Loader2 className="size-3.5 animate-spin" />}
+                {a.label}
+            </Button>
+        </div>
+    );
+}
+
+export function ActionsPanel(props: Props) {
+    const { actions } = props;
+    return (
+        <Panel title="Your next step" id="actions-h">
+            {actions.length === 0 ? (
+                <p className="text-muted-foreground flex items-center gap-2 text-sm">
+                    <Lock className="size-4" aria-hidden /> No action for your role at this step. The case updates automatically.
+                </p>
+            ) : (
+                <div className="space-y-4">
+                    {actions.map((a) => (
+                        <div key={a.name}>
+                            <ActionForm a={a} props={props} />
+                            {a.blockedReason && (
+                                <p className="mt-1.5 flex items-start gap-1.5 text-xs text-red-800 dark:text-red-300">
+                                    <Ban className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+                                    <span>
+                                        <span className="font-semibold">Blocked:</span> {a.blockedReason}
+                                    </span>
+                                </p>
+                            )}
+                        </div>
+                    ))}
+                </div>
+            )}
+        </Panel>
+    );
+}

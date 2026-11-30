@@ -41,6 +41,11 @@ class HandleInertiaRequests extends Middleware
             'tagline' => config('radcentria.tagline'),
             'banner' => config('radcentria.banner'),
             'demoMode' => (bool) config('radcentria.demo_mode'),
+            'flash' => [
+                'success' => fn () => $request->session()->get('success'),
+                'error' => fn () => $request->session()->get('error'),
+            ],
+            'sandboxCaseId' => fn () => $request->session()->get('sandbox_case_id'),
             'auth' => [
                 'user' => $request->user() ? [
                     'id' => $request->user()->id,

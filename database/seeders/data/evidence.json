@@ -1,0 +1,98 @@
+[
+  {
+    "id": "acr-contrast-allergic-like",
+    "title": "Allergic-like and physiologic reactions to intravascular iodinated contrast media",
+    "organization": "American College of Radiology (ACR) — Manual on Contrast Media",
+    "version_label": "Current online edition (edition year to be confirmed by reviewer)",
+    "url": "https://www.acr.org/Clinical-Resources/Clinical-Tools-and-Reference/Contrast-Manual",
+    "section": "Allergic-like and physiologic reactions — classification, severity and risk factors",
+    "scope": "Adult iodinated IV contrast; risk factors for allergic-like reactions",
+    "audience": "professional",
+    "summary": "Reactions to iodinated contrast are classified as allergic-like or physiologic and graded as mild, moderate or severe. A prior allergic-like reaction to the same class of contrast is the strongest known risk factor for a future allergic-like reaction. Other allergies (including foods such as shellfish) and asthma are associated with a smaller increase in risk.",
+    "limitations": "Paraphrased summary for a research prototype; does not replace the manual. Patient-reported reaction histories are often incomplete — type, severity and agent should be verified, not assumed."
+  },
+  {
+    "id": "acr-contrast-premedication",
+    "title": "Patient selection and preparation strategies before contrast medium administration",
+    "organization": "American College of Radiology (ACR) — Manual on Contrast Media",
+    "version_label": "Current online edition (edition year to be confirmed by reviewer)",
+    "url": "https://www.acr.org/Clinical-Resources/Clinical-Tools-and-Reference/Contrast-Manual",
+    "section": "Premedication for patients with a prior allergic-like reaction",
+    "scope": "Decision options for patients at increased risk of allergic-like reactions",
+    "audience": "professional",
+    "summary": "For a patient with a prior allergic-like reaction, options considered by the supervising physician include an alternative exam, a different contrast agent, and/or corticosteroid and antihistamine premedication. Premedication reduces but does not eliminate risk; breakthrough reactions occur. The choice depends on the prior reaction's severity and the clinical urgency.",
+    "limitations": "This prototype shows no premedication regimens or doses; site-approved protocols govern. The decision belongs to a physician, never to the software."
+  },
+  {
+    "id": "acr-contrast-pc-aki",
+    "title": "Post-contrast acute kidney injury and contrast-induced nephropathy in adults",
+    "organization": "American College of Radiology (ACR) — Manual on Contrast Media",
+    "version_label": "Current online edition (edition year to be confirmed by reviewer)",
+    "url": "https://www.acr.org/Clinical-Resources/Clinical-Tools-and-Reference/Contrast-Manual",
+    "section": "Risk factors, renal function screening and eGFR thresholds",
+    "scope": "Adult IV iodinated contrast; kidney risk",
+    "audience": "professional",
+    "summary": "Distinguishes post-contrast AKI (temporal association) from contrast-induced nephropathy (causal). Patients with eGFR below 30 mL/min/1.73 m² who are not on dialysis, and patients with AKI, are considered at higher risk; prophylaxis such as IV hydration may then be considered by the clinician. Lists risk factors that can prompt renal function screening before IV contrast, such as age over 60, a history of renal disease (dialysis, kidney transplant, single kidney, renal cancer or surgery), hypertension requiring medication, diabetes and metformin use. eGFR is not reliable in AKI.",
+    "limitations": "Thresholds are summarized and must be confirmed against the current edition. Lab recency requirements are site-defined. Adult guidance only; not for pediatric patients."
+  },
+  {
+    "id": "acr-contrast-metformin",
+    "title": "Metformin",
+    "organization": "American College of Radiology (ACR) — Manual on Contrast Media",
+    "version_label": "Current online edition (edition year to be confirmed by reviewer)",
+    "url": "https://www.acr.org/Clinical-Resources/Clinical-Tools-and-Reference/Contrast-Manual",
+    "section": "Patients taking metformin — management by renal status",
+    "scope": "Patients on metformin receiving IV iodinated contrast",
+    "audience": "professional",
+    "summary": "Management depends on renal status. For patients with AKI or eGFR below 30 mL/min/1.73 m², the manual describes temporarily withholding metformin and reassessing renal function — a decision for the clinical team. Patients without AKI and with eGFR of 30 or above generally do not need to stop metformin.",
+    "limitations": "RadCentria never advises a patient to stop or change medication; it routes the case to a clinician. Summary to be verified by the reviewer."
+  },
+  {
+    "id": "acr-contrast-pregnancy",
+    "title": "Administration of contrast media to pregnant or potentially pregnant patients",
+    "organization": "American College of Radiology (ACR) — Manual on Contrast Media",
+    "version_label": "Current online edition (edition year to be confirmed by reviewer)",
+    "url": "https://www.acr.org/Clinical-Resources/Clinical-Tools-and-Reference/Contrast-Manual",
+    "section": "Iodinated contrast in pregnancy",
+    "scope": "Pregnant or potentially pregnant patients",
+    "audience": "professional",
+    "summary": "Iodinated contrast crosses the placenta. The manual supports its use when the information is needed for care and cannot reasonably be obtained otherwise, after a documented risk–benefit discussion. Radiation considerations for CT are a separate decision.",
+    "limitations": "Paraphrased; pregnancy screening policy is site-defined. Routed to a clinician in this prototype."
+  },
+  {
+    "id": "niddk-egfr-adults",
+    "title": "Estimating glomerular filtration rate (GFR) in adults — CKD-EPI 2021 creatinine equation",
+    "organization": "National Institute of Diabetes and Digestive and Kidney Diseases (NIDDK)",
+    "version_label": "Web page, accessed 2026-11-30",
+    "url": "https://www.niddk.nih.gov/research-funding/research-programs/kidney-clinical-research-epidemiology/laboratory/glomerular-filtration-rate-equations/adults",
+    "section": "CKD-EPI 2021 creatinine equation (without race)",
+    "scope": "Adults 18 and older with stable kidney function",
+    "audience": "professional",
+    "summary": "Recommends the race-free CKD-EPI 2021 creatinine equation for estimating GFR in adults. Estimates assume stable creatinine and can be inaccurate with unusual muscle mass or diet, in acute kidney injury, and in other non-steady states.",
+    "limitations": "eGFR is an estimate and never an authorization by itself. Not for children or for patients with rapidly changing kidney function."
+  },
+  {
+    "id": "radiologyinfo-contrast",
+    "title": "Contrast materials (patient information)",
+    "organization": "RadiologyInfo.org (RSNA and ACR)",
+    "version_label": "Web page, accessed 2026-11-30",
+    "url": "https://www.radiologyinfo.org/en/info/safety-contrast",
+    "section": "What contrast is, how it is given, and what to tell staff",
+    "scope": "Patient education",
+    "audience": "patient",
+    "summary": "Explains in plain language what contrast material is and how it is given. A warm feeling or metallic taste can be normal. Patients should tell staff about any earlier reaction to contrast, allergies, kidney problems, diabetes or metformin use, and possible pregnancy.",
+    "limitations": "General education only; the patient's care team decides what applies to them."
+  },
+  {
+    "id": "radiologyinfo-ct-abdomen",
+    "title": "CT — Abdomen and pelvis (patient information)",
+    "organization": "RadiologyInfo.org (RSNA and ACR)",
+    "version_label": "Web page, accessed 2026-11-30",
+    "url": "https://www.radiologyinfo.org/en/info/abdominct",
+    "section": "How to prepare and what to expect",
+    "scope": "Patient education",
+    "audience": "patient",
+    "summary": "Describes how to prepare for an abdominal/pelvic CT: wear comfortable clothing, remove metal objects, and follow the imaging center's instructions about eating or drinking before an exam with contrast. Tell staff about allergies, recent illnesses, medical conditions and possible pregnancy.",
+    "limitations": "Preparation details vary by site; the patient should follow their imaging center's instructions."
+  }
+]

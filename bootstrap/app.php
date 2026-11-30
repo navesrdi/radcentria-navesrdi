@@ -23,5 +23,15 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
-        //
+        // Business-rule rejections become a friendly flash message (no stack traces, no sensitive details).
+        $exceptions->render(function (\App\Domain\Workflow\WorkflowException $e, \Illuminate\Http\Request $request) {
+            if ($request->expectsJson() && ! $request->header('X-Inertia')) {
+                return response()->json(['message' => $e->getMessage()], $e->getCode() === 409 ? 409 : 422);
+            }
+
+            return back()->with('error', $e->getMessage());
+        });
+        $exceptions->render(function (\App\Domain\Passport\PassportException $e, \Illuminate\Http\Request $request) {
+            return back()->with('error', $e->getMessage());
+        });
     })->create();

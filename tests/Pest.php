@@ -41,7 +41,41 @@ expect()->extend('toBeOne', function () {
 |
 */
 
-function something()
+function seedDemo(): void
 {
-    // ..
+    config(['radcentria.demo_mode' => true]);
+    test()->seed(Database\Seeders\DemoSeeder::class);
+}
+
+function demoUser(string $slug, string $role): App\Models\User
+{
+    return App\Models\User::whereHas('institution', fn ($q) => $q->where('slug', $slug))
+        ->where('role', $role)->where('is_demo', true)->orderBy('id')->firstOrFail();
+}
+
+function scenarioCase(string $slug, string $scenario): App\Models\ImagingCase
+{
+    return App\Models\ImagingCase::whereHas('institution', fn ($q) => $q->where('slug', $slug))
+        ->where('scenario', $scenario)->orderBy('id')->firstOrFail();
+}
+
+function act(App\Models\User $user, App\Models\ImagingCase $case, string $action, array $data = [])
+{
+    $case->refresh();
+
+    return test()->actingAs($user)->post(route('cases.action', [$case, $action]), $data + ['version' => $case->version]);
+}
+
+function staffFacts(App\Models\User $user, App\Models\ImagingCase $case, array $items)
+{
+    $case->refresh();
+
+    return test()->actingAs($user)->post(route('cases.facts', $case), ['version' => $case->version, 'items' => $items]);
+}
+
+function patientAnswers(App\Models\User $user, App\Models\ImagingCase $case, array $items)
+{
+    $case->refresh();
+
+    return test()->actingAs($user)->post(route('patient.intake', $case), ['version' => $case->version, 'items' => $items]);
 }

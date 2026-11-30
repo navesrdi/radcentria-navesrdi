@@ -2,7 +2,10 @@
 
 namespace App\Http\Controllers\Demo;
 
+use App\Domain\Cases\CaseAccess;
+use App\Enums\Role;
 use App\Http\Controllers\Controller;
+use App\Models\ImagingCase;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -19,13 +22,31 @@ class DemoEntryController extends Controller
         abort_unless(config('radcentria.demo_mode'), 404);
         abort_unless($user->is_demo, 404);
 
+        $keepSandbox = $request->session()->get('sandbox_case_id');
         if (Auth::check()) {
             Auth::guard('web')->logout();
             $request->session()->invalidate();
         }
+        if ($keepSandbox) {
+            $request->session()->put('sandbox_case_id', $keepSandbox);
+        }
+
+        $sandboxCaseId = $request->session()->get('sandbox_case_id');
 
         Auth::login($user);
         $request->session()->regenerate();
+
+        // Keep the visitor's sandbox case so staff roles can jump straight to it.
+        $caseId = $request->integer('case_id') ?: $sandboxCaseId;
+        if ($sandboxCaseId) {
+            $request->session()->put('sandbox_case_id', $sandboxCaseId);
+        }
+        if ($caseId && $user->role->isStaff() && $user->role !== Role::Admin) {
+            $case = ImagingCase::find($caseId);
+            if ($case && CaseAccess::canView($user, $case)) {
+                return redirect()->route('cases.show', $case);
+            }
+        }
 
         return redirect()->route('dashboard');
     }
