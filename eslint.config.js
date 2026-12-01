@@ -38,7 +38,12 @@ export default [
         },
     },
     {
-        ignores: ['vendor', 'node_modules', 'public', 'bootstrap/ssr', 'tailwind.config.js'],
+        // Node scripts (E2E, accessibility, smoke helpers) run under Node, not the browser.
+        files: ['scripts/**/*.mjs'],
+        languageOptions: { globals: { ...globals.node } },
+    },
+    {
+        ignores: ['vendor', 'node_modules', 'public', 'bootstrap/ssr', 'tailwind.config.js', 'ui-check-output'],
     },
     prettier, // Turn off all rules that might conflict with Prettier
 ];

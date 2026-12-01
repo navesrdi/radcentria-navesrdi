@@ -43,6 +43,10 @@ class FhirImporter
         if (! $r['ok']) {
             return ['mode' => 'offline', 'liveStatus' => 'failed', 'reason' => $r['reason'], 'patients' => [], 'fixtures' => $fixtures];
         }
+        // A 200 that is not a searchset Bundle (e.g. an OperationOutcome) is a failure, never "no patients".
+        if ($why = self::unexpectedBundle($r['body'] ?? null)) {
+            return ['mode' => 'offline', 'liveStatus' => 'failed', 'reason' => $why, 'patients' => [], 'fixtures' => $fixtures];
+        }
         $patients = collect($r['body']['entry'] ?? [])
             ->map(fn ($e) => $e['resource'] ?? null)
             ->filter(fn ($p) => is_array($p) && ($p['resourceType'] ?? null) === 'Patient' && is_string($p['id'] ?? null) && ! str_starts_with($p['id'], self::FIXTURE_PREFIX))
@@ -152,8 +156,30 @@ class FhirImporter
      *
      * @return array{status: 'retrieved'|'partial'|'empty', studies: list<array>, excluded: int, more: bool}
      */
+    /** Reason when a search response is not a usable searchset Bundle (OperationOutcome, wrong type); null if fine. */
+    public static function unexpectedBundle(mixed $body): ?string
+    {
+        if (! is_array($body)) {
+            return 'unexpected response (not JSON)';
+        }
+        $type = $body['resourceType'] ?? null;
+        if ($type === 'OperationOutcome') {
+            $issue = $body['issue'][0] ?? [];
+
+            return 'server returned an OperationOutcome ('.mb_substr(trim(($issue['severity'] ?? '').' '.($issue['code'] ?? '')), 0, 60).')';
+        }
+        if ($type !== 'Bundle' || ! in_array($body['type'] ?? 'searchset', ['searchset', 'collection'], true)) {
+            return 'unexpected response ('.mb_substr((string) ($type ?? 'no resourceType'), 0, 40).')';
+        }
+
+        return null;
+    }
+
     public static function classifyStudies(?array $bundle, string $patientId): array
     {
+        if (self::unexpectedBundle($bundle) !== null) {
+            return ['status' => 'failed', 'studies' => [], 'excluded' => 0, 'more' => false, 'reason' => self::unexpectedBundle($bundle)];
+        }
         $valid = [];
         $excluded = 0;
         foreach (($bundle['entry'] ?? []) as $entry) {

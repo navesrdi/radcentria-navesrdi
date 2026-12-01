@@ -3,6 +3,7 @@ import { DemoBanner } from '@/components/demo-banner';
 import { DemoGuide } from '@/components/rc/demo-guide';
 import { MarieAvatar } from '@/components/rc/marie';
 import { AccessibilityButton, LanguageSelect } from '@/components/rc/preferences';
+import { CREATORS } from '@/content/about';
 import { useT } from '@/lib/i18n';
 import { roleMeta } from '@/lib/roles';
 import { type Role, type SharedData } from '@/types';
@@ -324,7 +325,12 @@ export default function Welcome() {
                 <footer className="border-t">
                     <div className="text-muted-foreground mx-auto flex max-w-6xl flex-col gap-2 px-4 py-6 text-xs sm:flex-row sm:items-center sm:justify-between sm:px-6">
                         <div className="space-y-1">
-                            <p>{t('Created by Guilherme Naves de Lima Alves and Vitor Guerra · RadCentria — Brazil (USP RP).')}</p>
+                            <p>
+                                {t('Created by :names · RadCentria — Brazil (USP RP).', { names: CREATORS.map((c) => c.name).join(' & ') })}{' '}
+                                <Link href={route('about')} className="hover:text-foreground underline">
+                                    {t('About RadCentria')}
+                                </Link>
+                            </p>
                             <p>
                                 {t(
                                     'RSNA 2026 Vibe Coding Hackathon. Research/demo prototype with synthetic data. Not a medical device; not clinically validated. Not affiliated with or endorsed by RSNA.',

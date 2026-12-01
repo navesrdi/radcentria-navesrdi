@@ -16,9 +16,12 @@ use App\Http\Controllers\Staff\LibraryController;
 use App\Http\Controllers\Staff\MriSafetyController;
 use App\Http\Controllers\Staff\PassportController;
 use App\Http\Controllers\Staff\WorklistController;
+use App\Support\Release;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', LandingController::class)->name('home');
+Route::get('about', fn () => Inertia\Inertia::render('about', ['repositoryUrl' => config('radcentria.repository_url'), 'release' => Release::info()]))->name('about');
+Route::get('version', fn () => response()->json(Release::info())->header('Cache-Control', 'no-store'))->name('version');
 
 // UI language (cookie per browser; also saved on a real account). Never changes clinical data.
 Route::post('locale', LocaleController::class.'@update')->middleware('throttle:30,1')->name('locale.update');

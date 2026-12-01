@@ -2,7 +2,7 @@
 
 **Intelligence at the Center of Imaging Care.** One patient. One journey. One connected care team.
 
-Created by **Guilherme Naves de Lima Alves and Vitor Guerra** · Team **RadCentria — Brazil (USP RP)** · RSNA 2026 Vibe Coding Hackathon · Live demo: **https://radcentria.navesrdi.com** (one-click entry, no sign-up) · English, Português, Español
+Created by **Guilherme Naves de Lima Alves and Victor Guerra Martins** · Team **RadCentria — Brazil (USP RP)** · RSNA 2026 Vibe Coding Hackathon · Live demo: **https://radcentria.navesrdi.com** (one-click entry, no sign-up) · English, Português, Español
 
 > **Research/demo prototype. Synthetic data only. Not for clinical use.** Not a medical device, not clinically validated, not affiliated with or endorsed by RSNA. No HIPAA or regulatory claims. "RadCentria" is a working name, not a cleared trademark.
 

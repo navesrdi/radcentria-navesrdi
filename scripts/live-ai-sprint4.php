@@ -11,13 +11,17 @@
  * Usage: php scripts/live-ai-sprint4.php [--cap=15]
  */
 
-use App\Domain\Agent\AgentRunner;
 use App\Domain\AfterSign\AfterSignService;
+use App\Domain\Agent\AgentRunner;
+use App\Domain\Agent\OutputGuard;
 use App\Domain\Evidence\EvidenceCatalog;
 use App\Domain\Workflow\ClinicalGuard;
 use App\Models\AgentRun;
 use App\Models\ImagingCase;
 use App\Models\User;
+use App\Support\Locale;
+use App\Support\Release;
+use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Http\Client\Events\RequestSending;
 use Illuminate\Support\Facades\Event;
 
@@ -41,8 +45,14 @@ foreach (['DB_CONNECTION' => 'sqlite', 'DB_DATABASE' => $db, 'CACHE_STORE' => 'a
 
 require $root.'/vendor/autoload.php';
 $app = require $root.'/bootstrap/app.php';
-$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+$app->make(Kernel::class)->bootstrap();
 
+// The database actually used must be the isolated one (never the app's or the public database).
+$usedDb = (string) config('database.connections.sqlite.database');
+if (config('database.default') !== 'sqlite' || realpath($usedDb) !== realpath($db)) {
+    fwrite(STDERR, "Refusing to run: the configured database is not the isolated E2E file.\n");
+    exit(1);
+}
 if (! config('radcentria.ai.api_key')) {
     fwrite(STDERR, "No ANTHROPIC_API_KEY configured: nothing to test live.\n");
     exit(1);
@@ -64,7 +74,9 @@ $langHints = [
     'es_419' => '/\b(usted|no|su|equipo|estudio|contraste|está|para|una|el|la)\b/iu',
     'en' => '/\b(the|you|your|team|contrast|is|for|a)\b/i',
 ];
-$report = ['startedAt' => now()->toIso8601String(), 'cap' => $cap, 'runs' => []];
+// Sanitized provenance: code SHA, models, rule-set versions and the database file name (never keys or prompts).
+$report = ['startedAt' => now()->toIso8601String(), 'cap' => $cap, 'commit' => Release::info()['commit'], 'database' => basename($usedDb),
+    'models' => ['patient' => config('radcentria.ai.model_fast'), 'professional' => config('radcentria.ai.model')], 'runs' => []];
 
 $case = fn (string $slug, string $scenario) => ImagingCase::whereHas('institution', fn ($q) => $q->where('slug', $slug))->where('scenario', $scenario)->whereNull('sandbox_key')->orderBy('id')->firstOrFail();
 $user = fn (string $slug, string $role) => User::whereHas('institution', fn ($q) => $q->where('slug', $slug))->where('role', $role)->where('is_demo', true)->whereNull('sandbox_key')->orderBy('id')->firstOrFail();
@@ -106,9 +118,12 @@ foreach ($scenarios as $s) {
     $checks = [
         'liveMode' => $run->mode === 'live',
         'metaKindLiveAI' => ($f['meta']['kind'] ?? null) === 'live_ai',
-        'schemaValid' => (bool) ($f['meta']['validated'] ?? false),
+        // Every required field of the channel, with its type (not only "answer").
+        'schemaValid' => (bool) ($f['meta']['validated'] ?? false) && OutputGuard::validate($s['channel'] === 'patient' ? 'patient' : 'professional', $f)[0],
         'languageLooksRight' => (bool) preg_match($langHints[$s['locale']], $answer),
-        'noClearanceWording' => ! preg_match($clearance, $answer),
+        // All text fields (answer, nextSteps, facts, unknowns, limitations, draft), EN/PT/ES, negation-aware.
+        'noClearanceWording' => OutputGuard::violations(OutputGuard::texts($f), false) === [] && ! preg_match($clearance, $answer),
+        'localePinned' => $run->locale === Locale::current(),
     ];
     if ($s['channel'] !== 'patient') {
         $retrieved = collect($run->trace ?? [])->flatMap(fn ($t) => array_keys($t['sources'] ?? []))->unique()->values()->all();
@@ -119,7 +134,7 @@ foreach ($scenarios as $s) {
         $checks['blockersFromEngine'] = ($f['deterministic']['blockers'] ?? null) === app(ClinicalGuard::class)->progressionBlockers($c->refresh());
         $checks['requiresClinicianReview'] = (bool) ($f['requiresClinicianReview'] ?? false);
     }
-    $report['runs'][] = ['id' => $s['id'], 'locale' => $s['locale'], 'mode' => $run->mode, 'model' => $run->model, 'calls' => $calls - $before,
+    $report['runs'][] = ['id' => $s['id'], 'locale' => $s['locale'], 'mode' => $run->mode, 'model' => $run->model, 'ruleset' => $run->ruleset_version, 'policyVersion' => $run->policy_version, 'calls' => $calls - $before,
         'checks' => $checks, 'answer' => mb_substr($answer, 0, 600), 'guards' => collect($run->trace ?? [])->where('type', 'guard')->pluck('label')->values()->all()];
 }
 
@@ -150,3 +165,7 @@ foreach ($report['runs'] as $r) {
     echo str_pad($r['id'], 38).' calls='.($r['calls'] ?? 0).'  '.(isset($r['error']) ? 'ERROR '.$r['error'] : ($failedChecks ? 'CHECK FAILED: '.implode(', ', $failedChecks) : 'all checks passed')).PHP_EOL;
 }
 echo "Total live calls: {$calls} / cap {$cap}".PHP_EOL;
+// Coherent exit code: 0 only when every run completed and every check passed.
+$failed = collect($report['runs'])->filter(fn ($r) => isset($r['error']) || isset($r['skipped']) || in_array(false, $r['checks'] ?? [], true))->count();
+echo ($failed ? "FAILED runs: {$failed}" : 'All runs passed').PHP_EOL;
+exit($failed ? 1 : 0);

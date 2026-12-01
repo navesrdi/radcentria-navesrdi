@@ -38,4 +38,15 @@ fi
 up_code="$(curl -s -o /dev/null --max-time 20 -w '%{http_code}' "$BASE/up")"
 check "/up health returns 200" "$([ "$up_code" = 200 ] && echo ok || echo "got $up_code")"
 
+# Sprint 5: verifiable version. Optional 2nd argument = expected commit SHA (full or prefix).
+EXPECTED="${2:-}"
+ver_json="$(curl -s --max-time 20 "$BASE/version")"
+ver_commit="$(sed -n 's/.*"commit":"\([0-9a-f]*\)".*/\1/p' <<<"$ver_json")"
+check "/version reports a commit" "$([ -n "$ver_commit" ] && echo ok || echo "got: ${ver_json:0:80}")"
+if [ -n "$EXPECTED" ]; then
+    check "deployed commit matches expected ${EXPECTED:0:12}" "$([[ "$ver_commit" == "$EXPECTED"* ]] && echo ok || echo "deployed ${ver_commit:0:12}")"
+fi
+about_code="$(curl -s -o /dev/null --max-time 20 -w '%{http_code}' "$BASE/about")"
+check "/about returns 200" "$([ "$about_code" = 200 ] && echo ok || echo "got $about_code")"
+
 exit $fail

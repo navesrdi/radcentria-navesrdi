@@ -1,7 +1,11 @@
 <?php
 
 use App\Domain\Cases\FactService;
+use App\Domain\Fhir\FhirImporter;
+use App\Domain\Fhir\SiimFhirClient;
+use App\Domain\Screening\ScreeningEngine;
 use App\Models\ImagingCase;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 
@@ -37,7 +41,7 @@ it('reads a live synthetic Patient + ImagingStudy and imports them with live pro
     // Correct headers; key never in the URL.
     Http::assertSent(fn (Request $r) => $r->hasHeader('apikey', 'siimrsna_test_key') && $r->hasHeader('Accept', 'application/fhir+json') && ! str_contains($r->url(), 'siimrsna'));
     // Missing checklist items are not assumed negative.
-    expect(app(\App\Domain\Screening\ScreeningEngine::class)->evaluate($case)['status']->value)->toBe('INFORMATION_REQUIRED');
+    expect(app(ScreeningEngine::class)->evaluate($case)['status']->value)->toBe('INFORMATION_REQUIRED');
 });
 
 /** H — SIIM unavailable or 429 -> offline state; fixtures stay a separate, labeled choice; demo still runs. */
@@ -102,7 +106,7 @@ it('keeps a year-only birth date as a year and computes age as a range (2.7)', f
     [$min, $max] = $patient->ageBounds();
     expect($max - $min)->toBe(1);
     // eGFR needs an exact age and clinical sex: not computed, never guessed.
-    $screen = app(App\Domain\Screening\ScreeningEngine::class)->evaluate(ImagingCase::where('scenario', 'fhir')->latest('id')->first());
+    $screen = app(ScreeningEngine::class)->evaluate(ImagingCase::where('scenario', 'fhir')->latest('id')->first());
     expect($screen['egfr']['status'])->toBe('not_applicable');
 });
 
@@ -120,7 +124,7 @@ it('restricts FHIR import to nurses', function () {
 
 it('honours Retry-After across requests: no new call before the window ends', function () {
     Http::fake(['hackathon.siim.org/*' => Http::response([], 429, ['Retry-After' => '45'])]);
-    $client = app(App\Domain\Fhir\SiimFhirClient::class);
+    $client = app(SiimFhirClient::class);
 
     expect($client->get('Patient', ['name' => 'SIIM', '_count' => 10])['ok'])->toBeFalse();
     $second = $client->get('Patient', ['name' => 'SIIM', '_count' => 10]);
@@ -136,14 +140,14 @@ it('waits a short Retry-After within the request and then retries once', functio
     Http::fakeSequence('hackathon.siim.org/*')
         ->push([], 429, ['Retry-After' => '1'])
         ->push(fhirBundle([]), 200);
-    $r = app(App\Domain\Fhir\SiimFhirClient::class)->get('Patient', ['name' => 'SIIM', '_count' => 10]);
+    $r = app(SiimFhirClient::class)->get('Patient', ['name' => 'SIIM', '_count' => 10]);
     expect($r['ok'])->toBeTrue();
     Http::assertSentCount(2);
 });
 
 it('stops after a 403 instead of retrying in a loop, and mentions key expiry', function () {
     Http::fake(['hackathon.siim.org/*' => Http::response([], 403)]);
-    $client = app(App\Domain\Fhir\SiimFhirClient::class);
+    $client = app(SiimFhirClient::class);
     expect($client->get('Patient')['reason'])->toContain('Dec 2, 2026');
     $client->get('Patient');
     $client->get('ImagingStudy', ['patient' => 'x', '_count' => 5]);
@@ -152,7 +156,7 @@ it('stops after a 403 instead of retrying in a loop, and mentions key expiry', f
 
 it('backs off 30-60 s on 5xx', function () {
     Http::fake(['hackathon.siim.org/*' => Http::response([], 503)]);
-    $client = app(App\Domain\Fhir\SiimFhirClient::class);
+    $client = app(SiimFhirClient::class);
     $client->get('Patient');
     $client->get('Patient');
     Http::assertSentCount(1);
@@ -162,19 +166,28 @@ it('backs off 30-60 s on 5xx', function () {
 });
 
 it('parses Retry-After as seconds or HTTP-date, and knows the daily reset window', function () {
-    expect(App\Domain\Fhir\SiimFhirClient::retryAfterSeconds('12'))->toBe(12);
-    expect(App\Domain\Fhir\SiimFhirClient::retryAfterSeconds(gmdate('D, d M Y H:i:s', time() + 20).' GMT'))->toBeBetween(18, 21);
-    expect(App\Domain\Fhir\SiimFhirClient::retryAfterSeconds(null))->toBe(30);
-    $reset = Carbon\CarbonImmutable::parse('2026-12-01 03:05:00', 'America/New_York');
-    expect(App\Domain\Fhir\SiimFhirClient::inResetWindow($reset))->toBeTrue();
-    expect(App\Domain\Fhir\SiimFhirClient::inResetWindow($reset->addMinutes(20)))->toBeFalse();
+    expect(SiimFhirClient::retryAfterSeconds('12'))->toBe(12);
+    expect(SiimFhirClient::retryAfterSeconds(gmdate('D, d M Y H:i:s', time() + 20).' GMT'))->toBeBetween(18, 21);
+    expect(SiimFhirClient::retryAfterSeconds(null))->toBe(30);
+    $reset = CarbonImmutable::parse('2026-12-01 03:05:00', 'America/New_York');
+    expect(SiimFhirClient::inResetWindow($reset))->toBeTrue();
+    expect(SiimFhirClient::inResetWindow($reset->addMinutes(20)))->toBeFalse();
 });
 
 it('reads the modality from the series when an R5 ImagingStudy has none at study level (found in the live test)', function () {
     $study = ['resourceType' => 'ImagingStudy', 'id' => 's1', 'started' => '2000-02-11', 'description' => 'CT TUMOR',
         'series' => [['modality' => ['coding' => [['code' => 'CT']]]], ['modality' => ['coding' => [['code' => 'PT']]]], ['modality' => ['code' => 'CT']]]];
-    expect(App\Domain\Fhir\FhirImporter::summarizeStudy($study))->toContain('CT/PT');
-    expect(App\Domain\Fhir\FhirImporter::summarizeStudy(['resourceType' => 'ImagingStudy', 'id' => 's2']))->toContain('modality not stated');
+    expect(FhirImporter::summarizeStudy($study))->toContain('CT/PT');
+    expect(FhirImporter::summarizeStudy(['resourceType' => 'ImagingStudy', 'id' => 's2']))->toContain('modality not stated');
     // R4 Coding at study level still works.
-    expect(App\Domain\Fhir\FhirImporter::summarizeStudy(['resourceType' => 'ImagingStudy', 'id' => 's3', 'modality' => [['code' => 'MR']]]))->toContain('MR');
+    expect(FhirImporter::summarizeStudy(['resourceType' => 'ImagingStudy', 'id' => 's3', 'modality' => [['code' => 'MR']]]))->toContain('MR');
+});
+
+it('treats an OperationOutcome or a non-Bundle 200 as a failure, never as an empty confirmed result', function () {
+    config(['radcentria.siim.api_key' => 'siimrsna_test']);
+    Http::fake(['hackathon.siim.org/*' => Http::response(['resourceType' => 'OperationOutcome', 'issue' => [['severity' => 'error', 'code' => 'processing', 'diagnostics' => 'x']]], 200)]);
+    $r = app(FhirImporter::class)->listPatients();
+    expect($r['liveStatus'])->toBe('failed')->and($r['reason'])->toContain('OperationOutcome')->and($r['patients'])->toBe([]);
+    expect(FhirImporter::classifyStudies(['resourceType' => 'Patient'], 'p1')['status'])->toBe('failed');
+    expect(FhirImporter::classifyStudies(['resourceType' => 'Bundle', 'type' => 'searchset', 'entry' => []], 'p1')['status'])->toBe('empty');
 });

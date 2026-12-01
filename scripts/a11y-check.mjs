@@ -36,7 +36,6 @@ async function context({ locale = 'en', prefs = {}, width = 1280 } = {}) {
 async function axe(page, label) {
     await page.addScriptTag({ path: 'node_modules/axe-core/axe.min.js' });
     const r = await page.evaluate(async () => {
-        // eslint-disable-next-line no-undef
         const res = await axe.run(document, {
             runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] },
             resultTypes: ['violations'],
