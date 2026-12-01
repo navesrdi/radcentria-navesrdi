@@ -1,3 +1,35 @@
+# Orchestration round — judge P0, audit R01–R11, Order & Protocol Intelligence (2026-12-01)
+
+Rules: no deploy, no `demo:reset` on the public DB, no new paid AI calls, synthetic data only, push after green.
+
+| Block | Item | Status | Evidence |
+|---|---|---|---|
+| 1 | **P0 judge Forbidden**: root cause = one session per browser; pages of the previous role (open tab polling, Back, old link, a poll in flight during the switch) were requested as the new role. Fix: Inertia requests → current role's home with a tab-specific notice; full loads → HTTP 403 page with recovery links; `switchDemoRole()` cancels in-flight polls | ✅ | `RoleSwitchTest`, `scripts/role-switch-check.mjs` (38 checks) |
+| 1b | **P0 guided Passport handoff**: "Import patient's Imaging Passport" (server-validated, same atomic consume); judge entry on the landing; Judge Guide step n/total, role, recovery | ✅ | `RoleSwitchTest`, E2E (guide → nurse → import) |
+| R01 | Deploy/rollback refuse a wrong project root; smoke checks the served JS asset, SHA, /about, /up | ✅ | script syntax + smoke against isolated server |
+| R02 | Only seeded shared identities are public; legacy sandbox identities never | ✅ | `AuditR02R11Test` |
+| R03 | Explicit per-finding review (no auto-marking) | ✅ | `Sprint5ClinicalTest` |
+| R04 | Consent (institution policy): documented, current "given" decision; refusal / withdrawal / outdated block | ✅ (staff-recorded; no patient consent UI yet) | `AuditR02R11Test` |
+| R05 | Reservation = one send; idempotent; races | ✅ | `AuditR02R11Test`, `Sprint5SecurityTest` |
+| R06 | Marie: canonical context, structured outputs, proposals re-validated | 🟡 (Sprint 5 guard in place; no new Marie changes this round) | `OutputIntegrityTest` |
+| R07 | QR with token in fragment ↔ scanner parser | ✅ | `scripts/qr-check.mjs` (real QR decoded with ZXing) |
+| R08 | AfterSign: past events, conditional advice, dedupe, human confirmation of "no follow-up" | ✅ | `AuditR02R11Test`, `Sprint5JourneyTest` |
+| R09 | MR Conditional verification needs the reviewer's attestation (conditions vs local scanner) | ✅ | `MriSafetyTest` |
+| R10 | Language options readable in Dark/System; preferences button named on mobile | ✅ | `lang-check`, a11y-check |
+| R11 | Public claims | 🟡 | landing marks available / simulated / planned |
+| 3 | Imaging Order Intelligence (free text, structured, FHIR R5 fixtures, live read by id; provenance per field) | ✅ | `OrderIntelligenceTest` |
+| 4 | FHIR ServiceRequest (R5; status mapping, no active import of draft/revoked; patient link) | ✅ fixtures · live read-only | SIIM holds other teams' draft/revoked ServiceRequests: not used |
+| 5 | Protocol Intelligence, scenarios A–F | ✅ (DRAFT content) | `OrderIntelligenceTest` |
+| 6 | Workflow integration (physician-first / standing) | ✅ for proposals | `OrderIntelligenceTest` B |
+| 7 | Clinical Readiness panel | ✅ | `OrderIntelligenceTest` |
+| 8 | CareLoop consolidated view | ⏳ deferred (timeline, worklist tasks and AfterSign exist; no unified projection yet) | — |
+| 9 | My Questions, patient consent UI, facility navigation, .ics, wallet | ⏳ deferred | — |
+| 11 | Landing: 7 stages, value by profile, requesting physician in the diagram | ✅ | screenshots |
+| 12 | Guided demo: Hero 1 (CT) · Hero 2 (orders shortcut) · Hero 3 (MRI sandbox) | ✅ / 🟡 (Hero 2 is a guide shortcut, not a step sequence) | E2E, mri-check |
+| 13–14 | Institutional Control Center, Impact Lab | ⏳ deferred | — |
+
+---
+
 # Sprint 5.0 — clinical intelligence, patient experience & MRI Safety Navigator (2026-12-01)
 
 Rules: autonomous, commit per block, push after green tests (no force push), **no deploy, no `demo:reset` on the public database, no new paid AI calls**, synthetic data only. Audited base: `67975857` (+ docs `72243f6`).

@@ -18,7 +18,7 @@ use Illuminate\Http\Request;
  */
 class DemoGuide
 {
-    public const ALLOWED_REDIRECTS = ['/passport/scan', '/fhir', '/admin', '/worklist', '/evidence', '/protocols', '/aftersign'];
+    public const ALLOWED_REDIRECTS = ['/passport/scan', '/fhir', '/admin', '/worklist', '/evidence', '/protocols', '/aftersign', '/orders'];
 
     public static function for(Request $request): ?array
     {
@@ -96,6 +96,7 @@ class DemoGuide
                 : null,
         ]));
         $extras = [...$extras, ...[
+            ['key' => 'orders', 'title' => __('Protocol Intelligence: interpret an MRI order'), 'detail' => __('Radiologist → Imaging orders → scenario A (suspected encephalitis): extracted fields, proposal, adaptations to accept one by one.')] + $go('radiologist', '/orders'),
             ['key' => 'fhir', 'title' => __('SIIM FHIR import (Live/Offline badge)'), 'detail' => __('Nurse → Import from SIIM FHIR.')] + $go('nurse', '/fhir'),
             ['key' => 'admin', 'title' => __('Admin: workflow toggles and audit log'), 'detail' => $case ? __('Your sandbox admin: toggles apply only to your sandbox; safety gates stay on.') : __('Read-only shared admin. Start a sandbox to try the toggles privately.')] + $go('admin', '/admin'),
             ['key' => 'rules', 'title' => __('Evidence & deterministic rules'), 'detail' => __('DRAFT rule set and curated sources.')] + $go('radiologist', '/evidence'),

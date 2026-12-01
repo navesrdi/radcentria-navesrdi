@@ -133,3 +133,17 @@ _Reviewer:_ ______________________  _Date:_ ____________
 8. **Translations** added this round (pt-BR / es-419), including MRI terminology (MR Safe / MR Conditional / MR Unsafe kept in English as labeling terms).
 9. **AfterSign PT/ES extraction patterns** (recommendation verbs, negations, intervals).
 10. **Creator name**: confirm "Victor Guerra Martins" (addendum) vs "Vitor Guerra" (earlier materials).
+
+## I. Orchestration round — structured review checklist (Guilherme Naves de Lima Alves and Victor Guerra Martins)
+
+| # | Item | Current text / rule | Source & edition | Limitations | Expected behavior | Test | Reviewer decision |
+|---|---|---|---|---|---|---|---|
+| I1 | Scenario A adaptation | "Targeted coverage of the mesial temporal lobes (for example coronal T2/FLAIR and DWI) … not a temporal bone protocol" | ACR MRI accreditation, head & neck module (link-only, accessed 2026-12-01) | Accreditation ≠ institutional protocol; no parameters | Shown as DRAFT suggestion; MR base protocol stays DRAFT and unusable | `OrderIntelligenceTest` A | ☐ approve ☐ edit ☐ reject |
+| I2 | Scenario B divergence | "Base single-phase protocol may not answer this question … route to the radiologist" | none (workflow rule) | No phases/contrast chosen | Always routed to the radiologist | `OrderIntelligenceTest` B | ☐ |
+| I3 | Scenario C mortise view | "May be discussed as a complement" | none | No reviewed XR protocol | Discussion only, no base protocol | `OrderIntelligenceTest` C/D | ☐ |
+| I4 | Order interpretation | Modality/region/contrast from the exam line; hypotheses stay hypotheses; never infer sex, eGFR, pregnancy, allergies, laterality, contrast authorization | — | Deterministic keyword rules (EN/PT/ES) | Unknown/conflicting → questions, no proposal | `OrderIntelligenceTest` E/F | ☐ |
+| I5 | Consent policy | Off by default; when on: staff-documented "given", newer than the latest radiologist decision | — | No patient-facing consent flow; no legal validity claimed | Acquisition blocked otherwise | `AuditR02R11Test` R04 | ☐ |
+| I6 | AfterSign extraction | Past events skipped; "if symptoms…" → needs clarification; "no follow-up" needs explicit radiologist confirmation | — | Keyword rules | Never auto-closes follow-up | `AuditR02R11Test` R08 | ☐ |
+| I7 | MRI Conditional verification | Reviewer attests conditions checked against the local scanner | ACR MR Safety 2026; FDA MR labeling (Oct 2023) | App cannot compute the match | Verification refused without attestation | `MriSafetyTest` | ☐ |
+| I8 | Explicit decision ticks | Every open finding ticked by the radiologist | — | — | Missing/partial/unknown ticks refused | `Sprint5ClinicalTest` | ☐ |
+| I9 | New translations | Orders, readiness, consent, landing | — | Agent-produced | DRAFT until native clinical review | `I18nTest` | ☐ |

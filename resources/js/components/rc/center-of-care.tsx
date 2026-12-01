@@ -16,6 +16,7 @@ export function CenterOfCare({ className }: { className?: string }) {
         { x: 334, y: 262, label: t('Radiologist'), sub: t('decides'), lead: true },
         { x: 66, y: 262, label: t('Technologist'), sub: t('protocols and acquires') },
     ];
+    const requester = { x: 70, y: 96, label: t('Requesting physician'), sub: t('orders · receives results') };
     return (
         <figure className={className}>
             <svg viewBox="0 0 400 400" role="img" aria-labelledby={`${id}-t ${id}-d`} className="h-auto w-full">
@@ -84,6 +85,33 @@ export function CenterOfCare({ className }: { className?: string }) {
                         </text>
                     </g>
                 ))}
+                {/* Requesting physician: originates the order and receives communications */}
+                <line
+                    x1="200"
+                    y1="200"
+                    x2={requester.x}
+                    y2={requester.y}
+                    stroke="currentColor"
+                    strokeOpacity="0.35"
+                    strokeWidth="2"
+                    strokeDasharray="3 4"
+                />
+                <rect
+                    x={requester.x - 46}
+                    y={requester.y - 14}
+                    width="92"
+                    height="28"
+                    rx="8"
+                    fill="var(--color-brand-navy, #0b1f33)"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                />
+                <text x={requester.x} y={requester.y + 4} textAnchor="middle" className="text-[10px] font-semibold" fill="#ffffff">
+                    {requester.label.length > 16 ? requester.label.slice(0, 15) + '…' : requester.label}
+                </text>
+                <text x={requester.x} y={requester.y + 28} textAnchor="middle" className="fill-current text-[10px] opacity-80">
+                    {requester.sub}
+                </text>
                 {/* Patient at the center */}
                 <circle cx="200" cy="200" r="46" fill="var(--color-brand-teal, #0f766e)" />
                 <text x="200" y="205" textAnchor="middle" className="fill-white text-[15px] font-bold">

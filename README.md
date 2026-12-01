@@ -50,6 +50,12 @@ MR orders use their own deterministic **MRI safety rule set** (DRAFT), never the
 
 After the (simulated) acquisition, the radiologist signs a **synthetic** report on the same case. An extraction step drafts the explicit recommendations: one validated Claude call, with deterministic rules as fallback. Every item quotes the report verbatim, and an interval appears only if the report states it. The radiologist edits, rejects or approves each item, chooses the recipient and who owns the follow-up, then sends it **inside the platform** (a labeled demo inbox stands in for the referring physician; the patient portal shows a plain-language message). Approved, communicated, acknowledged and resolved are separate, audited events. An amendment keeps the original and shows a diff. Unsent items are superseded; communicated ones are flagged for review and never silently rewritten. A dashboard tracks pending approvals, acknowledgments, follow-up owners and overdue items. Feature flag: `AFTERSIGN_ENABLED`.
 
+### Imaging Order Intelligence & Protocol Intelligence (orchestration round)
+
+A requisition arrives as free text, a structured form or a **FHIR ServiceRequest** (R5 fixtures, or a live read-only fetch by id). RadCentria keeps the original, extracts modality, region, contrast, laterality, indication and urgency with the **exact excerpt** behind each field, and marks every field documented, inferred, unknown, conflicting or verified. Unknown or conflicting data becomes a question; it is never guessed (sex, eGFR, pregnancy, allergies, laterality and contrast authorization are never inferred). Sentences inside the order that look like instructions ("approve with contrast") are treated as data.
+
+The **Protocol Proposal Card** then picks a base protocol from the institution catalog and lists each adaptation with its reason and reference, for a professional to accept, edit or reject one by one. Scenarios A–F cover a mesial-temporal encephalitis MRI (not a temporal bone protocol), a CT question the single-phase base cannot answer (routed to the radiologist), an ankle mortise view, a carpal tunnel ultrasound, an incomplete order and conflicting laterality. The model never authorizes contrast, implants, doses, parameters, laterality, order changes or consent; MR, US and XR base protocols are DRAFT and cannot be used. A **Clinical Readiness** panel on the staff case page derives what is still blocking, with no probabilities.
+
 ## Architecture
 
 ```mermaid
@@ -80,7 +86,7 @@ flowchart LR
     H -->|apikey header| SI[SIIM Hackathon FHIR R5]
 ```
 
-- **Domain modules** (`app/Domain/*`): Workflow (engine + central `ClinicalGuard`), Cases (facts, access, presenters), Screening, Safety (urgency), Protocols (order/protocol compatibility), Evidence, Agent, AfterSign, Passport, Fhir, Audit, Demo (sandboxes, guide).
+- **Domain modules** (`app/Domain/*`): Workflow (engine + central `ClinicalGuard`), Cases (facts, access, presenters), Screening, Safety (urgency), Protocols (order/protocol compatibility), Evidence, Agent, AfterSign, Passport, Fhir, Orders (interpreter, Protocol Intelligence), Audit, Demo (sandboxes, guide).
 - **Server-enforced authorization:** `ImagingCasePolicy` + `CaseAccess` (tenant + **sandbox** + role + assignment scoping; admins get no clinical access) + a `role:` middleware. Permissions are never implemented by hiding buttons.
 - **Visitor sandboxes:** each "fresh sandbox case" creates a private synthetic team (patient, nurse, technologist, radiologist) tagged with an unguessable key held in the visitor's session; other visitors cannot see the case, enter those identities or reach them by URL. There is no web route that resets the database.
 - **No long requests:** each assistant step is one HTTP request (measured 3–9 s with live Claude); the browser drives the loop and renders each tool step.
@@ -111,7 +117,9 @@ Read-only, following the official SIIM skill (`apikey` header, `application/fhir
 
 ## Try it
 
-A floating **Judge guide** (bottom right, demo mode only) follows your own sandbox case step by step, with one-click "Open as Nurse / Technologist / Radiologist" links. The manual path:
+**Hackathon judges:** on the landing page, **Are you a hackathon judge?** → *Start guided judge experience*. The whole journey runs in one browser on one device: the nurse imports the patient's Imaging Passport with one button (no camera, no copied code). If a page from a previous role is opened (old tab, Back), RadCentria returns to the current role's view with an explanation instead of an error.
+
+A floating **Judge guide** (bottom right, demo mode only) follows your own sandbox case step by step (step n of total, current role, recovery links), with one-click "Open as Nurse / Technologist / Radiologist" links. The manual path:
 
 1. Open the live URL. Under **Brazilian Medical Center**, click **Start a fresh sandbox case**. You become a synthetic patient with your own case and a private care team.
 2. Chat ("I had hives after a CT dye years ago") or answer the checklist, confirm what the assistant noted, then submit. A passport QR and code appear.
@@ -120,7 +128,7 @@ A floating **Judge guide** (bottom right, demo mode only) follows your own sandb
 5. Your sandbox **Radiologist**: review the changes and sources, then choose a decision and write a rationale.
 6. **Technologist** again: acknowledge the returned decision, record the simulated acquisition, and close the case.
 7. **Radiologist** again: **Insert synthetic demo report** → **Sign** → approve the drafted recommendation → **Send**. Then **AfterSign follow-up** → acknowledge in the demo inbox; the patient sees the next step and confirms reading it.
-8. Try **US Medical Center** (physician-first), the patient's **I have symptoms now** button, the nurse's **Import from SIIM FHIR**, the language selector, the **Accessibility & Appearance** panel, your sandbox **Admin** (private toggles) and the **Protocol library** (multimodality structure: CT approved demo protocols, DRAFT placeholders for MR, US and XR, and planned modules).
+8. Try **US Medical Center** (physician-first), the patient's **I have symptoms now** button, the nurse's **Import from SIIM FHIR**, the radiologist's **Imaging orders** (scenarios A–F), the language selector, the **Accessibility & Appearance** panel, your sandbox **Admin** (private toggles) and the **Protocol library** (multimodality structure: CT approved demo protocols, DRAFT placeholders for MR, US and XR, and planned modules).
 
 ## Stack
 
@@ -156,32 +164,32 @@ Optional: set `ANTHROPIC_API_KEY` and `SIIM_API_KEY` in `.env` for live AI and l
 
 Deployment steps and the server change log are in [docs/DEPLOY.md](docs/DEPLOY.md).
 
-## Test results (real runs, 2026-12-01, Sprint 5.0)
+## Test results (real runs, 2026-12-01, orchestration round)
 
 | Suite | Command | Result |
 |---|---|---|
-| Feature + unit tests (Pest) | `./vendor/bin/pest` | **216 passed** (4,563 assertions). Adds Sprint 5.0: per-finding clinical guard and decision binding, unknown/conflict states, Marie adversarial output tests (EN/PT/ES), policy versioning, legacy quarantine and upgrade from the Sprint 4.0 schema, demo session revocation, real multi-process races on file SQLite (passport, AI budget), recovery drill, patient portal and post-exam tasks, MRI safety scenario, AfterSign concurrency. No test can reach a paid or external service. |
+| Feature + unit tests (Pest) | `./vendor/bin/pest` | **240 passed** (5,327 assertions). This round adds role-switch recovery, the guided Passport handoff, audit fixes R01–R10 and Imaging Order / Protocol Intelligence (scenarios A–F, FHIR ServiceRequest). Sprint 5.0 added: per-finding clinical guard and decision binding, unknown/conflict states, Marie adversarial output tests (EN/PT/ES), policy versioning, legacy quarantine and upgrade from the Sprint 4.0 schema, demo session revocation, real multi-process races on file SQLite (passport, AI budget), recovery drill, patient portal and post-exam tasks, MRI safety scenario, AfterSign concurrency. No test can reach a paid or external service. |
 | Browser E2E, both presets | `npm run e2e` | **PASS / PASS** (isolated SQLite file, AI offline). |
+| Demo role switching | `node scripts/role-switch-check.mjs` | **PASS** (38 checks: every role transition, stale tabs, Back, refresh, two visitors, both presets). |
+| Passport QR | `node scripts/qr-check.mjs` | **PASS** (a real rendered QR decoded with ZXing and redeemed). |
+| Language selector | `node scripts/lang-check.mjs` | **PASS** (readable options in every theme, accessible name on mobile). |
 | MRI Safety Navigator | `node scripts/mri-check.mjs` | **PASS** (record → verify; en / pt-BR / es-419). |
 | UI check / responsive | `npm run ui-check`, `npm run responsive-check` | 13/13 · 5/5 |
 | Accessibility | `node scripts/a11y-check.mjs` | **66/66 automated checks** (axe in three languages and four themes, 320 px + extra-large text, urgent button clickable after scrolling, floating Marie focus, radio arrows). Not a WCAG certification. |
 | Rendered-page language scan | `node scripts/i18n-scan.mjs` | Remaining English is original-language content (bibliographic titles, institutional protocols, synthetic free text), marked `lang="en"` where shown. |
 | Static checks | `npx tsc --noEmit`, `npx eslint .`, `npm run build` | Clean, clean, OK. |
 | Live SIIM FHIR | `php artisan siim:check` + live import | **OK**: 9 demo patients; Andy SIIM imported with provenance "SIIM FHIR (live, partial)" (7 requests). |
-| Smoke | `bash scripts/smoke.sh <url> <sha>` | PASS against the isolated server; production smoke pending the team's deploy. |
+| Smoke | `bash scripts/smoke.sh <url> <sha>` | Production 10/10 at `d1bf403` (previous deploy); this round is pushed, not deployed. |
 
 ## Known limitations
 
 - The rule set, evidence summaries, synthetic reports and patient wording are **drafts** pending clinician review. Thresholds must be confirmed against the current ACR Manual edition.
-- Adult **CT with IV iodinated contrast** only. **No MRI safety screening, gadolinium screening or multimodality technical guidance** are implemented: the protocol library shows the structure (DRAFT placeholders for MR, US and XR) and lists these modules as planned. Marie abstains on acquisition parameters. No pediatrics or medication advice.
-- Protocols are synthetic; acquisition parameters are intentionally not provided. Decisions, acquisition and reports are **simulated**; there are no orders and no scheduling.
+- Contrast screening covers adult **CT with IV iodinated contrast** only; MRI has the device-documentation navigator (no gadolinium screening). MR, US and XR base protocols are DRAFT placeholders. Marie abstains on acquisition parameters. No pediatrics or medication advice.
+- Protocols are synthetic; acquisition parameters are intentionally not provided. Decisions, acquisition and reports are **simulated**; there is no scheduling. Order interpretation uses deterministic keyword rules (EN/PT/ES); OCR of scanned orders is not implemented. Nothing is written to SIIM.
+- Not yet built: a unified CareLoop view, patient "My Questions", patient-facing consent, facility navigation, calendar (.ics) export, an institutional control center and an impact lab.
 - Demo identities enter by one-click demo mode; production authentication and identity proofing are out of scope.
-- Known limitations from the independent audit, still open:
-  - the AI usage budget counters are not atomic, so concurrent requests can slightly exceed the caps;
-  - there is no global coordination of SIIM requests across PHP workers beyond the shared cache cooldown (the 4-in-flight limit is respected by design, not enforced);
-  - demo sessions that already exist are not revoked when `DEMO_MODE` is turned off;
-  - deployment has no automated rollback.
-- SIIM FHIR has been verified only against mocked responses and the offline path. Live reads need `SIIM_API_KEY` (expires Dec 2, 2026, 18:00 CT).
+- There is no global coordination of SIIM requests across PHP workers beyond the shared cache cooldown (the 4-in-flight limit is respected by design, not enforced). Rollback (`scripts/rollback.sh`) is manual.
+- Live SIIM FHIR reads were verified with the team key (Patient/ImagingStudy import; the ServiceRequest endpoint queried read-only); the key expires Dec 2, 2026, 18:00 CT. Other teams' ServiceRequests on the shared server (draft/revoked) are not used; the order scenarios use labeled local fixtures.
 - AfterSign's live AI extraction was verified with one real call (Sprint 4.0) plus mocked tests; the deterministic path is verified end to end.
 - Portuguese and Spanish translations were produced by the development agent and still need native clinical review ([docs/REVIEW.md](docs/REVIEW.md) §G). With live AI, wording varies between runs (e.g. Spanish may say "BORRADOR" for DRAFT); safety behavior is enforced by the deterministic rules and server-side validation.
 - Accessibility is verified by automated checks and a keyboard pass, not by assistive-technology users; real screen-reader sessions are a next step.

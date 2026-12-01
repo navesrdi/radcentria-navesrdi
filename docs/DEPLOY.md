@@ -2,7 +2,16 @@
 
 Kept current by the coding agent. Paste each command as **one line** in the SSH session (right-click to paste).
 
-## 0. Next deploy — Sprint 5.0 (Dec 1, 2026): pushed to GitHub, **not deployed**
+## 0. Next deploy — orchestration round (pushed, not deployed)
+
+One new **additive** migration: `2026_12_04_000100_create_imaging_orders` (orders table + one link-only reference row). No new `.env` variables. On the server, from the project root (the scripts now refuse to run anywhere else):
+
+1. `bash ~/radcentria.navesrdi.com/scripts/deploy.sh` (maintenance mode, VACUUM INTO snapshot with integrity/FK checks, migrate, `db:verify`, `release.json`).
+2. From the PC: `bash scripts/smoke.sh https://radcentria.navesrdi.com <expected-sha>` — expect all PASS (now also checks the served JS asset).
+3. `php artisan demo:reset` only before judging, never during.
+4. Rollback (code + data): `bash scripts/rollback.sh storage/app/backups/<stamp>-<sha>.sqlite <previous-sha>`.
+
+## 0c. Previous plan — Sprint 5.0 (Dec 1, 2026): pushed to GitHub, **not deployed**
 
 Three **additive** migrations: `2026_12_03_000100_sprint5_integrity` (policy snapshot per case, decision binding, run pinning, AI reservations, care tasks, **quarantine of legacy sandbox rows**), `2026_12_03_000200_create_mri_safety_tables`, `2026_12_03_000300_knowledge_hub_sources` (catalog metadata + MRI/GBCA sources). Optional new `.env`: `AI_SANDBOX_DAILY_CALL_CAP` (default 80). `SIIM_API_KEY` must be set on the server for live FHIR (never print it).
 

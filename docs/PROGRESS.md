@@ -20,6 +20,8 @@ _Last updated: 2026-12-01 BRT (Sprint 4.0)_
 
 - **Sprint 5.0 (Dec 1)**, tracked at the top of [SPRINT.md](SPRINT.md): per-finding clinical guard, unknown/conflict states, Marie output integrity, pinned policy versions; legacy quarantine, demo session revocation, atomic passport and AI budget, safer deploy/rollback; patient portal redesign with floating Marie and calm urgency; MRI Safety rule set + Navigator; Knowledge Hub sources; i18n/a11y pass (66 checks); AfterSign coherence and PT/ES extraction; About page and verifiable version; **live SIIM FHIR verified**. Pest **216/216**; E2E PASS/PASS. **Pushed; not deployed.**
 
+- **Orchestration round (Dec 1)**: P0 judge Forbidden (root cause found and fixed) and guided Passport handoff; audit R01–R05, R07–R10 fixed (R06/R11 partial); Imaging Order Intelligence + Protocol Intelligence (scenarios A–F) + FHIR ServiceRequest (fixtures, read-only live) + Clinical Readiness; landing 7 stages. Pushed; not deployed. Deferred: CareLoop unified view, My Questions, patient consent UI, facility navigation, .ics, Control Center, Impact Lab.
+
 ## In progress
 - Waiting on the team: `demo:reset` before judging (not during) if not yet run, clinical review (REVIEW.md, now with §G for translations and Marie), `SIIM_API_KEY` for the live FHIR test, backup recording.
 

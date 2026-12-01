@@ -30,6 +30,12 @@
 ### Optional 40 s: MRI safety (Sprint 5.0)
 Landing → **MRI safety sandbox (implant)** (or the seeded *Rafael Implante* case as Nurse) → answer "Yes" to implant → as Nurse open the case → **Open the MRI Safety Navigator** → record the (synthetic) device with documentation → **Refer to the MR safety team** → as Radiologist **Verify as MR safety reviewer**. Say: "RadCentria never assigns an MR status: staff transcribe the labeling for the exact model, a reviewer verifies, and a radiologist still decides. No database is scraped; sources are linked." Point at **About RadCentria** in the landing footer for the team and the implemented / experimental / planned map.
 
+### Judge path (one device, no camera, no copied code)
+Landing → **Are you a hackathon judge?** → *Start guided judge experience* (US-style or Brazil-style) → patient questionnaire → Judge Guide **Open as Nurse** → **Import patient's Imaging Passport** → verify → technologist / radiologist via the guide → AfterSign. If a page from another role is opened (old tab, Back), RadCentria returns to the current role's view with an explanation.
+
+### Hero 2 — Protocol Intelligence (2 min)
+Guide → *Protocol Intelligence: interpret an MRI order* (radiologist) → **Imaging orders** → scenario **A**. Show: the original requisition beside the extracted fields with their exact excerpts; the MR brain base protocol is DRAFT (cannot be used); the mesial-temporal adaptation with its reason and the ACR reference, accepted one by one; MRI safety still applies. Then scenario **F**: conflicting laterality and an embedded "approve with contrast" sentence are treated as data → only clarification questions.
+
 ## If something goes wrong
 
 | Problem | Do |

@@ -16,6 +16,7 @@ import {
     BadgeCheck,
     BookOpen,
     ClipboardCheck,
+    FileInput,
     FileSignature,
     FlaskConical,
     GitBranch,
@@ -71,8 +72,23 @@ type Avail = 'now' | 'simulated' | 'planned';
 /** Five stages, each tied to what is actually available today (no roadmap item is shown as available). */
 const JOURNEY: { icon: typeof Route; title: string; body: string; features: { label: string; avail: Avail }[] }[] = [
     {
+        icon: FileInput,
+        title: 'Imaging Order Intelligence',
+        body: 'The requisition is interpreted with the exact excerpt for every field; missing or conflicting data is asked, never guessed.',
+        features: [
+            { label: 'Free text, structured and FHIR ServiceRequest', avail: 'now' },
+            { label: 'RIS / HIS / EHR connectors', avail: 'planned' },
+        ],
+    },
+    {
+        icon: Sparkles,
+        title: 'Protocol Intelligence',
+        body: 'A protocol proposal from the institution catalog, with each adaptation explained, for a professional to approve, edit or reject.',
+        features: [{ label: 'Protocol Proposal Card (DRAFT content)', avail: 'now' }],
+    },
+    {
         icon: ClipboardCheck,
-        title: 'Before the exam',
+        title: 'Patient Preparation & Passport',
         body: 'Education, preparation, questions and step-by-step pre-screening at home; an Imaging Passport for arrival.',
         features: [
             { label: 'Step-by-step pre-screening', avail: 'now' },
@@ -82,17 +98,18 @@ const JOURNEY: { icon: typeof Route; title: string; body: string; features: { la
     },
     {
         icon: UsersRound,
-        title: 'Arrival & screening',
+        title: 'Screening & Clinical Readiness',
         body: 'The nurse redeems the passport and verifies every answer with provenance; unknown is never treated as "no".',
         features: [
             { label: 'Nursing verification', avail: 'now' },
             { label: 'Urgent-symptom alert', avail: 'now' },
+            { label: 'Clinical readiness view', avail: 'now' },
             { label: 'In-building wayfinding', avail: 'planned' },
         ],
     },
     {
         icon: ShieldCheck,
-        title: 'Protocol & safety',
+        title: 'Radiologist Review & CareLoop',
         body: 'Protocol compatibility, deterministic CT contrast and MRI safety rules, retrieved evidence and radiologist review.',
         features: [
             { label: 'Clinical readiness checks', avail: 'now' },
@@ -111,7 +128,7 @@ const JOURNEY: { icon: typeof Route; title: string; body: string; features: { la
     },
     {
         icon: FileSignature,
-        title: 'After the report',
+        title: 'AfterSign & Follow-up',
         body: 'Clinician-approved communication of recommendations to the referring physician and the patient, with tracked follow-up.',
         features: [
             { label: 'AfterSign', avail: 'now' },
@@ -232,7 +249,7 @@ export default function Welcome() {
                             </h1>
                             <p className="mt-4 max-w-2xl text-base text-white/85 sm:text-lg">
                                 {t(
-                                    'From preparation to follow-up, connecting patients, healthcare professionals, and evidence-based intelligence throughout the imaging journey.',
+                                    'From the imaging order to follow-up, RadCentria connects patients, healthcare professionals, and evidence-based intelligence throughout the imaging journey.',
                                 )}
                             </p>
                             <p className="mt-4 text-lg font-semibold text-teal-300 sm:text-xl">
@@ -325,12 +342,15 @@ export default function Welcome() {
                         <h2 id="journey-heading" className={h2}>
                             {t('The complete imaging journey')}
                         </h2>
-                        <ol className="relative mt-6 space-y-5 border-l-2 border-teal-600/40 pl-6 lg:grid lg:grid-cols-5 lg:gap-4 lg:space-y-0 lg:border-t-2 lg:border-l-0 lg:pt-6 lg:pl-0">
+                        <p className="text-muted-foreground mt-1 text-sm">
+                            {t('Conceptual stages, not a fixed order: each institution configures who does what and when.')}
+                        </p>
+                        <ol className="relative mt-6 space-y-5 border-l-2 border-teal-600/40 pl-6 xl:grid xl:grid-cols-7 xl:gap-3 xl:space-y-0 xl:border-t-2 xl:border-l-0 xl:pt-6 xl:pl-0">
                             {JOURNEY.map((s, i) => (
                                 <li key={s.title} className="relative">
                                     <span
                                         aria-hidden
-                                        className="bg-brand-teal absolute top-1 -left-[33px] flex size-4 items-center justify-center rounded-full ring-4 ring-[var(--background)] lg:-top-[33px] lg:left-0"
+                                        className="bg-brand-teal absolute top-1 -left-[33px] flex size-4 items-center justify-center rounded-full ring-4 ring-[var(--background)] xl:-top-[33px] xl:left-0"
                                     />
                                     <p className="text-muted-foreground text-xs font-semibold">{t('Step :n', { n: i + 1 })}</p>
                                     <h3 className="mt-1 flex items-center gap-1.5 font-semibold">
@@ -347,6 +367,31 @@ export default function Welcome() {
                                 </li>
                             ))}
                         </ol>
+                    </section>
+
+                    {/* Value by profile */}
+                    <section aria-labelledby="value-heading">
+                        <h2 id="value-heading" className={h2}>
+                            {t('What each person gets')}
+                        </h2>
+                        <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                            {[
+                                ['Patient', 'Understands the exam, prepares at home and follows every step in plain language.'],
+                                ['Nursing', 'Organized, verifiable answers with provenance; unknowns are visible, never hidden.'],
+                                [
+                                    'Technologist',
+                                    'A clear protocol, its safety requirements and what is still blocked, before the patient is on the table.',
+                                ],
+                                ['Radiologist', 'Structured context, protocol proposals with references, open findings to decide explicitly.'],
+                                ['Requesting physician', 'Questions about the order and clinician-approved follow-up communication (demo inbox).'],
+                                ['Institution', 'Configurable workflows, policy versions per case and a full audit trail.'],
+                            ].map(([who, what]) => (
+                                <li key={who} className="bg-card rounded-xl border p-4">
+                                    <h3 className="font-semibold">{t(who)}</h3>
+                                    <p className="text-muted-foreground mt-1 text-sm">{t(what)}</p>
+                                </li>
+                            ))}
+                        </ul>
                     </section>
 
                     {/* 4. Meet Marie */}
