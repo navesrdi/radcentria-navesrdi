@@ -9,6 +9,7 @@ use App\Http\Controllers\HomeController;
 use App\Http\Controllers\LandingController;
 use App\Http\Controllers\LocaleController;
 use App\Http\Controllers\Patient\PatientCaseController;
+use App\Http\Controllers\Staff\CareTaskController;
 use App\Http\Controllers\Staff\CaseController;
 use App\Http\Controllers\Staff\FhirController;
 use App\Http\Controllers\Staff\LibraryController;
@@ -66,6 +67,7 @@ Route::middleware(['auth'])->group(function () {
     // Clinical staff.
     Route::middleware('role:nurse,technologist,radiologist')->group(function () {
         Route::get('worklist', WorklistController::class)->name('worklist');
+        Route::post('care-tasks/{task}/resolve', [CareTaskController::class, 'resolve'])->middleware('role:nurse,radiologist')->name('care-tasks.resolve');
         Route::get('cases/{case}', [CaseController::class, 'show'])->name('cases.show');
         Route::post('cases/{case}/facts', [CaseController::class, 'facts'])->name('cases.facts');
         Route::get('passport/scan', [PassportController::class, 'scan'])->name('passport.scan');

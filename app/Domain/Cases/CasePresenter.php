@@ -13,6 +13,7 @@ use App\Domain\Workflow\WorkflowPolicy;
 use App\Enums\Role;
 use App\Enums\WorkflowPreset;
 use App\Models\AuditEvent;
+use App\Models\CareTask;
 use App\Models\CaseFact;
 use App\Models\EvidenceSource;
 use App\Models\FollowupItem;
@@ -435,6 +436,9 @@ class CasePresenter
                 'value' => $f?->value,
                 'source' => $f?->source_type->value,
                 'confirmedByStaff' => $f?->source_type === FactSource::StaffConfirmed,
+                'group' => $def['group'],
+                'groupLabel' => __($def['group']),
+                'why' => isset($def['why']) ? __($def['why']) : null,
             ];
         }
         $drafts = CaseFact::where('imaging_case_id', $case->id)->where('status', 'draft')->get()
@@ -455,17 +459,24 @@ class CasePresenter
                 'stateLabel' => $case->state === CaseState::Draft ? __('Pre-screening to complete') : __('Pre-screening submitted — still subject to verification and clinician review'),
                 'version' => $case->version,
                 'contrast' => $case->contrast,
+                'modality' => $case->modality,
                 'patientName' => $case->patient->name,
+                'firstName' => explode(' ', trim($case->patient->name))[0],
             ],
             'canEdit' => $case->state === CaseState::Draft,
+            // Post-exam task (symptoms reported after the case was closed): status only, never clinical detail.
+            'postExamTask' => ($t = CareTask::where('imaging_case_id', $case->id)->latest('id')->first())
+                ? ['status' => $t->status, 'createdAt' => $t->created_at->toIso8601String(), 'resolvedAt' => $t->resolved_at?->toIso8601String()] : null,
+            // "Learn more": public patient-education sources, shown as links with their original language and editorial
+            // status (never presented as reviewed instructions for this patient).
+            'learnMore' => EvidenceSource::where('audience', 'patient')->orderBy('id')->get()
+                ->map(fn ($s) => ['id' => $s->id, 'title' => $s->title, 'publisher' => $s->organization, 'url' => $s->url, 'language' => 'en', 'status' => $s->status])->values(),
             'questions' => $questions,
             'drafts' => $drafts,
             'journey' => $this->journey($case),
             'care' => $this->careTimeline($case, true),
             'urgent' => $urgent,
             'urgentAlert' => $openAlert ? ['raisedAt' => $openAlert->created_at?->toIso8601String(), 'source' => $openAlert->source] : null,
-            'prep' => EvidenceSource::where('audience', 'patient')->orderBy('id')->get()->map(fn ($s) => EvidenceCatalog::card($s)),
-            'prepAllReviewed' => EvidenceSource::where('audience', 'patient')->where('status', '!=', 'REVIEWED')->doesntExist(),
             'messages' => $case->messages()->where('channel', 'patient')->orderBy('id')->get()
                 ->map(fn ($m) => ['id' => $m->id, 'author' => $m->author, 'body' => $m->body, 'payload' => $m->payload, 'agentRunId' => $m->agent_run_id, 'createdAt' => $m->created_at?->toIso8601String()]),
         ];
@@ -486,6 +497,28 @@ class CasePresenter
     public static function priorityLabel(int $p): string
     {
         return __(['Urgent alert', 'On hold — re-review', 'Needs a clinician', 'Routine', 'Closed'][$p] ?? 'Routine');
+    }
+
+    /** Who actually acts next on this case (role, and the assigned person when there is one). */
+    public function ownerFor(ImagingCase $case): ?string
+    {
+        $policy = WorkflowPolicy::for($case);
+        $role = match ($case->state) {
+            CaseState::Draft => 'patient',
+            CaseState::IntakeSubmitted, CaseState::NursingReview, CaseState::InformationRequired => 'nurse',
+            CaseState::ProtocolReview => $policy->protocolActor()->value,
+            CaseState::ProtocolAssigned, CaseState::DecisionRecorded, CaseState::ReadyForAcquisition, CaseState::AcquisitionComplete => 'technologist',
+            CaseState::Escalated => 'radiologist',
+            CaseState::Hold => $policy->protocolActor()->value === 'radiologist' ? 'radiologist' : 'technologist',
+            default => null,
+        };
+        if ($role === null) {
+            return null;
+        }
+        $label = Role::from($role)->label();
+        $assigned = $role === 'patient' ? null : User::find($case->{'assigned_'.$role.'_id'} ?? null);
+
+        return $assigned ? $label.' · '.$assigned->name : $label;
     }
 
     public function worklistRow(ImagingCase $case, ?Role $role = null): array

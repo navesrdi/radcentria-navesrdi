@@ -2,8 +2,9 @@ import { ScreeningPill, StatusPill, formatDateTime } from '@/components/rc/statu
 import AppLayout from '@/layouts/app-layout';
 import { type SharedData } from '@/types';
 import { type WorklistRow } from '@/types/case';
-import { Head, Link, usePage, usePoll } from '@inertiajs/react';
-import { ArrowRight, FlaskConical, Inbox, PauseCircle, Siren, Stethoscope } from 'lucide-react';
+import { Head, Link, router, usePage, usePoll } from '@inertiajs/react';
+import { ArrowRight, CheckCircle2, ClipboardList, FlaskConical, Inbox, Lock, PauseCircle, Siren, Stethoscope } from 'lucide-react';
+import { useState } from 'react';
 
 import { t } from '@/lib/i18n';
 interface Props {
@@ -12,7 +13,128 @@ interface Props {
     completed: WorklistRow[];
     policy: { presetLabel: string; protocol_assignment_actor: string; nursing_verification_required: boolean };
     sandboxCaseId: number | null;
+    careTasks: CareTaskRow[];
     [key: string]: unknown;
+}
+
+interface CareTaskRow {
+    id: number;
+    caseId: number;
+    reference: string;
+    patient: string;
+    kind: string;
+    status: 'OPEN' | 'RESOLVED';
+    source: string;
+    createdAt: string;
+    assignee: string;
+    resolution: string | null;
+    resolvedAt: string | null;
+}
+
+/** Post-exam tasks (e.g. symptoms reported after the case was closed): owner, date, status, mandatory human resolution. */
+function CareTasks({ tasks }: { tasks: CareTaskRow[] }) {
+    const [open, setOpen] = useState<number | null>(null);
+    const [text, setText] = useState('');
+    const [busy, setBusy] = useState(false);
+    if (!tasks.length) return null;
+    return (
+        <section aria-labelledby="q-tasks">
+            <h2 id="q-tasks" className="mb-2 flex items-center gap-1.5 text-sm font-semibold">
+                <ClipboardList className="size-4" aria-hidden /> {t('Post-exam tasks')}{' '}
+                <span className="text-muted-foreground font-normal">
+                    ({tasks.filter((x) => x.status === 'OPEN').length} {t('open')})
+                </span>
+            </h2>
+            <ul className="bg-card divide-y rounded-lg border text-sm">
+                {tasks.map((task) => (
+                    <li key={task.id} className="p-3">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div>
+                                <p className="font-medium">
+                                    {task.status === 'OPEN' ? (
+                                        <span className="mr-1.5 inline-flex items-center gap-1 rounded bg-red-700 px-1.5 py-0.5 text-[11px] font-bold text-white">
+                                            <Siren className="size-3" aria-hidden /> {t('Open')}
+                                        </span>
+                                    ) : (
+                                        <span className="mr-1.5 inline-flex items-center gap-1 rounded bg-teal-50 px-1.5 py-0.5 text-[11px] font-semibold text-teal-900 ring-1 ring-teal-300 dark:bg-teal-950 dark:text-teal-100">
+                                            <CheckCircle2 className="size-3" aria-hidden /> {t('Resolved')}
+                                        </span>
+                                    )}
+                                    {task.kind} · {task.patient}
+                                </p>
+                                <p className="text-muted-foreground text-xs">
+                                    {task.reference} · {t('Reported :time', { time: formatDateTime(task.createdAt) })} ·{' '}
+                                    {t('Owner: :role', { role: task.assignee })}
+                                </p>
+                                {task.resolution && (
+                                    <p className="mt-1 text-xs">
+                                        {t('Resolution:')} {task.resolution}
+                                    </p>
+                                )}
+                            </div>
+                            {task.status === 'OPEN' && open !== task.id && (
+                                <button
+                                    type="button"
+                                    className="text-brand-teal min-h-9 text-sm font-medium underline"
+                                    onClick={() => {
+                                        setOpen(task.id);
+                                        setText('');
+                                    }}
+                                >
+                                    {t('Resolve after assessment')}
+                                </button>
+                            )}
+                        </div>
+                        {open === task.id && (
+                            <form
+                                className="mt-2 space-y-2"
+                                onSubmit={(e) => {
+                                    e.preventDefault();
+                                    setBusy(true);
+                                    router.post(
+                                        route('care-tasks.resolve', task.id),
+                                        { resolution: text },
+                                        {
+                                            preserveScroll: true,
+                                            onFinish: () => {
+                                                setBusy(false);
+                                                setOpen(null);
+                                            },
+                                        },
+                                    );
+                                }}
+                            >
+                                <label htmlFor={`res-${task.id}`} className="block text-xs font-medium">
+                                    {t('What was done (required, recorded with your name)')}
+                                </label>
+                                <textarea
+                                    id={`res-${task.id}`}
+                                    required
+                                    minLength={5}
+                                    value={text}
+                                    onChange={(e) => setText(e.target.value)}
+                                    className="bg-background w-full rounded-md border p-2 text-sm"
+                                    rows={2}
+                                />
+                                <div className="flex gap-2">
+                                    <button
+                                        type="submit"
+                                        disabled={busy || text.trim().length < 5}
+                                        className="bg-brand-navy min-h-9 rounded-md px-3 text-sm font-medium text-white disabled:opacity-60"
+                                    >
+                                        {t('Record resolution')}
+                                    </button>
+                                    <button type="button" className="min-h-9 rounded-md border px-3 text-sm" onClick={() => setOpen(null)}>
+                                        {t('Cancel')}
+                                    </button>
+                                </div>
+                            </form>
+                        )}
+                    </li>
+                ))}
+            </ul>
+        </section>
+    );
 }
 
 /** Visible priority marker (icon + text, never color alone). Rows are already sorted by priority on the server. */
@@ -115,6 +237,13 @@ function Rows({ rows, emptyText, sandboxCaseId }: { rows: WorklistRow[]; emptyTe
                                         {t('Next:')} {r.nextAction}
                                     </div>
                                 )}
+                                {!r.nextAction && r.nextActionBlocked && (
+                                    <div className="mt-1 inline-flex items-center gap-1 text-xs text-amber-800 dark:text-amber-300">
+                                        <Lock className="size-3" aria-hidden />{' '}
+                                        {t('Blocked: :action (see the case)', { action: r.nextActionBlocked })}
+                                    </div>
+                                )}
+                                {r.owner && <div className="text-muted-foreground mt-0.5 text-xs">{t('Acts next: :who', { who: r.owner })}</div>}
                             </td>
                             <td className="hidden px-3 py-2.5 lg:table-cell">
                                 <ScreeningPill status={r.screening} />
@@ -126,7 +255,7 @@ function Rows({ rows, emptyText, sandboxCaseId }: { rows: WorklistRow[]; emptyTe
                                     className="text-brand-teal inline-flex items-center gap-1 text-sm font-medium hover:underline"
                                     aria-label={t('Open case :reference for :patient', { reference: r.reference, patient: r.patient })}
                                 >
-                                    Open <ArrowRight className="size-3.5" aria-hidden />
+                                    {t('Open')} <ArrowRight className="size-3.5" aria-hidden />
                                 </Link>
                             </td>
                         </tr>
@@ -139,8 +268,8 @@ function Rows({ rows, emptyText, sandboxCaseId }: { rows: WorklistRow[]; emptyTe
 
 export default function Worklist() {
     const { auth } = usePage<SharedData>().props;
-    const { queue, others, completed, policy, sandboxCaseId } = usePage<Props>().props;
-    usePoll(8000, { only: ['queue', 'others', 'completed'] });
+    const { queue, others, completed, policy, sandboxCaseId, careTasks } = usePage<Props>().props;
+    usePoll(8000, { only: ['queue', 'others', 'completed', 'careTasks'] });
 
     return (
         <AppLayout breadcrumbs={[{ title: t('Worklist'), href: '/worklist' }]}>
@@ -158,6 +287,8 @@ export default function Worklist() {
                     </div>
                     <p className="text-muted-foreground text-xs">{t('Updates automatically every few seconds.')}</p>
                 </div>
+
+                <CareTasks tasks={careTasks ?? []} />
 
                 <section aria-labelledby="q-mine">
                     <h2 id="q-mine" className="mb-2 text-sm font-semibold">

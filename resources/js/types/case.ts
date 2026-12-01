@@ -278,4 +278,6 @@ export interface WorklistRow {
     scheduledAt: string | null;
     updatedAt: string | null;
     nextAction?: string | null;
+    nextActionBlocked?: string | null;
+    owner?: string | null;
 }

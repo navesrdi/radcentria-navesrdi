@@ -260,5 +260,6 @@ it('tells past symptoms from current ones in chat, and handles current ones even
 
 it('labels unreviewed patient preparation content as draft, never as approved', function () {
     $this->actingAs(demoUser('demo-sp', 'patient'))->get(route('patient.case', scenarioCase('demo-sp', 'hero')))
-        ->assertInertia(fn ($p) => $p->where('prepAllReviewed', false)->where('prep', fn ($cards) => collect($cards)->every(fn ($c) => $c['status'] !== 'REVIEWED')));
+        // Sprint 5: public sources moved to "Learn more", each still carrying its real editorial status.
+        ->assertInertia(fn ($p) => $p->where('learnMore', fn ($cards) => collect($cards)->isNotEmpty() && collect($cards)->every(fn ($c) => $c['status'] !== 'REVIEWED')));
 });

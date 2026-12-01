@@ -76,7 +76,7 @@ export function DemoGuide() {
                 ref={toggleButton}
                 type="button"
                 onClick={() => toggle(true)}
-                className="bg-brand-navy fixed right-4 bottom-4 z-50 flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold text-white shadow-lg hover:opacity-90 focus-visible:ring-2 focus-visible:ring-teal-400 focus-visible:outline-none"
+                className="bg-brand-navy fixed bottom-4 left-4 z-50 flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold text-white shadow-lg hover:opacity-90 focus-visible:ring-2 focus-visible:ring-teal-400 focus-visible:outline-none"
             >
                 <Compass className="size-4 text-teal-300" aria-hidden /> {t('Judge guide')}
             </button>
@@ -86,7 +86,7 @@ export function DemoGuide() {
     return (
         <aside
             aria-label={t('Guided demo')}
-            className="bg-card fixed right-4 bottom-4 z-50 flex max-h-[80vh] w-[min(92vw,360px)] flex-col overflow-hidden rounded-xl border text-sm shadow-2xl"
+            className="bg-card fixed bottom-4 left-4 z-50 flex max-h-[80vh] w-[min(92vw,360px)] flex-col overflow-hidden rounded-xl border text-sm shadow-2xl"
         >
             <div className="bg-brand-navy flex items-center justify-between px-3 py-2 text-white">
                 <p className="flex items-center gap-1.5 font-semibold">

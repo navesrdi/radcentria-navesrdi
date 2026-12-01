@@ -12,6 +12,7 @@ use App\Domain\Safety\UrgencyService;
 use App\Domain\Workflow\CaseState;
 use App\Domain\Workflow\WorkflowException;
 use App\Http\Controllers\Controller;
+use App\Models\CareTask;
 use App\Models\CaseFact;
 use App\Models\ImagingCase;
 use BaconQrCode\Renderer\Image\SvgImageBackEnd;
@@ -105,9 +106,12 @@ class PatientCaseController extends Controller
     {
         Gate::authorize('answerIntake', $case);
         $data = $request->validate(['note' => ['nullable', 'string', 'max:500']]);
-        $urgency->raise($case, $request->user(), 'patient_button', $data['note'] ?? 'Patient pressed "I have symptoms now"');
+        $result = $urgency->raise($case, $request->user(), 'patient_button', $data['note'] ?? 'Patient pressed "I have symptoms now"');
 
-        return back()->with('success', __('Urgent alert sent to your care team. If you feel in danger, call your local emergency number now: this app does not replace emergency services.'));
+        // Confirmed only after the record exists; no promise of immediate care or continuous monitoring.
+        return back()->with('success', $result instanceof CareTask
+            ? __('Recorded at :time as a task for your care team at :institution, who will review it. This app is not monitored continuously and does not replace emergency services: if you feel in danger, call your local emergency number now.', ['time' => $result->created_at->format('H:i'), 'institution' => $case->institution->name])
+            : __('Alert recorded at :time and visible to your care team at :institution. This app does not replace emergency services: if you feel in danger, call your local emergency number now.', ['time' => $result->created_at->format('H:i'), 'institution' => $case->institution->name]));
     }
 
     public function issuePassport(Request $request, ImagingCase $case, PassportService $passports): RedirectResponse

@@ -1,27 +1,29 @@
-import { EvidenceCardView } from '@/components/rc/evidence-card';
-import { Textarea, TriChoice } from '@/components/rc/fields';
 import { CareTimeline, type CareTimelineData } from '@/components/rc/journey';
-import { MarieHeader, SafeMarkdown } from '@/components/rc/marie';
-import { MarieChat } from '@/components/rc/marie-chat';
-import { UrgentBanner, formatDate, formatDateTime, formatValue } from '@/components/rc/status';
+import { SafeMarkdown } from '@/components/rc/marie';
+import { MarieFloating } from '@/components/rc/marie-floating';
+import { Questionnaire, type PatientQuestion } from '@/components/rc/questionnaire';
+import { formatDate, formatDateTime, formatValue } from '@/components/rc/status';
 import { Button } from '@/components/ui/button';
 import PatientLayout from '@/layouts/patient-layout';
 import { useT } from '@/lib/i18n';
-import { type ChatMessage, type EvidenceCard } from '@/types/case';
+import { type ChatMessage } from '@/types/case';
 import { Head, router, usePage, usePoll } from '@inertiajs/react';
-import { CalendarClock, Check, CheckCircle2, Circle, Copy, QrCode, RefreshCw, Siren, Sparkles } from 'lucide-react';
+import {
+    BookOpen,
+    CalendarClock,
+    Check,
+    CheckCircle2,
+    ChevronRight,
+    Circle,
+    Copy,
+    ExternalLink,
+    HelpCircle,
+    QrCode,
+    RefreshCw,
+    Siren,
+    Sparkles,
+} from 'lucide-react';
 import { useState } from 'react';
-
-interface Question {
-    key: string;
-    label: string;
-    question: string;
-    type: 'tri' | 'text';
-    required: boolean;
-    value: string | null;
-    source: string | null;
-    confirmedByStaff: boolean;
-}
 
 interface Props {
     case: {
@@ -34,16 +36,18 @@ interface Props {
         stateLabel: string;
         version: number;
         contrast: string;
+        modality: string;
         patientName: string;
+        firstName: string;
     };
     canEdit: boolean;
-    questions: Question[];
+    questions: PatientQuestion[];
     drafts: { id: number; key: string; label: string; value: string }[];
     care: CareTimelineData;
     urgent: boolean;
     urgentAlert: { raisedAt: string | null; source: string } | null;
-    prep: EvidenceCard[];
-    prepAllReviewed: boolean;
+    postExamTask: { status: string; createdAt: string; resolvedAt: string | null } | null;
+    learnMore: { id: string; title: string; publisher: string; url: string; language: string; status: string }[];
     aftersign: {
         reportStatus: 'pending' | 'in_progress' | 'signed_not_released' | 'available';
         report: { version: number; status: string; body: string; releasedAt: string | null; newerVersionPending: boolean } | null;
@@ -82,22 +86,32 @@ function PatientAnswer({ m }: { m: ChatMessage }) {
     );
 }
 
+/** One obvious next step for the patient, from the recorded state only (nothing is invented). */
+function nextForPatient(p: Props, t: ReturnType<typeof useT>): { title: string; detail: string } {
+    const s = p.case.state;
+    if (p.canEdit) return { title: t('Answer your pre-screening questions'), detail: t('It takes a few minutes. "I don\'t know" is a fine answer.') };
+    if (s === 'COMPLETE' || s === 'ACQUISITION_COMPLETE') {
+        return { title: t('Your exam is done'), detail: t('Your results and any next steps will appear below when your care team shares them.') };
+    }
+    if (s === 'CANCELED') return { title: t('This exam was canceled'), detail: t('Your care team will contact you if anything else is needed.') };
+    return {
+        title: t('Bring your Imaging Passport'),
+        detail: t('Your answers are with your care team. Show the passport code at the front desk; tell the staff about any change.'),
+    };
+}
+
 export default function PatientCase() {
     const t = useT();
     const p = usePage<Props>().props;
     const c = p.case;
     const [saving, setSaving] = useState<string | null>(null);
-    usePoll(10000, { only: ['case', 'care', 'passport', 'urgent', 'urgentAlert', 'aftersign'] });
+    usePoll(10000, { only: ['case', 'care', 'passport', 'urgent', 'urgentAlert', 'aftersign', 'postExamTask'] });
 
-    const answered = p.questions.filter((q) => q.required && q.value !== null).length;
-    const required = p.questions.filter((q) => q.required).length;
     const reload = () => router.reload({ only: ['messages', 'questions', 'drafts', 'urgent', 'urgentAlert', 'case', 'care'] });
-
     const confirmDraft = (id: number, accept: boolean) => {
         setSaving(`draft-${id}`);
         router.post(route('patient.drafts.confirm', [c.id, id]), { accept }, { preserveScroll: true, onFinish: () => setSaving(null) });
     };
-
     const save = (key: string, value: string) => {
         setSaving(key);
         router.post(
@@ -106,145 +120,90 @@ export default function PatientCase() {
             { preserveScroll: true, onFinish: () => setSaving(null) },
         );
     };
+    const submit = () => router.post(route('cases.action', [c.id, 'submit_intake']), { version: c.version }, { preserveScroll: true });
 
     const suggestions = p.canEdit
-        ? [t('What happens during a CT scan with contrast?'), t('Why do you ask about kidney problems?'), t("I'm not sure about one of the answers.")]
+        ? [
+              c.modality === 'MR' ? t('What happens during an MRI?') : t('What happens during a CT scan with contrast?'),
+              t('Why do you ask these questions?'),
+              t("I'm not sure about one of the answers."),
+          ]
         : [t('How should I prepare for my exam?'), t('What should I bring?'), t('Who can I talk to about my results?')];
+    const next = nextForPatient(p, t);
+    const done = ['ACQUISITION_COMPLETE', 'COMPLETE'].includes(c.state);
 
     return (
         <PatientLayout>
             <Head title={t('My exam')} />
 
-            <UrgentButton caseId={c.id} active={p.urgent} raisedAt={p.urgentAlert?.raisedAt ?? null} />
-            {p.urgent && <UrgentBanner />}
-
-            <section className="bg-card rounded-xl border p-4" aria-labelledby="exam-h">
-                <p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">{t('Your upcoming exam')}</p>
-                <h1 id="exam-h" className="mt-1 text-xl font-semibold">
-                    {c.examName}
+            <section className="bg-card rounded-xl border p-4" aria-labelledby="hello-h">
+                <h1 id="hello-h" className="text-xl font-semibold">
+                    {t('Hello, :name', { name: c.firstName })}
                 </h1>
+                <p className="mt-2 text-base font-medium">{c.examName}</p>
                 <p className="text-muted-foreground mt-1 flex flex-wrap items-center gap-1.5 text-sm">
-                    <CalendarClock className="size-4" aria-hidden /> {formatDateTime(c.scheduledAt)} · {c.institution}
+                    <CalendarClock className="size-4" aria-hidden />
+                    {c.scheduledAt ? formatDateTime(c.scheduledAt) : t('Your imaging center will confirm the date and time.')} · {c.institution}
                 </p>
-                <p className="mt-2 text-sm">{c.stateLabel}</p>
+                <UrgentAction
+                    caseId={c.id}
+                    active={p.urgent}
+                    raisedAt={p.urgentAlert?.raisedAt ?? null}
+                    postExam={p.postExamTask}
+                    institution={c.institution}
+                />
             </section>
 
-            <CareTimeline data={p.care} title={t('Your imaging journey')} />
+            <section className="border-brand-teal rounded-xl border-2 p-4" aria-labelledby="next-h">
+                <p className="text-muted-foreground text-xs font-medium">{t('Next for you')}</p>
+                <h2 id="next-h" className="mt-0.5 flex items-center gap-1.5 text-lg font-semibold">
+                    <ChevronRight className="size-5" aria-hidden /> {next.title}
+                </h2>
+                <p className="mt-1 text-sm">{next.detail}</p>
+                <details className="mt-3">
+                    <summary className="text-brand-teal cursor-pointer text-sm font-medium dark:text-teal-300">
+                        {t('See every step of your journey')}
+                    </summary>
+                    <div className="mt-2">
+                        <CareTimeline data={p.care} title={t('Your imaging journey')} />
+                    </div>
+                </details>
+            </section>
+
+            {p.canEdit && p.drafts.length > 0 && (
+                <section className="rounded-xl border-2 border-teal-300 bg-teal-50 p-4 dark:bg-teal-950" aria-labelledby="drafts-h">
+                    <h2 id="drafts-h" className="flex items-center gap-1.5 text-sm font-semibold">
+                        <Sparkles className="size-4" aria-hidden /> {t('Please confirm what Marie understood')}
+                    </h2>
+                    <p className="mt-1 text-xs">{t('Nothing counts until you confirm it.')}</p>
+                    <ul className="mt-2 space-y-2">
+                        {p.drafts.map((d) => (
+                            <li key={d.id} className="bg-card flex flex-wrap items-center justify-between gap-2 rounded-lg p-2 text-sm">
+                                <span>
+                                    <span className="font-medium">{d.label}:</span> {formatValue(d.value)}
+                                </span>
+                                <span className="flex gap-1.5">
+                                    <Button size="sm" disabled={saving !== null} onClick={() => confirmDraft(d.id, true)}>
+                                        {t("That's right")}
+                                    </Button>
+                                    <Button size="sm" variant="outline" disabled={saving !== null} onClick={() => confirmDraft(d.id, false)}>
+                                        {t('Not right')}
+                                    </Button>
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                </section>
+            )}
 
             {p.canEdit ? (
-                <>
-                    <section className="bg-card rounded-xl border p-4" aria-labelledby="chat-h">
-                        <h2 id="chat-h" className="text-base font-semibold">
-                            <MarieHeader context="patient" />
-                        </h2>
-                        <p className="text-muted-foreground mt-2 mb-3 text-sm">
-                            {t(
-                                'Chat in your own words: your answers fill in the checklist below, and you confirm each one. You can also answer the checklist directly. Marie cannot clear you for the exam; your care team reviews everything.',
-                            )}
-                        </p>
-                        <MarieChat
-                            caseId={c.id}
-                            channel="patient"
-                            audience="patient"
-                            messages={p.messages}
-                            onDone={reload}
-                            renderAnswer={(m) => <PatientAnswer m={m} />}
-                            suggestions={suggestions}
-                            placeholder={t('Type your answer or a question…')}
-                            emptyText={t(
-                                "Hi, I'm Marie. I'm here to help you navigate your imaging care journey. Shall we go through your pre-screening questions?",
-                            )}
-                        />
-                    </section>
-
-                    {p.drafts.length > 0 && (
-                        <section className="rounded-xl border-2 border-teal-300 bg-teal-50 p-4 dark:bg-teal-950" aria-labelledby="drafts-h">
-                            <h2 id="drafts-h" className="flex items-center gap-1.5 text-sm font-semibold">
-                                <Sparkles className="size-4" aria-hidden /> {t('Please confirm what Marie understood')}
-                            </h2>
-                            <p className="mt-1 text-xs">{t('Nothing counts until you confirm it.')}</p>
-                            <ul className="mt-2 space-y-2">
-                                {p.drafts.map((d) => (
-                                    <li key={d.id} className="bg-card flex flex-wrap items-center justify-between gap-2 rounded-lg p-2 text-sm">
-                                        <span>
-                                            <span className="font-medium">{d.label}:</span> {formatValue(d.value)}
-                                        </span>
-                                        <span className="flex gap-1.5">
-                                            <Button size="sm" disabled={saving !== null} onClick={() => confirmDraft(d.id, true)}>
-                                                {t("That's right")}
-                                            </Button>
-                                            <Button size="sm" variant="outline" disabled={saving !== null} onClick={() => confirmDraft(d.id, false)}>
-                                                {t('Not right')}
-                                            </Button>
-                                        </span>
-                                    </li>
-                                ))}
-                            </ul>
-                        </section>
-                    )}
-
-                    <section className="bg-card rounded-xl border p-4" aria-labelledby="check-h">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                            <h2 id="check-h" className="text-base font-semibold">
-                                {t('Your pre-screening checklist')}
-                            </h2>
-                            <span className="text-muted-foreground text-xs" aria-live="polite">
-                                {t(':answered of :required answered', { answered, required })}
-                            </span>
-                        </div>
-                        <ol className="mt-3 space-y-4">
-                            {p.questions.map((q, i) => (
-                                <li key={q.key}>
-                                    <p className="text-sm font-medium" id={`q-${q.key}`}>
-                                        {i + 1}. {q.question}
-                                        {!q.required && <span className="text-muted-foreground font-normal"> ({t('optional')})</span>}
-                                    </p>
-                                    <div className="mt-1.5">
-                                        {q.type === 'tri' ? (
-                                            <TriChoice name={q.label} value={q.value} onChange={(v) => save(q.key, v)} disabled={saving !== null} />
-                                        ) : (
-                                            <TextAnswer q={q} onSave={(v) => save(q.key, v)} disabled={saving !== null} />
-                                        )}
-                                    </div>
-                                </li>
-                            ))}
-                        </ol>
-                    </section>
-
-                    <section className="bg-card rounded-xl border p-4" aria-labelledby="submit-h">
-                        <h2 id="submit-h" className="text-base font-semibold">
-                            {t('Review & submit')}
-                        </h2>
-                        <p className="text-muted-foreground mt-1 text-sm">
-                            {t(
-                                'Answer every question: "I don\'t know" is a fine answer. After you submit, a nurse will check your answers with you.',
-                            )}
-                        </p>
-                        <Button
-                            className="mt-3 h-11 w-full text-base"
-                            disabled={answered < required}
-                            onClick={() =>
-                                router.post(route('cases.action', [c.id, 'submit_intake']), { version: c.version }, { preserveScroll: true })
-                            }
-                        >
-                            <CheckCircle2 className="size-5" aria-hidden /> {t('Submit pre-screening')}
-                        </Button>
-                        {answered < required && (
-                            <p className="text-muted-foreground mt-1 text-xs">
-                                {t(':count questions still need an answer.', { count: required - answered })}
-                            </p>
-                        )}
-                    </section>
-                </>
+                <Questionnaire caseId={c.id} questions={p.questions} saving={saving} onSave={save} onSubmit={submit} />
             ) : (
                 <>
-                    {p.passport && <PassportCard caseId={c.id} passport={p.passport} />}
-
-                    <section className="bg-card rounded-xl border p-4" aria-labelledby="answers-h">
-                        <h2 id="answers-h" className="text-base font-semibold">
-                            {t('Your answers')}
-                        </h2>
-                        <p className="text-muted-foreground text-sm">
+                    {p.passport && !done && <PassportCard caseId={c.id} passport={p.passport} />}
+                    <details className="bg-card rounded-xl border p-4">
+                        <summary className="cursor-pointer text-base font-semibold">{t('Your answers')}</summary>
+                        <p className="text-muted-foreground mt-2 text-sm">
                             {t('Submitted, and still subject to verification and clinician review. Tell the staff about any change.')}
                         </p>
                         <ul className="mt-2 divide-y text-sm">
@@ -262,59 +221,225 @@ export default function PatientCase() {
                                 </li>
                             ))}
                         </ul>
-                    </section>
-
-                    <section className="bg-card rounded-xl border p-4" aria-labelledby="qa-h">
-                        <h2 id="qa-h" className="mb-2 text-base font-semibold">
-                            <MarieHeader context="patient" />
-                        </h2>
-                        <MarieChat
-                            caseId={c.id}
-                            channel="patient"
-                            audience="patient"
-                            messages={p.messages}
-                            onDone={reload}
-                            renderAnswer={(m) => <PatientAnswer m={m} />}
-                            suggestions={suggestions}
-                            placeholder={t('Ask a question about your exam…')}
-                            emptyText={t(
-                                "Hi, I'm Marie. I can explain what to expect. For anything about your own care, your care team is the right contact.",
-                            )}
-                        />
-                    </section>
+                    </details>
                 </>
             )}
 
-            {p.aftersign && ['ACQUISITION_COMPLETE', 'COMPLETE'].includes(c.state) && <AfterYourScan data={p.aftersign} />}
+            {p.aftersign && done && <AfterYourScan data={p.aftersign} />}
 
-            <section aria-labelledby="prep-h" className="space-y-2">
-                <h2 id="prep-h" className="text-base font-semibold">
-                    {p.prepAllReviewed
-                        ? t('How to prepare (reviewed general information)')
-                        : t('General preparation information: draft, not yet clinically reviewed')}
-                </h2>
-                <p className="text-muted-foreground text-sm">
-                    {t('This is general background, not instructions for you personally.')}{' '}
-                    {!p.prepAllReviewed && t('It has not been reviewed by a clinician yet.')}{' '}
-                    {t('Always follow the instructions your imaging center gives you.')}
-                </p>
-                {p.prep.map((e) => (
-                    <EvidenceCardView key={e.id} card={e} />
-                ))}
-            </section>
+            <AboutYourExam p={p} />
+
+            <MarieFloating
+                caseId={c.id}
+                context="patient"
+                channel="patient"
+                audience="patient"
+                messages={p.messages}
+                onDone={reload}
+                renderAnswer={(m) => <PatientAnswer m={m} />}
+                suggestions={suggestions}
+                placeholder={p.canEdit ? t('Type your answer or a question…') : t('Ask a question about your exam…')}
+                emptyText={
+                    p.canEdit
+                        ? t(
+                              "Hi, I'm Marie. I can explain the questions or note your answers for you to confirm. I can't clear you for the exam; your care team reviews everything.",
+                          )
+                        : t("Hi, I'm Marie. I can explain what to expect. For anything about your own care, your care team is the right contact.")
+                }
+            />
         </PatientLayout>
     );
 }
 
-function TextAnswer({ q, onSave, disabled }: { q: Question; onSave: (v: string) => void; disabled: boolean }) {
+/**
+ * Plain-language information with progressive disclosure. No unreviewed instructions are presented as validated:
+ * specific preparation must be confirmed by the imaging center; public sources live under "Learn more" with their
+ * original language and editorial status.
+ */
+function AboutYourExam({ p }: { p: Props }) {
     const t = useT();
-    const [v, setV] = useState(q.value ?? '');
+    const c = p.case;
+    const isMr = c.modality === 'MR';
+    const approved = (p.aftersign?.nextSteps ?? []).filter((n) => n.communicatedAt);
+    const item = 'bg-card rounded-xl border p-4';
+    const summary = 'cursor-pointer text-base font-semibold';
     return (
-        <div className="space-y-1.5">
-            <Textarea rows={2} value={v} onChange={(e) => setV(e.target.value)} aria-labelledby={`q-${q.key}`} maxLength={1000} />
-            <Button size="sm" variant="outline" disabled={disabled || !v.trim() || v === q.value} onClick={() => onSave(v)}>
-                {t('Save answer')}
-            </Button>
+        <section aria-labelledby="info-h" className="space-y-2">
+            <h2 id="info-h" className="flex items-center gap-1.5 text-base font-semibold">
+                <BookOpen className="size-5" aria-hidden /> {t('Information about your exam')}
+            </h2>
+            <details className={item}>
+                <summary className={summary}>{t('About your exam')}</summary>
+                <p className="mt-2 text-sm">
+                    {isMr
+                        ? t('An MRI uses a strong magnet and radio waves to make detailed pictures. It does not use X-rays.')
+                        : t(
+                              'A CT scan uses X-rays and a computer to make detailed pictures. Contrast is a liquid given through a vein that makes some parts show up more clearly.',
+                          )}
+                </p>
+                <p className="text-muted-foreground mt-1 text-xs">{t('General information, not personal instructions.')}</p>
+            </details>
+            <details className={item}>
+                <summary className={summary}>{t('How to prepare')}</summary>
+                <p className="mt-2 text-sm">
+                    {t(
+                        'Specific preparation instructions (food, drink, medicines) have not been reviewed for this demo. Please confirm them with :institution.',
+                        { institution: c.institution },
+                    )}
+                </p>
+                <p className="text-muted-foreground mt-1 text-xs">{t('Status: DRAFT — not clinically reviewed.')}</p>
+            </details>
+            <details className={item}>
+                <summary className={summary}>{t('What to expect')}</summary>
+                <p className="mt-2 text-sm">
+                    {isMr
+                        ? t(
+                              'The team checks for metal, implants and devices before you enter the scanner room, and you may be asked to change clothes. The scanner is noisy; you will be offered hearing protection.',
+                          )
+                        : t('A nurse or technologist checks your answers with you before the scan. Tell them about any change since you answered.')}
+                </p>
+                <p className="text-muted-foreground mt-1 text-xs">{t('General information, not personal instructions.')}</p>
+            </details>
+            <details className={item}>
+                <summary className={summary}>{t('Guidance from your care team')}</summary>
+                {approved.length ? (
+                    <ul className="mt-2 space-y-1 text-sm">
+                        {approved.map((n) => (
+                            <li key={n.id}>{n.message}</li>
+                        ))}
+                    </ul>
+                ) : (
+                    <p className="mt-2 text-sm">{t('No messages from your care team yet. Approved messages will appear here.')}</p>
+                )}
+            </details>
+            <details className={item}>
+                <summary className={summary}>{t('Frequently asked questions')}</summary>
+                <dl className="mt-2 space-y-3 text-sm">
+                    <div>
+                        <dt className="font-medium">{t('What if I do not know an answer?')}</dt>
+                        <dd className="text-muted-foreground">
+                            {t('Choose "I don\'t know". It is never treated as "no": the team checks it with you.')}
+                        </dd>
+                    </div>
+                    <div>
+                        <dt className="font-medium">{t('Who sees my answers?')}</dt>
+                        <dd className="text-muted-foreground">
+                            {t('Your care team at :institution. This demo uses synthetic data only.', { institution: c.institution })}
+                        </dd>
+                    </div>
+                    <div>
+                        <dt className="font-medium">{t('Is Marie a doctor?')}</dt>
+                        <dd className="text-muted-foreground">
+                            {t('No. Marie is software that helps you through the journey. She cannot clear you for an exam; your care team decides.')}
+                        </dd>
+                    </div>
+                    <div>
+                        <dt className="font-medium">{t('When should I press "I have symptoms now"?')}</dt>
+                        <dd className="text-muted-foreground">
+                            {t(
+                                'If you feel unwell now, for example trouble breathing, chest pain, swelling of the face or throat, or feeling faint. It records an alert for your care team. In an emergency, call your local emergency number.',
+                            )}
+                        </dd>
+                    </div>
+                </dl>
+            </details>
+            {p.learnMore.length > 0 && (
+                <details className={item}>
+                    <summary className={summary}>{t('Learn more')}</summary>
+                    <p className="text-muted-foreground mt-2 text-xs">
+                        {t(
+                            'Public patient-education websites. They are general information, written in English, and not reviewed for you personally.',
+                        )}
+                    </p>
+                    <ul className="mt-2 space-y-2 text-sm">
+                        {p.learnMore.map((s) => (
+                            <li key={s.id}>
+                                <a
+                                    href={s.url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-brand-teal inline-flex items-start gap-1 underline dark:text-teal-300"
+                                >
+                                    <ExternalLink className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+                                    <span lang="en">{s.title}</span>
+                                </a>
+                                <span className="text-muted-foreground block text-xs">
+                                    {s.publisher} · {t('in English')} ·{' '}
+                                    {s.status === 'REVIEWED' ? t('reviewed') : t('DRAFT — not clinically reviewed')}
+                                    <span className="sr-only"> {t('(opens in a new tab)')}</span>
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                </details>
+            )}
+            <p className="text-muted-foreground flex items-center gap-1 pt-1 text-xs">
+                <HelpCircle className="size-3.5" aria-hidden /> {t('Always follow the instructions your imaging center gives you.')}
+            </p>
+        </section>
+    );
+}
+
+/**
+ * "I have symptoms now": compact, always in the page flow (never hidden behind sticky bars), independent of Marie
+ * and of any AI budget. One press records the alert; the confirmation appears only after the server recorded it.
+ * It never promises immediate care or continuous monitoring, and never assumes a country from language or preset.
+ */
+function UrgentAction({
+    caseId,
+    active,
+    raisedAt,
+    postExam,
+    institution,
+}: {
+    caseId: number;
+    active: boolean;
+    raisedAt: string | null;
+    postExam: Props['postExamTask'];
+    institution: string;
+}) {
+    const t = useT();
+    const [busy, setBusy] = useState(false);
+    const [failed, setFailed] = useState(false);
+    const raise = () => {
+        setBusy(true);
+        setFailed(false);
+        router.post(route('patient.urgent', caseId), {}, { preserveScroll: true, onError: () => setFailed(true), onFinish: () => setBusy(false) });
+    };
+    const openTask = postExam?.status === 'OPEN';
+    return (
+        <div className="mt-3 border-t pt-3" id="urgent-action">
+            <button
+                type="button"
+                onClick={raise}
+                disabled={busy}
+                aria-describedby="urgent-help"
+                className="inline-flex min-h-11 scroll-mt-24 items-center gap-1.5 rounded-md border-2 border-red-700 px-3 py-2 text-sm font-semibold text-red-800 hover:bg-red-50 focus-visible:ring-2 focus-visible:ring-red-600 focus-visible:ring-offset-2 focus-visible:outline-none disabled:opacity-60 dark:border-red-400 dark:text-red-200 dark:hover:bg-red-950"
+            >
+                <Siren className="size-4" aria-hidden /> {busy ? t('Sending…') : t('I have symptoms now')}
+            </button>
+            <p id="urgent-help" className="text-muted-foreground mt-1 text-xs">
+                {t('Feeling unwell right now? Press to alert your care team. In an emergency, call your local emergency number.')}
+            </p>
+            {(active || openTask) && (
+                <p
+                    role="status"
+                    className="mt-2 rounded-md border border-red-300 bg-red-50 p-2 text-sm text-red-950 dark:bg-red-950 dark:text-red-100"
+                >
+                    {active
+                        ? t('Alert recorded:time. Your care team at :institution can see it.', {
+                              time: raisedAt ? ` (${formatDateTime(raisedAt)})` : '',
+                              institution,
+                          })
+                        : t('Recorded as a task for your care team at :institution, who will review it.', { institution })}{' '}
+                    {t('This app is not monitored continuously and does not replace emergency services.')}
+                </p>
+            )}
+            {failed && (
+                <p role="alert" className="mt-2 text-sm font-semibold text-red-800 dark:text-red-200">
+                    {t('The alert could not be sent. Tell the staff directly or call your local emergency number.')}
+                </p>
+            )}
         </div>
     );
 }
@@ -383,45 +508,6 @@ function PassportCard({ caseId, passport }: { caseId: number; passport: NonNulla
                 </div>
             )}
         </section>
-    );
-}
-
-/** Always-visible urgent button: works without the chat, the AI or any message limit. */
-function UrgentButton({ caseId, active, raisedAt }: { caseId: number; active: boolean; raisedAt: string | null }) {
-    const t = useT();
-    const [busy, setBusy] = useState(false);
-    const raise = () => {
-        if (!window.confirm(t('Send an urgent alert to your care team now? If you are in danger, call your local emergency number first.'))) return;
-        setBusy(true);
-        router.post(route('patient.urgent', caseId), {}, { preserveScroll: true, onFinish: () => setBusy(false) });
-    };
-    return (
-        <div className="bg-background/95 sticky top-0 z-30 -mx-1 rounded-lg border-2 border-red-700 p-2 shadow-sm backdrop-blur dark:border-red-400">
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                <button
-                    type="button"
-                    onClick={raise}
-                    disabled={busy}
-                    className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-1.5 rounded-md bg-red-700 px-3 py-2 text-sm font-bold text-white hover:bg-red-800 focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 focus-visible:outline-none disabled:opacity-60 sm:w-auto"
-                >
-                    <Siren className="size-5" aria-hidden /> {busy ? t('Sending…') : t('I have symptoms now')}
-                </button>
-                <p className="min-w-0 text-xs sm:flex-1">
-                    {active
-                        ? raisedAt
-                            ? t('Urgent alert active since :time: your care team has been notified.', { time: formatDateTime(raisedAt) })
-                            : t('Urgent alert active: your care team has been notified.')
-                        : t('Trouble breathing, chest pain, swelling or feeling faint? Press to alert your care team.')}{' '}
-                    {/* Short on phones so the sticky bar never hides the page; the full notice is in the banner and below. */}
-                    <span className="sm:hidden">{t('In an emergency, call your local emergency number.')}</span>
-                    <span className="hidden sm:inline">
-                        {t(
-                            'This app does not replace emergency services: in an emergency call your local emergency number (for example 911 in the US, 192 in Brazil).',
-                        )}
-                    </span>
-                </p>
-            </div>
-        </div>
     );
 }
 

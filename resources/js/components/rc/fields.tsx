@@ -1,5 +1,7 @@
+import { useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import * as React from 'react';
+import { useRef } from 'react';
 
 export function Textarea({ className, ...props }: React.ComponentProps<'textarea'>) {
     return (
@@ -61,37 +63,73 @@ export function Panel({
 }
 
 /** Tri-state answer buttons (yes / no / unknown) — keyboard accessible radio group. */
+/**
+ * Yes / No / I don't know as an ARIA radio group (WAI-ARIA APG): one tab stop (roving tabindex), arrow keys move
+ * AND select, Home/End jump. While a save is in flight the group is aria-disabled but keeps focus (a disabled
+ * button would drop keyboard focus). "I don't know" is a real answer, never a negative.
+ */
+const TRI = ['yes', 'no', 'unknown'] as const;
 export function TriChoice({
     name,
     value,
     onChange,
     disabled,
-    labels = { yes: 'Yes', no: 'No', unknown: "I don't know" },
+    labels,
+    labelledBy,
+    describedBy,
 }: {
     name: string;
     value: string | null;
     onChange: (v: string) => void;
     disabled?: boolean;
     labels?: Record<string, string>;
+    labelledBy?: string;
+    describedBy?: string;
 }) {
+    const t = useT();
+    const text = labels ?? { yes: t('Yes'), no: t('No'), unknown: t("I don't know") };
+    const refs = useRef<(HTMLButtonElement | null)[]>([]);
+    const current = TRI.indexOf((value ?? '') as (typeof TRI)[number]);
+    const choose = (i: number) => {
+        refs.current[i]?.focus();
+        if (!disabled && TRI[i] !== value) onChange(TRI[i]);
+    };
+    const onKey = (e: React.KeyboardEvent, i: number) => {
+        const next = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1, Home: 0, End: TRI.length - 1 }[e.key];
+        if (next === undefined) return;
+        e.preventDefault();
+        choose((next + TRI.length) % TRI.length);
+    };
     return (
-        <div role="radiogroup" aria-label={name} className="flex flex-wrap gap-2">
-            {(['yes', 'no', 'unknown'] as const).map((opt) => (
+        <div
+            role="radiogroup"
+            aria-label={labelledBy ? undefined : name}
+            aria-labelledby={labelledBy}
+            aria-describedby={describedBy}
+            aria-disabled={disabled || undefined}
+            className="flex flex-wrap gap-2"
+        >
+            {TRI.map((opt, i) => (
                 <button
                     key={opt}
+                    ref={(el) => {
+                        refs.current[i] = el;
+                    }}
                     type="button"
                     role="radio"
                     aria-checked={value === opt}
-                    disabled={disabled}
-                    onClick={() => onChange(opt)}
+                    tabIndex={(current === -1 ? i === 0 : current === i) ? 0 : -1}
+                    onKeyDown={(e) => onKey(e, i)}
+                    onClick={() => choose(i)}
                     className={cn(
-                        'focus-visible:ring-ring min-w-16 rounded-md border px-3 py-1.5 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:opacity-60',
+                        'focus-visible:ring-ring min-h-11 min-w-20 rounded-md border px-3 py-2 text-sm font-medium focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none aria-disabled:opacity-60 motion-safe:transition-colors',
                         value === opt
                             ? 'border-brand-navy bg-brand-navy text-white dark:border-teal-400 dark:bg-teal-400 dark:text-neutral-950'
-                            : 'bg-card hover:bg-neutral-50',
+                            : 'bg-card hover:bg-neutral-50 dark:hover:bg-neutral-800',
                     )}
                 >
-                    {labels[opt]}
+                    {value === opt && <span aria-hidden="true">✓ </span>}
+                    {text[opt]}
                 </button>
             ))}
         </div>

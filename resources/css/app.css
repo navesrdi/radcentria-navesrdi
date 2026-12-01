@@ -275,3 +275,14 @@ html.reduce-motion *::after {
 .dark :is(.text-green-600, .text-green-700, .text-violet-700, .text-violet-800) {
     color: var(--color-green-300);
 }
+
+/* Sprint 5: floating Marie. On desktop the page reserves room for the open side panel, so it never covers
+   fields, buttons or alerts. Content always keeps room below the launcher. */
+@media (min-width: 1024px) {
+    body.marie-open main#main {
+        margin-right: 27rem;
+    }
+}
+main#main {
+    padding-bottom: 6rem;
+}

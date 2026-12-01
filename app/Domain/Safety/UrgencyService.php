@@ -6,6 +6,7 @@ use App\Domain\Audit\AuditLogger;
 use App\Domain\Cases\FactService;
 use App\Domain\Cases\FactSource;
 use App\Enums\Role;
+use App\Models\CareTask;
 use App\Models\ImagingCase;
 use App\Models\UrgentAlert;
 use App\Models\User;
@@ -64,8 +65,41 @@ class UrgencyService
     }
 
     /** Raise (or re-confirm) an urgent alert. Idempotent while one is open. */
-    public function raise(ImagingCase $case, ?User $by, string $source, ?string $note = null): UrgentAlert
+    /**
+     * Symptoms reported after the case was closed (Sprint 5, 3.5): a post-exam task for the care team, with an
+     * owner role, a queue, a status and a mandatory human resolution. The closed case itself is never changed.
+     * Idempotent while one task of this kind is open.
+     */
+    public function raisePostExam(ImagingCase $case, ?User $by, string $source, ?string $note = null): CareTask
     {
+        return DB::transaction(function () use ($case, $by, $source, $note) {
+            $open = CareTask::where('imaging_case_id', $case->id)->where('kind', 'post_exam_symptoms')->where('status', 'OPEN')->first();
+            if ($open) {
+                return $open;
+            }
+            $task = CareTask::create([
+                'imaging_case_id' => $case->id,
+                'institution_id' => $case->institution_id,
+                'sandbox_key' => $case->sandbox_key,
+                'kind' => 'post_exam_symptoms',
+                'source' => $source,
+                'note' => $note ? mb_substr($note, 0, 500) : null,
+                'assignee_role' => 'nurse',
+                'assigned_to' => $case->assigned_nurse_id,
+                'created_by' => $by?->id,
+            ]);
+            AuditLogger::record('care_task.created', $by, $case, [$source]);
+
+            return $task;
+        });
+    }
+
+    public function raise(ImagingCase $case, ?User $by, string $source, ?string $note = null): UrgentAlert|CareTask
+    {
+        if ($case->refresh()->state->isTerminal()) {
+            return $this->raisePostExam($case, $by, $source, $note);
+        }
+
         return DB::transaction(function () use ($case, $by, $source, $note) {
             $case->refresh();
             $alert = $this->openAlert($case);

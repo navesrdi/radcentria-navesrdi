@@ -91,7 +91,9 @@ try {
     const caseId = page.url().match(/cases\/(\d+)/)[1];
     step(`sandbox case #${caseId} created`);
 
-    // Use the assistant once (offline or live).
+    // Marie is closed by default (floating): open her explicitly, use her once (offline or live), then minimize.
+    if (await page.getByLabel('Message to Marie').isVisible()) throw new Error('Marie must be closed by default');
+    await page.getByRole('button', { name: /Ask Marie/ }).click();
     await page.getByLabel('Message to Marie').fill('I had hives after a CT dye about ten years ago, not sure which one');
     await page.getByRole('button', { name: 'Send' }).click();
     // Wait for the assistant's reply (offline or live); proposals are optional with a live model.
@@ -105,15 +107,25 @@ try {
     }
     if (await page.getByRole('button', { name: "That's right" }).count()) throw new Error('Proposals still pending after confirming');
     step('assistant replied; any proposals confirmed by the patient');
+    await page.getByRole('button', { name: 'Minimize Marie' }).click();
+    if (!(await page.getByRole('button', { name: /Ask Marie/ }).evaluate((el) => el === document.activeElement))) throw new Error('Focus did not return to the Marie launcher');
 
-    const answers = { 'Prior reaction to contrast': 'Yes', 'History of kidney disease': 'No', 'On dialysis': 'No', Diabetes: 'No', 'Takes metformin': 'No', 'Treated high blood pressure': 'Yes', 'Possible pregnancy': 'No' };
-    for (const [label, value] of Object.entries(answers)) {
-        const group = page.getByRole('radiogroup', { name: label });
-        if (!(await group.count())) continue;
-        const radio = group.getByRole('radio', { name: value, exact: true });
-        if ((await radio.getAttribute('aria-checked')) === 'true') continue;
-        await clickAndWait(radio, '/intake');
+    // Step-by-step questionnaire: answer each step, go to the review, then submit.
+    const answers = { prior_contrast_reaction: 'Yes', kidney_disease: 'No', dialysis: 'No', diabetes: 'No', metformin: 'No', hypertension_treated: 'Yes', pregnancy: 'No' };
+    for (let s = 0; s < 12; s++) {
+        if (await page.getByRole('heading', { name: 'Review your answers' }).count()) break;
+        for (const [key, value] of Object.entries(answers)) {
+            const group = page.locator(`#q-${key} [role="radiogroup"]`);
+            if (!(await group.count())) continue;
+            const radio = group.getByRole('radio', { name: value, exact: true });
+            if ((await radio.getAttribute('aria-checked')) === 'true') continue;
+            await clickAndWait(radio, '/intake');
+        }
+        if (s === 0) await shot('patient-questionnaire');
+        const review = page.getByRole('button', { name: 'Review answers' });
+        await ((await review.count()) ? review : page.getByRole('button', { name: 'Next', exact: true })).click();
     }
+    if (!(await page.getByRole('heading', { name: 'Review your answers' }).count())) throw new Error('Questionnaire review step not reached');
     await shot('patient-checklist');
     await clickAction('Submit pre-screening');
     const code = (await page.locator('p.font-mono').first().innerText()).trim();

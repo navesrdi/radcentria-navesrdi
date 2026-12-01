@@ -134,7 +134,7 @@ function FactRow({ item, caseId, version, canEdit }: { item: FactItem; caseId: n
                             name={item.label}
                             value={value || null}
                             onChange={setValue}
-                            labels={{ yes: 'Yes', no: 'No', unknown: t('Unknown') }}
+                            labels={{ yes: t('Yes'), no: t('No'), unknown: t('Unknown') }}
                         />
                     )}
                     {item.type === 'choice' && (
