@@ -5,6 +5,7 @@ import AppLayout from '@/layouts/app-layout';
 import { Head, useForm, usePage } from '@inertiajs/react';
 import { ShieldCheck } from 'lucide-react';
 
+import { t } from '@/lib/i18n';
 interface Props {
     institution: { name: string; preset: string; presetLabel: string };
     scope: 'sandbox' | 'institution';
@@ -53,14 +54,15 @@ export default function AdminIndex() {
     });
 
     return (
-        <AppLayout breadcrumbs={[{ title: 'Institution settings & audit', href: '/admin' }]}>
-            <Head title="Admin" />
+        <AppLayout breadcrumbs={[{ title: t('Institution settings & audit'), href: '/admin' }]}>
+            <Head title={t('Admin')} />
             <div className="space-y-4 p-4 lg:p-6">
                 <div>
                     <h1 className="text-xl font-semibold">{p.institution.name}</h1>
                     <p className="text-muted-foreground text-sm">
-                        Preset: {p.institution.presetLabel}. Admins configure workflow for their own institution only and have no access to clinical
-                        records.
+                        {t('Preset: :preset. Admins configure workflow for their own institution only and have no access to clinical records.', {
+                            preset: p.institution.presetLabel,
+                        })}
                     </p>
                 </div>
 
@@ -69,8 +71,9 @@ export default function AdminIndex() {
                         role="note"
                         className="rounded-md border border-teal-300 bg-teal-50 px-3 py-2 text-sm text-teal-900 dark:bg-teal-950 dark:text-teal-100"
                     >
-                        Your sandbox: these toggles apply only to your private sandbox team and case. Other visitors and the shared demo are not
-                        affected.
+                        {t(
+                            'Your sandbox: these toggles apply only to your private sandbox team and case. Other visitors and the shared demo are not affected.',
+                        )}
                     </p>
                 )}
                 {p.readOnly && (
@@ -78,13 +81,14 @@ export default function AdminIndex() {
                         role="note"
                         className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100"
                     >
-                        Read-only on the public demo: this shared admin&rsquo;s settings would change the workflow for every visitor. Start a fresh
-                        sandbox case from the home page to try the toggles with your own private admin.
+                        {t(
+                            "Read-only on the public demo: this shared admin's settings would change the workflow for every visitor. Start a fresh sandbox case from the home page to try the toggles with your own private admin.",
+                        )}
                     </p>
                 )}
 
                 <div className="grid gap-4 lg:grid-cols-2">
-                    <Panel title="Workflow toggles" id="toggles-h">
+                    <Panel title={t('Workflow toggles')} id="toggles-h">
                         <form
                             className="space-y-4"
                             onSubmit={(e) => {
@@ -101,41 +105,41 @@ export default function AdminIndex() {
                                         onChange={(e) => form.setData('nursing_verification_required', e.target.checked)}
                                     />
                                     <span>
-                                        <span className="font-medium">Nursing verification required</span>
+                                        <span className="font-medium">{t('Nursing verification required')}</span>
                                         <span className="text-muted-foreground block text-xs">
-                                            When off, submitted pre-screening goes straight to protocol review.
+                                            {t('When off, submitted pre-screening goes straight to protocol review.')}
                                         </span>
                                     </span>
                                 </label>
                                 <div>
                                     <label htmlFor="actor" className="text-sm font-medium">
-                                        Who assigns the protocol
+                                        {t('Who assigns the protocol')}
                                     </label>
                                     <NativeSelect
                                         id="actor"
                                         value={form.data.protocol_assignment_actor}
                                         onChange={(e) => form.setData('protocol_assignment_actor', e.target.value)}
                                     >
-                                        <option value="technologist">Technologist — standing protocol (Brazil-style)</option>
-                                        <option value="radiologist">Radiologist — physician-first (US-style)</option>
+                                        <option value="technologist">{t('Technologist — standing protocol (Brazil-style)')}</option>
+                                        <option value="radiologist">{t('Radiologist — physician-first (US-style)')}</option>
                                     </NativeSelect>
                                 </div>
                                 <div>
                                     <label htmlFor="trigger" className="text-sm font-medium">
-                                        Physician review trigger
+                                        {t('Physician review trigger')}
                                     </label>
                                     <NativeSelect
                                         id="trigger"
                                         value={form.data.physician_review_trigger}
                                         onChange={(e) => form.setData('physician_review_trigger', e.target.value)}
                                     >
-                                        <option value="any_flag">Any clinician-review flag</option>
-                                        <option value="specific_flags">Only specific flags</option>
+                                        <option value="any_flag">{t('Any clinician-review flag')}</option>
+                                        <option value="specific_flags">{t('Only specific flags')}</option>
                                     </NativeSelect>
                                 </div>
                                 {form.data.physician_review_trigger === 'specific_flags' && (
                                     <fieldset className="space-y-1">
-                                        <legend className="text-sm font-medium">Flags that require a radiologist</legend>
+                                        <legend className="text-sm font-medium">{t('Flags that require a radiologist')}</legend>
                                         {p.reviewFlagOptions.map((f) => (
                                             <label key={f} className="flex items-center gap-2 font-mono text-xs">
                                                 <input
@@ -156,10 +160,11 @@ export default function AdminIndex() {
                                     </fieldset>
                                 )}
                                 <fieldset className="space-y-2">
-                                    <legend className="text-sm font-medium">When a safety answer is &ldquo;unknown&rdquo;</legend>
+                                    <legend className="text-sm font-medium">{t('When a safety answer is “unknown”')}</legend>
                                     <p className="text-muted-foreground text-xs">
-                                        Unknown is never treated as negative. Choose whether nursing must obtain the information, or a radiologist
-                                        must review it.
+                                        {t(
+                                            'Unknown is never treated as negative. Choose whether nursing must obtain the information, or a radiologist must review it.',
+                                        )}
                                     </p>
                                     {p.unknownRules.map((r) => (
                                         <div key={r.id}>
@@ -176,8 +181,8 @@ export default function AdminIndex() {
                                                 {p.unknownOutcomeOptions.map((o) => (
                                                     <option key={o} value={o}>
                                                         {o === 'INFORMATION_REQUIRED'
-                                                            ? 'Information required (blocks until supplied)'
-                                                            : 'Clinician review required (radiologist decides)'}
+                                                            ? t('Information required (blocks until supplied)')
+                                                            : t('Clinician review required (radiologist decides)')}
                                                     </option>
                                                 ))}
                                             </NativeSelect>
@@ -186,22 +191,28 @@ export default function AdminIndex() {
                                 </fieldset>
                                 <p className="flex items-start gap-1.5 rounded-md bg-teal-50 p-2 text-xs text-teal-900 dark:bg-teal-950 dark:text-teal-100">
                                     <ShieldCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-                                    Safety gates cannot be disabled: missing data is never assumed negative, urgent and out-of-scope cases always stop
-                                    the routine path, and a clinician decision becomes stale when new safety information arrives.
+                                    {t(
+                                        'Safety gates cannot be disabled: missing data is never assumed negative, urgent and out-of-scope cases always stop the routine path, and a clinician decision becomes stale when new safety information arrives.',
+                                    )}
                                 </p>
                                 <p className="text-muted-foreground text-xs">
-                                    Site placeholders (demo values, to be set by the site): lab recency {p.policy.lab_max_age_days} days · passport
-                                    validity {p.policy.passport_ttl_hours} h.
+                                    {t(
+                                        'Site placeholders (demo values, to be set by the site): lab recency :days days · passport validity :hours h.',
+                                        {
+                                            days: p.policy.lab_max_age_days,
+                                            hours: p.policy.passport_ttl_hours,
+                                        },
+                                    )}
                                 </p>
                             </fieldset>
                             <Button type="submit" disabled={form.processing || p.readOnly}>
-                                Save settings
+                                {t('Save settings')}
                             </Button>
                         </form>
                     </Panel>
 
                     <div className="space-y-4">
-                        <Panel title="Clinical content status" id="content-h">
+                        <Panel title={t('Clinical content status')} id="content-h">
                             <p className="text-sm">
                                 {p.ruleset.title} ({p.ruleset.id} {p.ruleset.version}) {p.ruleset.status !== 'APPROVED' && <DraftBadge />}
                             </p>
@@ -215,7 +226,7 @@ export default function AdminIndex() {
                                     </li>
                                 ))}
                             </ul>
-                            <p className="mt-3 text-xs font-medium">Protocols</p>
+                            <p className="mt-3 text-xs font-medium">{t('Protocols')}</p>
                             <ul className="text-xs">
                                 {p.protocols.map((pr) => (
                                     <li key={pr.id}>
@@ -225,10 +236,14 @@ export default function AdminIndex() {
                             </ul>
                         </Panel>
                         {p.demoMode && (
-                            <Panel title="Demo" id="demo-h">
+                            <Panel title={t('Demo')} id="demo-h">
                                 <p className="text-muted-foreground text-sm">
-                                    Demo data can only be restored by an operator over SSH (<code>php artisan demo:reset</code>). There is no reset
-                                    button: it would erase every visitor&rsquo;s sandbox.
+                                    {t(
+                                        "Demo data can only be restored by an operator over SSH (:command). There is no reset button: it would erase every visitor's sandbox.",
+                                        {
+                                            command: 'php artisan demo:reset',
+                                        },
+                                    )}
                                 </p>
                             </Panel>
                         )}
@@ -236,19 +251,19 @@ export default function AdminIndex() {
                 </div>
 
                 <Panel
-                    title="Audit log (latest 100)"
+                    title={t('Audit log (latest 100)')}
                     id="audit-h"
-                    actions={<span className="text-muted-foreground text-xs">Event metadata and field names only — no medical payload</span>}
+                    actions={<span className="text-muted-foreground text-xs">{t('Event metadata and field names only — no medical payload')}</span>}
                 >
                     <div className="overflow-x-auto">
                         <table className="w-full text-xs">
                             <thead className="text-muted-foreground text-left">
                                 <tr>
-                                    <th className="py-1 pr-3">When</th>
-                                    <th className="py-1 pr-3">Event</th>
-                                    <th className="py-1 pr-3">Actor</th>
-                                    <th className="py-1 pr-3">Case</th>
-                                    <th className="py-1 pr-3">Fields / transition</th>
+                                    <th className="py-1 pr-3">{t('When')}</th>
+                                    <th className="py-1 pr-3">{t('Event')}</th>
+                                    <th className="py-1 pr-3">{t('Actor')}</th>
+                                    <th className="py-1 pr-3">{t('Case')}</th>
+                                    <th className="py-1 pr-3">{t('Fields / transition')}</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y">

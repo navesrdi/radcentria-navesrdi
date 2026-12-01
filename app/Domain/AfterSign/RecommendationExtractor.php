@@ -42,12 +42,12 @@ TXT;
     {
         $note = null;
         if ($blocked = $this->budget->liveBlockedReason()) {
-            $note = 'AI unavailable ('.$blocked.'); deterministic rules used.';
+            $note = __('AI unavailable (:reason); deterministic rules used.', ['reason' => __($blocked)]);
         } else {
             try {
                 $raw = $this->callModel($report->body);
                 if ($raw === null) {
-                    $note = 'AI returned no valid structured output; deterministic rules used.';
+                    $note = __('AI returned no valid structured output; deterministic rules used.');
                 } else {
                     $items = $this->validate($raw, $report->body);
 
@@ -55,7 +55,7 @@ TXT;
                 }
             } catch (Throwable $e) {
                 report($e);
-                $note = 'AI unavailable ('.class_basename($e).'); deterministic rules used.';
+                $note = __('AI unavailable (:reason); deterministic rules used.', ['reason' => class_basename($e)]);
             }
         }
         $items = $this->rules($report->body);

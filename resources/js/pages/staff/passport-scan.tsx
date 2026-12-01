@@ -6,6 +6,7 @@ import { Head, router } from '@inertiajs/react';
 import { Camera, CameraOff, KeyRound } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
+import { t } from '@/lib/i18n';
 /** Extract the opaque token from a scanned passport URL; only accepts this site's /p/{token} links. */
 function tokenFromScan(text: string): string | null {
     try {
@@ -40,7 +41,7 @@ export default function PassportScan() {
     const start = async () => {
         setCamError(null);
         if (!window.isSecureContext) {
-            setCamError('Camera scanning needs HTTPS. Use the manual code below.');
+            setCamError(t('Camera scanning needs HTTPS. Use the manual code below.'));
             return;
         }
         try {
@@ -52,33 +53,35 @@ export default function PassportScan() {
                 const token = tokenFromScan(result.getText());
                 stop();
                 if (token) redeem({ token });
-                else setCamError('That QR code is not a RadCentria Imaging Passport for this site.');
+                else setCamError(t('That QR code is not a RadCentria Imaging Passport for this site.'));
             });
         } catch {
             setScanning(false);
-            setCamError('Could not access the camera. Check permissions, or use the manual code.');
+            setCamError(t('Could not access the camera. Check permissions, or use the manual code.'));
         }
     };
 
     useEffect(() => () => controlsRef.current?.stop(), []);
 
     return (
-        <AppLayout breadcrumbs={[{ title: 'Scan Imaging Passport', href: '/passport/scan' }]}>
-            <Head title="Scan Imaging Passport" />
+        <AppLayout breadcrumbs={[{ title: t('Scan Imaging Passport'), href: '/passport/scan' }]}>
+            <Head title={t('Scan Imaging Passport')} />
             <div className="grid max-w-4xl gap-4 p-4 md:grid-cols-2 lg:p-6">
-                <Panel title="Scan with camera" id="cam-h">
+                <Panel title={t('Scan with camera')} id="cam-h">
                     <div className="relative aspect-square overflow-hidden rounded-lg bg-neutral-900">
-                        <video ref={videoRef} className="size-full object-cover" muted playsInline aria-label="Camera preview" />
-                        {!scanning && <div className="absolute inset-0 flex items-center justify-center text-sm text-white/70">Camera off</div>}
+                        <video ref={videoRef} className="size-full object-cover" muted playsInline aria-label={t('Camera preview')} />
+                        {!scanning && (
+                            <div className="absolute inset-0 flex items-center justify-center text-sm text-white/70">{t('Camera off')}</div>
+                        )}
                     </div>
                     <div className="mt-3 flex gap-2">
                         {!scanning ? (
                             <Button onClick={start} disabled={busy}>
-                                <Camera className="size-4" /> Start camera
+                                <Camera className="size-4" /> {t('Start camera')}
                             </Button>
                         ) : (
                             <Button variant="outline" onClick={stop}>
-                                <CameraOff className="size-4" /> Stop
+                                <CameraOff className="size-4" /> {t('Stop')}
                             </Button>
                         )}
                     </div>
@@ -88,7 +91,7 @@ export default function PassportScan() {
                         </p>
                     )}
                 </Panel>
-                <Panel title="Manual code (fallback)" id="manual-h">
+                <Panel title={t('Manual code (fallback)')} id="manual-h">
                     <form
                         className="space-y-3"
                         onSubmit={(e) => {
@@ -97,15 +100,24 @@ export default function PassportScan() {
                         }}
                     >
                         <label htmlFor="code" className="block text-sm font-medium">
-                            Passport code shown under the QR
+                            {t('Passport code shown under the QR')}
                         </label>
-                        <Input id="code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="RC-XXXXX-XXXXX" autoComplete="off" className="font-mono uppercase" />
+                        <Input
+                            id="code"
+                            value={code}
+                            onChange={(e) => setCode(e.target.value)}
+                            placeholder={t('RC-XXXXX-XXXXX')}
+                            autoComplete="off"
+                            className="font-mono uppercase"
+                        />
                         <Button type="submit" disabled={busy || !code.trim()}>
-                            <KeyRound className="size-4" /> Redeem
+                            <KeyRound className="size-4" /> {t('Redeem')}
                         </Button>
                     </form>
                     <p className="text-muted-foreground mt-3 text-xs">
-                        Passports are single-use, expire, and only open cases you are authorized for at your institution. The passport alone never grants access.
+                        {t(
+                            'Passports are single-use, expire, and only open cases you are authorized for at your institution. The passport alone never grants access.',
+                        )}
                     </p>
                 </Panel>
             </div>

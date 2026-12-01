@@ -5,6 +5,7 @@ import { type WorklistRow } from '@/types/case';
 import { Head, Link, usePage, usePoll } from '@inertiajs/react';
 import { ArrowRight, FlaskConical, Inbox, PauseCircle, Siren, Stethoscope } from 'lucide-react';
 
+import { t } from '@/lib/i18n';
 interface Props {
     queue: WorklistRow[];
     others: WorklistRow[];
@@ -19,19 +20,19 @@ function PriorityBadge({ r }: { r: WorklistRow }) {
     if (r.priority === 0)
         return (
             <span className="mb-1 inline-flex items-center gap-1 rounded bg-red-700 px-1.5 py-0.5 text-[11px] font-bold text-white">
-                <Siren className="size-3" aria-hidden /> Urgent alert
+                <Siren className="size-3" aria-hidden /> {t('Urgent alert')}
             </span>
         );
     if (r.priority === 1)
         return (
             <span className="mb-1 inline-flex items-center gap-1 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-950 ring-1 ring-amber-400 dark:bg-amber-900 dark:text-amber-50">
-                <PauseCircle className="size-3" aria-hidden /> On hold — re-review
+                <PauseCircle className="size-3" aria-hidden /> {t('On hold — re-review')}
             </span>
         );
     if (r.priority === 2)
         return (
             <span className="mb-1 inline-flex items-center gap-1 rounded bg-sky-50 px-1.5 py-0.5 text-[11px] font-semibold text-sky-950 ring-1 ring-sky-300 dark:bg-sky-950 dark:text-sky-50">
-                <Stethoscope className="size-3" aria-hidden /> Needs a clinician
+                <Stethoscope className="size-3" aria-hidden /> {t('Needs a clinician')}
             </span>
         );
     return null;
@@ -46,27 +47,27 @@ function Rows({ rows, emptyText, sandboxCaseId }: { rows: WorklistRow[]; emptyTe
         );
     }
     return (
-        <div className="overflow-hidden rounded-lg border bg-white dark:bg-neutral-900">
+        <div className="bg-card overflow-hidden rounded-lg border">
             <table className="w-full text-sm">
                 <thead className="bg-muted/60 text-muted-foreground text-left text-xs">
                     <tr>
                         <th scope="col" className="px-3 py-2 font-medium">
-                            Patient (synthetic)
+                            {t('Patient (synthetic)')}
                         </th>
                         <th scope="col" className="hidden px-3 py-2 font-medium md:table-cell">
-                            Exam
+                            {t('Exam')}
                         </th>
                         <th scope="col" className="px-3 py-2 font-medium">
-                            Step
+                            {t('Step')}
                         </th>
                         <th scope="col" className="hidden px-3 py-2 font-medium lg:table-cell">
-                            Screening
+                            {t('Screening')}
                         </th>
                         <th scope="col" className="hidden px-3 py-2 font-medium xl:table-cell">
-                            Updated
+                            {t('Updated')}
                         </th>
                         <th scope="col" className="px-3 py-2">
-                            <span className="sr-only">Open</span>
+                            <span className="sr-only">{t('Open')}</span>
                         </th>
                     </tr>
                 </thead>
@@ -90,22 +91,30 @@ function Rows({ rows, emptyText, sandboxCaseId }: { rows: WorklistRow[]; emptyTe
                                     {r.reference}
                                     {r.id === sandboxCaseId && (
                                         <span className="inline-flex items-center gap-0.5 font-medium text-teal-700 dark:text-teal-300">
-                                            <FlaskConical className="size-3" aria-hidden /> your sandbox
+                                            <FlaskConical className="size-3" aria-hidden /> {t('your sandbox')}
                                         </span>
                                     )}
-                                    {r.scenario === 'fhir' && <span className="font-medium text-sky-700">SIIM FHIR import</span>}
+                                    {r.scenario === 'fhir' && <span className="font-medium text-sky-700">{t('SIIM FHIR import')}</span>}
                                 </div>
                             </td>
                             <td className="hidden px-3 py-2.5 md:table-cell">
                                 {r.exam}
-                                {r.protocol && <div className="text-muted-foreground text-xs">Protocol {r.protocol}</div>}
+                                {r.protocol && (
+                                    <div className="text-muted-foreground text-xs">
+                                        {t('Protocol')} {r.protocol}
+                                    </div>
+                                )}
                             </td>
                             <td className="px-3 py-2.5">
                                 <PriorityBadge r={r} />
                                 <div>
                                     <StatusPill tone={r.stateTone}>{r.stateLabel}</StatusPill>
                                 </div>
-                                {r.nextAction && <div className="text-muted-foreground mt-1 text-xs">Next: {r.nextAction}</div>}
+                                {r.nextAction && (
+                                    <div className="text-muted-foreground mt-1 text-xs">
+                                        {t('Next:')} {r.nextAction}
+                                    </div>
+                                )}
                             </td>
                             <td className="hidden px-3 py-2.5 lg:table-cell">
                                 <ScreeningPill status={r.screening} />
@@ -115,7 +124,7 @@ function Rows({ rows, emptyText, sandboxCaseId }: { rows: WorklistRow[]; emptyTe
                                 <Link
                                     href={route('cases.show', r.id)}
                                     className="text-brand-teal inline-flex items-center gap-1 text-sm font-medium hover:underline"
-                                    aria-label={`Open case ${r.reference} for ${r.patient}`}
+                                    aria-label={t('Open case :reference for :patient', { reference: r.reference, patient: r.patient })}
                                 >
                                     Open <ArrowRight className="size-3.5" aria-hidden />
                                 </Link>
@@ -134,37 +143,40 @@ export default function Worklist() {
     usePoll(8000, { only: ['queue', 'others', 'completed'] });
 
     return (
-        <AppLayout breadcrumbs={[{ title: 'Worklist', href: '/worklist' }]}>
-            <Head title="Worklist" />
+        <AppLayout breadcrumbs={[{ title: t('Worklist'), href: '/worklist' }]}>
+            <Head title={t('Worklist')} />
             <div className="flex flex-1 flex-col gap-6 p-4 lg:p-6">
                 <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
                     <div>
-                        <h1 className="text-xl font-semibold">{auth.user.roleLabel} worklist</h1>
+                        <h1 className="text-xl font-semibold">{t(':role worklist', { role: auth.user.roleLabel })}</h1>
                         <p className="text-muted-foreground text-sm">
-                            {auth.user.institution} · {policy.presetLabel} · protocol assigned by the {policy.protocol_assignment_actor}
+                            {auth.user.institution} · {policy.presetLabel} ·{' '}
+                            {policy.protocol_assignment_actor === 'radiologist'
+                                ? t('protocol assigned by the radiologist')
+                                : t('protocol selected by the technologist')}
                         </p>
                     </div>
-                    <p className="text-muted-foreground text-xs">Updates automatically every few seconds.</p>
+                    <p className="text-muted-foreground text-xs">{t('Updates automatically every few seconds.')}</p>
                 </div>
 
                 <section aria-labelledby="q-mine">
                     <h2 id="q-mine" className="mb-2 text-sm font-semibold">
-                        Needs your action <span className="text-muted-foreground font-normal">({queue.length})</span>
+                        {t('Needs your action')} <span className="text-muted-foreground font-normal">({queue.length})</span>
                     </h2>
-                    <Rows rows={queue} emptyText="Nothing needs your action right now." sandboxCaseId={sandboxCaseId} />
+                    <Rows rows={queue} emptyText={t('Nothing needs your action right now.')} sandboxCaseId={sandboxCaseId} />
                 </section>
 
                 <section aria-labelledby="q-others">
                     <h2 id="q-others" className="mb-2 text-sm font-semibold">
-                        In progress with others <span className="text-muted-foreground font-normal">({others.length})</span>
+                        {t('In progress with others')} <span className="text-muted-foreground font-normal">({others.length})</span>
                     </h2>
-                    <Rows rows={others} emptyText="No other active cases." sandboxCaseId={sandboxCaseId} />
+                    <Rows rows={others} emptyText={t('No other active cases.')} sandboxCaseId={sandboxCaseId} />
                 </section>
 
                 {completed.length > 0 && (
                     <section aria-labelledby="q-done">
                         <h2 id="q-done" className="mb-2 text-sm font-semibold">
-                            Recently closed
+                            {t('Recently closed')}
                         </h2>
                         <Rows rows={completed} emptyText="" sandboxCaseId={sandboxCaseId} />
                     </section>

@@ -17,7 +17,11 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => \App\Http\Middleware\EnsureRole::class,
         ]);
 
+        // The language cookie holds no secret (en / pt-BR / es-419) and is read before decryption is useful.
+        $middleware->encryptCookies(except: [\App\Support\Locale::COOKIE]);
+
         $middleware->web(append: [
+            \App\Http\Middleware\SetLocale::class,
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
         ]);
@@ -29,9 +33,9 @@ return Application::configure(basePath: dirname(__DIR__))
                 return response()->json(['message' => $e->getMessage()], $e->getCode() === 409 ? 409 : 422);
             }
 
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', __($e->getMessage()));
         });
         $exceptions->render(function (\App\Domain\Passport\PassportException $e, \Illuminate\Http\Request $request) {
-            return back()->with('error', $e->getMessage());
+            return back()->with('error', __($e->getMessage()));
         });
     })->create();

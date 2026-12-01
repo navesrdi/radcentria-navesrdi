@@ -1,3 +1,4 @@
+import { useT } from '@/lib/i18n';
 import { type SharedData } from '@/types';
 import { usePage } from '@inertiajs/react';
 import { AlertCircle, CheckCircle2, X } from 'lucide-react';
@@ -11,6 +12,7 @@ interface FlashProps extends SharedData {
 /** Shows server flash messages and validation errors. Uses role="status"/"alert" for screen readers. */
 export function FlashMessages() {
     const { flash, errors } = usePage<FlashProps>().props;
+    const t = useT();
     const [hidden, setHidden] = useState<string | null>(null);
     const errorList = Object.values(errors ?? {});
 
@@ -36,9 +38,18 @@ export function FlashMessages() {
                             : 'flex items-start gap-2 rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-sm text-teal-900 dark:border-teal-800 dark:bg-teal-950 dark:text-teal-100'
                     }
                 >
-                    {i.kind === 'error' ? <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden /> : <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden />}
+                    {i.kind === 'error' ? (
+                        <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />
+                    ) : (
+                        <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden />
+                    )}
                     <span className="flex-1">{i.text}</span>
-                    <button type="button" onClick={() => setHidden(i.text)} className="opacity-60 hover:opacity-100" aria-label="Dismiss message">
+                    <button
+                        type="button"
+                        onClick={() => setHidden(i.text)}
+                        className="opacity-60 hover:opacity-100"
+                        aria-label={t('Dismiss message')}
+                    >
                         <X className="size-4" />
                     </button>
                 </div>

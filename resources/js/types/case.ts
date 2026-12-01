@@ -120,6 +120,7 @@ export interface Screening {
     findings: Finding[];
     egfr: Egfr;
     ruleset: { id: string; version: string; status: string; title: string };
+    rulesetTitle?: string;
 }
 
 export interface EvidenceCard {
@@ -197,6 +198,15 @@ export interface TraceStep {
     tool?: string | null;
 }
 
+export interface ResponseMeta {
+    kind: 'live_ai' | 'offline_scripted' | 'fallback' | 'safety_rule';
+    model: string | null;
+    runId: number;
+    validated: boolean;
+    completedAt: string;
+    locale: string;
+}
+
 export interface AgentFinal {
     answer: string;
     relevantCaseFacts?: string[];
@@ -213,6 +223,7 @@ export interface AgentFinal {
     draft?: { reason: string; question: string } | null;
     deterministic?: { screeningStatus: string; blockers: string[]; caseVersion: number };
     validated?: boolean;
+    meta?: ResponseMeta;
 }
 
 export interface UrgentAlertItem {

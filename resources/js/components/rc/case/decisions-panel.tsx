@@ -3,6 +3,7 @@ import { ProvenanceChip, ScreeningPill, StatusPill, formatDateTime, formatValue 
 import { type Decision, type EscalationItem, type EvidenceCard, type Fact } from '@/types/case';
 import { AlertTriangle, ArrowRight, Stethoscope } from 'lucide-react';
 
+import { t } from '@/lib/i18n';
 export function EscalationsAndDecisions({
     escalations,
     decisions,
@@ -16,32 +17,33 @@ export function EscalationsAndDecisions({
     const byId = Object.fromEntries(evidence.map((e) => [e.id, e]));
 
     return (
-        <Panel title="Escalations & radiologist decisions" id="esc-h">
+        <Panel title={t('Escalations & radiologist decisions')} id="esc-h">
             <ol className="space-y-3">
                 {escalations.map((e) => (
                     <li key={`e${e.id}`} className="rounded-lg border border-red-200 p-3 dark:border-red-900">
                         <div className="flex flex-wrap items-center gap-2">
                             <AlertTriangle className="size-4 text-red-700" aria-hidden />
-                            <span className="text-sm font-semibold">Escalation by {e.createdBy}</span>
+                            <span className="text-sm font-semibold">{t('Escalation by :name', { name: e.createdBy })}</span>
                             <StatusPill tone={e.status === 'OPEN' ? 'review' : e.status === 'ANSWERED' ? 'done' : 'pending'}>
                                 {e.status.replace('_', ' ').toLowerCase()}
                             </StatusPill>
                             <span className="text-muted-foreground text-xs">
-                                v{e.caseVersion} · {formatDateTime(e.createdAt)}
+                                {t('v')}
+                                {e.caseVersion} · {formatDateTime(e.createdAt)}
                             </span>
-                            {e.agentRunId && <span className="text-xs text-teal-700">assistant-drafted, human-sent</span>}
+                            {e.agentRunId && <span className="text-xs text-teal-700">{t('assistant-drafted, human-sent')}</span>}
                         </div>
                         <p className="mt-1.5 text-sm">
-                            <span className="font-medium">Reason:</span> {e.reason}
+                            <span className="font-medium">{t('Reason:')}</span> {e.reason}
                         </p>
                         {e.question && e.question !== e.reason && (
                             <p className="mt-1 text-sm whitespace-pre-line">
-                                <span className="font-medium">Question:</span> {e.question}
+                                <span className="font-medium">{t('Question:')}</span> {e.question}
                             </p>
                         )}
                         {e.snapshot?.screening && (
                             <p className="mt-1.5 text-xs">
-                                Snapshot screening: <ScreeningPill status={e.snapshot.screening.status} />
+                                {t('Snapshot screening:')} <ScreeningPill status={e.snapshot.screening.status} />
                             </p>
                         )}
                     </li>
@@ -57,19 +59,23 @@ export function EscalationsAndDecisions({
                             <span className="text-muted-foreground text-xs">
                                 {d.reviewer} · v{d.caseVersion} · {formatDateTime(d.createdAt)}
                             </span>
-                            {d.isStale && <StatusPill tone="review">Stale — {d.staleReason}</StatusPill>}
+                            {d.isStale && (
+                                <StatusPill tone="review">
+                                    {t('Stale')} — {d.staleReason}
+                                </StatusPill>
+                            )}
                         </div>
                         {d.protocol && (
                             <p className="mt-1 text-sm">
-                                Protocol: <strong>{d.protocol.code}</strong> — {d.protocol.name}
+                                {t('Protocol:')} <strong>{d.protocol.code}</strong> — {d.protocol.name}
                             </p>
                         )}
                         <p className="mt-1 text-sm">
-                            <span className="font-medium">Rationale:</span> {d.rationale}
+                            <span className="font-medium">{t('Rationale:')}</span> {d.rationale}
                         </p>
                         {d.evidenceIds.length > 0 && (
                             <p className="mt-1 text-xs">
-                                Sources reviewed by the radiologist:{' '}
+                                {t('Sources reviewed by the radiologist:')}{' '}
                                 {d.evidenceIds.map((id) => (
                                     <a
                                         key={id}
@@ -98,15 +104,15 @@ export function ChangesSinceIntake({ changes, sinceVersion = null }: { changes: 
     const confirmed = changes.filter((c) => !isMaterial(c));
     return (
         <Panel
-            title="What changed since intake"
+            title={t('What changed since intake')}
             id="diff-h"
-            actions={<span className="text-muted-foreground text-xs">Staff and imported updates</span>}
+            actions={<span className="text-muted-foreground text-xs">{t('Staff and imported updates')}</span>}
         >
             {changes.length === 0 ? (
-                <p className="text-muted-foreground text-sm">No changes since the patient submitted.</p>
+                <p className="text-muted-foreground text-sm">{t('No changes since the patient submitted.')}</p>
             ) : (
                 <>
-                    {material.length === 0 && <p className="text-muted-foreground text-sm">No values, dates or units changed.</p>}
+                    {material.length === 0 && <p className="text-muted-foreground text-sm">{t('No values, dates or units changed.')}</p>}
                     <ul className="divide-y text-sm">
                         {material.map((c) => {
                             const isNew = (c.changes ?? []).includes('new') || c.previousValue === null || c.previousValue === undefined;
@@ -122,10 +128,10 @@ export function ChangesSinceIntake({ changes, sinceVersion = null }: { changes: 
                                         )}
                                         <span className="font-semibold">{formatValue(c.value, c.unit)}</span>
                                         <ProvenanceChip source={c.source} />
-                                        {isNew && <span className="text-xs font-medium text-sky-700">new</span>}
+                                        {isNew && <span className="text-xs font-medium text-sky-700">{t('new')}</span>}
                                         {sinceVersion !== null && c.caseVersion > sinceVersion && (
                                             <span className="rounded bg-red-100 px-1 text-[11px] font-bold text-red-900 dark:bg-red-900 dark:text-red-50">
-                                                after the last decision
+                                                {t('after the last decision')}
                                             </span>
                                         )}
                                         {(c.changes ?? [])
@@ -135,7 +141,7 @@ export function ChangesSinceIntake({ changes, sinceVersion = null }: { changes: 
                                                     key={k}
                                                     className="rounded bg-amber-100 px-1 text-[11px] font-medium text-amber-900 dark:bg-amber-900 dark:text-amber-50"
                                                 >
-                                                    {k} changed
+                                                    {t(':what changed', { what: t(k) })}
                                                 </span>
                                             ))}
                                         <span className="text-muted-foreground text-xs">— {c.author?.name ?? c.sourceDetail}</span>
@@ -156,7 +162,9 @@ export function ChangesSinceIntake({ changes, sinceVersion = null }: { changes: 
                         })}
                     </ul>
                     {confirmed.length > 0 && (
-                        <p className="text-muted-foreground mt-2 text-xs">Confirmed unchanged: {confirmed.map((c) => c.label).join(', ')}.</p>
+                        <p className="text-muted-foreground mt-2 text-xs">
+                            {t('Confirmed unchanged:')} {confirmed.map((c) => c.label).join(', ')}.
+                        </p>
                     )}
                 </>
             )}

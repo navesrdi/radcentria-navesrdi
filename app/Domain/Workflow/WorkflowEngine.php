@@ -37,38 +37,44 @@ class WorkflowEngine
      * Transition table: action => from states, allowed roles, reason required.
      * Target states are resolved per preset/policy in perform().
      */
+    /** Display label of an action for this case's policy (null if unknown). */
+    public function actionLabel(ImagingCase $case, string $action): ?string
+    {
+        return $this->definitions(WorkflowPolicy::for($case))[$action]['label'] ?? null;
+    }
+
     public function definitions(WorkflowPolicy $policy): array
     {
         $S = fn (CaseState ...$s) => array_map(fn ($x) => $x->value, $s);
         $protocolActor = $policy->protocolActor()->value;
 
         return [
-            'submit_intake' => ['label' => 'Submit pre-screening', 'from' => $S(CaseState::Draft), 'roles' => ['patient'], 'reason' => false],
-            'start_nursing_review' => ['label' => 'Start nursing review', 'from' => $S(CaseState::IntakeSubmitted), 'roles' => ['nurse'], 'reason' => false],
-            'complete_nursing_review' => ['label' => 'Complete nursing validation & route onward', 'from' => $S(CaseState::NursingReview), 'roles' => ['nurse'], 'reason' => false],
-            'information_supplied' => ['label' => 'Information supplied — return for review', 'from' => $S(CaseState::InformationRequired), 'roles' => ['nurse'], 'reason' => false],
+            'submit_intake' => ['label' => __('Submit pre-screening'), 'from' => $S(CaseState::Draft), 'roles' => ['patient'], 'reason' => false],
+            'start_nursing_review' => ['label' => __('Start nursing review'), 'from' => $S(CaseState::IntakeSubmitted), 'roles' => ['nurse'], 'reason' => false],
+            'complete_nursing_review' => ['label' => __('Complete nursing validation & route onward'), 'from' => $S(CaseState::NursingReview), 'roles' => ['nurse'], 'reason' => false],
+            'information_supplied' => ['label' => __('Information supplied — return for review'), 'from' => $S(CaseState::InformationRequired), 'roles' => ['nurse'], 'reason' => false],
             'select_protocol' => [
                 'label' => $protocolActor === 'radiologist' ? 'Assign protocol (radiologist)' : 'Select standing protocol',
                 'from' => $S(CaseState::ProtocolReview), 'roles' => [$protocolActor], 'reason' => $protocolActor === 'radiologist',
             ],
-            'confirm_safety_check' => ['label' => 'Confirm safety check', 'from' => $S(CaseState::ProtocolAssigned), 'roles' => ['technologist'], 'reason' => false],
+            'confirm_safety_check' => ['label' => __('Confirm safety check'), 'from' => $S(CaseState::ProtocolAssigned), 'roles' => ['technologist'], 'reason' => false],
             'escalate' => [
-                'label' => 'Escalate exception to radiologist',
+                'label' => __('Escalate exception to radiologist'),
                 'from' => $S(CaseState::ProtocolReview, CaseState::ProtocolAssigned, CaseState::ReadyForAcquisition, CaseState::Hold),
                 'roles' => ['technologist'], 'reason' => true,
             ],
             // Physician-first: the radiologist can resolve an exception directly at protocol review (explicit decision).
             'record_decision' => [
-                'label' => 'Record decision (simulated)',
+                'label' => __('Record decision (simulated)'),
                 'from' => $protocolActor === 'radiologist' ? $S(CaseState::Escalated, CaseState::Hold, CaseState::ProtocolReview) : $S(CaseState::Escalated, CaseState::Hold),
                 'roles' => ['radiologist'], 'reason' => true,
             ],
-            'acknowledge_decision' => ['label' => 'Acknowledge returned decision', 'from' => $S(CaseState::DecisionRecorded), 'roles' => ['technologist'], 'reason' => false],
-            'record_acquisition' => ['label' => 'Record acquisition (simulated)', 'from' => $S(CaseState::ReadyForAcquisition), 'roles' => ['technologist'], 'reason' => false],
-            'close_case' => ['label' => 'Close case', 'from' => $S(CaseState::AcquisitionComplete), 'roles' => ['technologist'], 'reason' => false],
+            'acknowledge_decision' => ['label' => __('Acknowledge returned decision'), 'from' => $S(CaseState::DecisionRecorded), 'roles' => ['technologist'], 'reason' => false],
+            'record_acquisition' => ['label' => __('Record acquisition (simulated)'), 'from' => $S(CaseState::ReadyForAcquisition), 'roles' => ['technologist'], 'reason' => false],
+            'close_case' => ['label' => __('Close case'), 'from' => $S(CaseState::AcquisitionComplete), 'roles' => ['technologist'], 'reason' => false],
             // Not a state change: authorized staff document their assessment of an urgent alert. Offered only while one is active.
             'resolve_urgent_alert' => [
-                'label' => 'Resolve urgent alert after assessment',
+                'label' => __('Resolve urgent alert after assessment'),
                 'from' => array_values(array_map(fn ($x) => $x->value, array_filter(CaseState::cases(), fn ($x) => ! $x->isTerminal()))),
                 'roles' => array_map(fn ($r) => $r->value, UrgencyService::RESOLVER_ROLES), 'reason' => true, 'onlyWhenUrgent' => true,
             ],
@@ -118,17 +124,17 @@ class WorkflowEngine
             $policy = WorkflowPolicy::for($case);
             $def = $this->definitions($policy)[$action] ?? null;
             if (! $def) {
-                throw new WorkflowException('Unknown action.');
+                throw new WorkflowException(__('Unknown action.'));
             }
             if (! in_array($user->role->value, $def['roles'], true)) {
                 abort(403);
             }
             if (! in_array($case->state->value, $def['from'], true)) {
-                throw new WorkflowException('This action is not available in the current step ('.$case->state->label().').');
+                throw new WorkflowException(__('This action is not available in the current step (:step).', ['step' => $case->state->label()]));
             }
             $reason = trim((string) ($input['reason'] ?? ''));
             if ($def['reason'] && $reason === '') {
-                throw new WorkflowException('A reason / rationale is required.');
+                throw new WorkflowException(__('A reason / rationale is required.'));
             }
             if ($blocked = $this->guard($case, $action, $policy, $input)) {
                 throw new WorkflowException($blocked);
@@ -164,8 +170,7 @@ class WorkflowEngine
                 $current = $this->facts->current($case);
                 $missing = array_filter(FactCatalog::requiredKeys($case->patient), fn ($k) => ! isset($current[$k]));
                 if ($missing) {
-                    return 'Please answer every question (choose "I don\'t know" if unsure): '
-                        .implode(', ', array_map(fn ($k) => FactCatalog::get($k)['label'], $missing)).'.';
+                    return __('Please answer every question (choose "I don\'t know" if unsure): :items.', ['items' => implode(', ', array_map(fn ($k) => __(FactCatalog::get($k)['label']), $missing))]);
                 }
 
                 return null;
@@ -180,8 +185,7 @@ class WorkflowEngine
                     ->filter(fn ($f) => FactCatalog::isSafety($f->key) && $f->source_type->value === 'patient_reported')
                     ->keys()->all();
                 if ($policy->nursingRequired() && $unverified) {
-                    return 'Validate each patient-reported safety item first (confirm or correct): '
-                        .implode(', ', array_map(fn ($k) => FactCatalog::get($k)['label'], $unverified)).'.';
+                    return __('Validate each patient-reported safety item first (confirm or correct): :items.', ['items' => implode(', ', array_map(fn ($k) => __(FactCatalog::get($k)['label']), $unverified))]);
                 }
 
                 return null;
@@ -194,14 +198,14 @@ class WorkflowEngine
                 if ($policy->protocolActor() === Role::Radiologist) {
                     $result = $this->screening->evaluate($case);
                     if ($result['status'] === ScreeningStatus::OutOfScope || $policy->requiresPhysicianReview($result['findings'])) {
-                        return 'Screening shows a clinical exception: use "Record decision" (approve or modify protocol, with a rationale) instead of a routine assignment.';
+                        return __('Screening shows a clinical exception: use "Record decision" (approve or modify protocol, with a rationale) instead of a routine assignment.');
                     }
                 }
                 if ($input === []) {
                     return null; // availability check only (no submission)
                 }
                 if (empty($input['protocol_id'])) {
-                    return 'Choose a protocol from this institution\'s library.';
+                    return __('Choose a protocol from this institution\'s library.');
                 }
 
                 return $this->protocolGuard($case, $input['protocol_id'] ?? null, standing: $policy->protocolActor() === Role::Technologist, allowContrastChange: false);
@@ -218,7 +222,7 @@ class WorkflowEngine
                 }
                 $decision = DecisionType::tryFrom((string) ($input['decision'] ?? ''));
                 if (! $decision || $decision === DecisionType::AssignProtocol) {
-                    return 'Choose a valid decision.';
+                    return __('Choose a valid decision.');
                 }
                 if ($decision->resolvesException() && ($blocked = $this->clinical->urgentBlocker($case))) {
                     return $blocked;
@@ -229,7 +233,7 @@ class WorkflowEngine
                 if ($decision === DecisionType::Approve) {
                     $protocolId = ! empty($input['protocol_id']) ? $input['protocol_id'] : $case->protocol_id;
                     if (! $protocolId) {
-                        return 'Select the protocol being approved.';
+                        return __('Select the protocol being approved.');
                     }
 
                     return $this->protocolGuard($case, $protocolId, standing: false, allowContrastChange: false);
@@ -240,7 +244,7 @@ class WorkflowEngine
             case 'acknowledge_decision':
                 $d = $case->decisions()->latest('id')->first();
                 if (! $d || $d->is_stale || ! $d->decision->resolvesException()) {
-                    return 'No valid (non-stale) radiologist decision to acknowledge.';
+                    return __('No valid (non-stale) radiologist decision to acknowledge.');
                 }
                 $blockers = $this->clinical->progressionBlockers($case);
 
@@ -260,16 +264,16 @@ class WorkflowEngine
     {
         $p = $protocolId ? Protocol::where('id', (int) $protocolId)->where('institution_id', $case->institution_id)->first() : null;
         if (! $p) {
-            return 'Choose a protocol from this institution\'s library.';
+            return __('Choose a protocol from this institution\'s library.');
         }
         if (! $p->isActive()) {
-            return 'This protocol is not active/approved.';
+            return __('This protocol is not active/approved.');
         }
         if ($reason = ExamCatalog::incompatibility($case, $p, $allowContrastChange)) {
             return $reason;
         }
         if ($standing && ! $p->standing_eligible) {
-            return 'This protocol is not eligible for standing-order selection.';
+            return __('This protocol is not eligible for standing-order selection.');
         }
 
         return null;
@@ -385,7 +389,7 @@ class WorkflowEngine
                 return $case->refresh()->state;
         }
 
-        throw new WorkflowException('Unknown action.');
+        throw new WorkflowException(__('Unknown action.'));
     }
 
     /** Snapshot of the case for an escalation: facts (with provenance), screening, protocol. */

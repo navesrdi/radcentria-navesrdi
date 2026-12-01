@@ -92,10 +92,10 @@ try {
     step(`sandbox case #${caseId} created`);
 
     // Use the assistant once (offline or live).
-    await page.getByLabel('Message to the assistant').fill('I had hives after a CT dye about ten years ago, not sure which one');
+    await page.getByLabel('Message to Marie').fill('I had hives after a CT dye about ten years ago, not sure which one');
     await page.getByRole('button', { name: 'Send' }).click();
     // Wait for the assistant's reply (offline or live); proposals are optional with a live model.
-    await page.waitForFunction(() => document.querySelectorAll('ol[aria-live="polite"] > li').length >= 2 && !document.querySelector('[aria-label="Assistant steps"] .animate-pulse'), null, { timeout: 90000 });
+    await page.waitForFunction(() => document.querySelectorAll('ol[aria-label="Conversation with Marie"] > li').length >= 2 && !document.body.innerText.includes('Marie is working'), null, { timeout: 90000 });
     await settle();
     await shot('patient-chat-proposals');
     for (let i = 0; i < 6 && (await page.getByRole('button', { name: "That's right" }).count()); i++) {
@@ -147,7 +147,7 @@ try {
         await page.waitForURL(new RegExp(`/cases/${caseId}$`));
         await page.locator('#act-select_protocol').selectOption({ label: 'CT-AP-IV — CT abdomen and pelvis with IV contrast (portal venous phase)' });
         await clickAction('Select standing protocol');
-        await page.getByRole('button', { name: 'Draft with assistant' }).click();
+        await page.getByRole('button', { name: 'Draft with Marie' }).click();
         await page.waitForFunction(() => (document.querySelector('#act-escalate-r')?.value ?? '').length > 10, null, { timeout: 90000 });
         await shot('tech-escalation-draft');
         await clickAction('Send escalation');

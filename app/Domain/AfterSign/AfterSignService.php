@@ -42,16 +42,16 @@ class AfterSignService
     {
         $this->authorize($case, $user, [Role::Radiologist]);
         if (! in_array($case->state, self::REPORT_STATES, true)) {
-            throw new WorkflowException('A report can be added after the (simulated) acquisition.');
+            throw new WorkflowException(__('A report can be added after the (simulated) acquisition.'));
         }
         if (! in_array($status, ['preliminary', 'final'], true) || trim($body) === '') {
-            throw new WorkflowException('Enter the report text and choose preliminary or final.');
+            throw new WorkflowException(__('Enter the report text and choose preliminary or final.'));
         }
 
         $r = DB::transaction(function () use ($case, $user, $body, $status) {
             $latest = $this->latest($case);
             if ($latest?->isSigned()) {
-                throw new WorkflowException('This report is already signed. Use "Amend report" — the signed version is preserved.');
+                throw new WorkflowException(__('This report is already signed. Use "Amend report" — the signed version is preserved.'));
             }
             $r = ReportVersion::create([
                 'imaging_case_id' => $case->id,
@@ -79,13 +79,13 @@ class AfterSignService
     {
         $this->authorize($case, $user, [Role::Radiologist]);
         if (trim($body) === '' || trim($reason) === '') {
-            throw new WorkflowException('An amendment needs the corrected text and a reason.');
+            throw new WorkflowException(__('An amendment needs the corrected text and a reason.'));
         }
 
         $r = DB::transaction(function () use ($case, $user, $body, $reason) {
             $latest = $this->latest($case);
             if (! $latest?->isSigned()) {
-                throw new WorkflowException('Only a signed (final) report can be amended.');
+                throw new WorkflowException(__('Only a signed (final) report can be amended.'));
             }
             $r = ReportVersion::create([
                 'imaging_case_id' => $case->id,
@@ -130,7 +130,7 @@ class AfterSignService
         $this->authorize($case, $user, [Role::Radiologist]);
         $latest = $this->latest($case);
         if (! $latest?->isSigned()) {
-            throw new WorkflowException('Only a signed report can be released to the patient.');
+            throw new WorkflowException(__('Only a signed report can be released to the patient.'));
         }
         $latest->update(['released_at' => now(), 'released_by' => $user->id]);
         AuditLogger::record('report.released', $user, $case, ['report_v'.$latest->version]);
@@ -142,10 +142,10 @@ class AfterSignService
         $this->authorize($case, $user, [Role::Radiologist]);
         $report ??= $this->latest($case);
         if (! $report?->isSigned()) {
-            throw new WorkflowException('Extraction runs on a signed (final or amended) report.');
+            throw new WorkflowException(__('Extraction runs on a signed (final or amended) report.'));
         }
         if ($report->id !== $this->latest($case)?->id) {
-            throw new WorkflowException('Only the latest report version can be reviewed.');
+            throw new WorkflowException(__('Only the latest report version can be reviewed.'));
         }
         $result = $this->extractor->extract($report);
         // Re-running replaces earlier unreviewed drafts of the same version (approved or later items stay).
@@ -172,11 +172,11 @@ class AfterSignService
         $this->authorize($case, $user, [Role::Radiologist]);
         $report = $this->latest($case);
         if (! $report?->isSigned()) {
-            throw new WorkflowException('Add follow-up items to a signed report.');
+            throw new WorkflowException(__('Add follow-up items to a signed report.'));
         }
         $excerpt = trim((string) ($data['excerpt'] ?? ''));
         if ($excerpt !== '' && ! str_contains(preg_replace('/\s+/u', ' ', $report->body), preg_replace('/\s+/u', ' ', $excerpt))) {
-            throw new WorkflowException('The supporting excerpt must be copied exactly from the signed report.');
+            throw new WorkflowException(__('The supporting excerpt must be copied exactly from the signed report.'));
         }
         $item = FollowupItem::create([
             'imaging_case_id' => $case->id,
@@ -203,11 +203,11 @@ class AfterSignService
         $recipient = in_array($data['recipient'] ?? '', ['referring_physician', 'patient', 'both'], true) ? $data['recipient'] : null;
         $recommendation = trim((string) ($data['recommendation'] ?? ''));
         if (! $recipient || $recommendation === '' || empty($data['responsible_role'])) {
-            throw new WorkflowException('Confirm the recipient, the communication text and who is responsible for the follow-up.');
+            throw new WorkflowException(__('Confirm the recipient, the communication text and who is responsible for the follow-up.'));
         }
         $patientMessage = trim((string) ($data['patient_message'] ?? ''));
         if (in_array($recipient, ['patient', 'both'], true) && $patientMessage === '') {
-            throw new WorkflowException('Write (or confirm) the plain-language message the patient will see.');
+            throw new WorkflowException(__('Write (or confirm) the plain-language message the patient will see.'));
         }
         $dueDate = ! empty($data['due_date']) ? CarbonImmutable::parse($data['due_date'])->toDateString() : null;
 
@@ -231,7 +231,7 @@ class AfterSignService
         $this->authorize($item->imagingCase, $user, [Role::Radiologist]);
         $this->requireStatus($item, ['AWAITING_REVIEW', 'APPROVED']);
         if (trim($reason) === '') {
-            throw new WorkflowException('Give a reason for rejecting this item.');
+            throw new WorkflowException(__('Give a reason for rejecting this item.'));
         }
         $item->update(['status' => 'REJECTED', 'review_note' => mb_substr(trim($reason), 0, 1000)]);
         AuditLogger::record('aftersign.rejected', $user, $item->imagingCase, ['item:'.$item->id]);
@@ -257,7 +257,7 @@ class AfterSignService
         $this->authorize($item->imagingCase, $user, [Role::Radiologist, Role::Nurse]);
         $this->requireStatus($item, ['COMMUNICATED']);
         if (! $item->includesPhysician() || $item->physician_ack_at) {
-            throw new WorkflowException('Nothing to acknowledge for the referring physician.');
+            throw new WorkflowException(__('Nothing to acknowledge for the referring physician.'));
         }
         $item->update(['physician_ack_at' => now(), 'physician_ack_by' => $user->id]);
         AuditLogger::record('aftersign.physician_acknowledged', $user, $item->imagingCase, ['item:'.$item->id, 'simulated']);
@@ -270,7 +270,7 @@ class AfterSignService
         abort_unless($user->role === Role::Patient && CaseAccess::canView($user, $item->imagingCase), 403);
         $this->requireStatus($item, ['COMMUNICATED', 'ACKNOWLEDGED', 'FOLLOW_UP_PENDING']);
         if (! $item->includesPatient() || $item->patient_ack_at) {
-            throw new WorkflowException('Nothing to acknowledge.');
+            throw new WorkflowException(__('Nothing to acknowledge.'));
         }
         $item->update(['patient_ack_at' => now()]);
         AuditLogger::record('aftersign.patient_acknowledged', $user, $item->imagingCase, ['item:'.$item->id]);
@@ -283,7 +283,7 @@ class AfterSignService
         $this->authorize($item->imagingCase, $user, [Role::Radiologist, Role::Nurse]);
         $this->requireStatus($item, ['ACKNOWLEDGED', 'FOLLOW_UP_PENDING']);
         if (trim($resolution) === '') {
-            throw new WorkflowException('Describe how the follow-up was resolved.');
+            throw new WorkflowException(__('Describe how the follow-up was resolved.'));
         }
         $item->update(['status' => 'RESOLVED', 'resolved_at' => now(), 'resolved_by' => $user->id, 'resolution' => mb_substr(trim($resolution), 0, 1000)]);
         AuditLogger::record('aftersign.resolved', $user, $item->imagingCase, ['item:'.$item->id]);
@@ -311,14 +311,14 @@ class AfterSignService
     private function requireStatus(FollowupItem $item, array $statuses): void
     {
         if (! in_array($item->status, $statuses, true)) {
-            throw new WorkflowException('This item is '.(FollowupItem::STATUSES[$item->status] ?? $item->status).'; that action is not available.');
+            throw new WorkflowException(__('This item is :status; that action is not available.', ['status' => __(FollowupItem::STATUSES[$item->status] ?? $item->status)]));
         }
     }
 
     private function requireLatestVersion(FollowupItem $item): void
     {
         if ($item->report_version_id !== $this->latest($item->imagingCase)?->id) {
-            throw new WorkflowException('The report was amended after this item was drafted: it cannot be approved or sent. Review the latest version.');
+            throw new WorkflowException(__('The report was amended after this item was drafted: it cannot be approved or sent. Review the latest version.'));
         }
     }
 }

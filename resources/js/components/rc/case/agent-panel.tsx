@@ -1,108 +1,177 @@
-import { AgentTrace, ModeBadge } from '@/components/rc/agent-trace';
-import { Panel, Textarea } from '@/components/rc/fields';
+import { Panel } from '@/components/rc/fields';
+import { MarieHeader, SafeMarkdown, marieContextFor } from '@/components/rc/marie';
+import { MarieChat } from '@/components/rc/marie-chat';
 import { ScreeningPill } from '@/components/rc/status';
-import { Button } from '@/components/ui/button';
 import { runAgent } from '@/lib/agent';
-import { type AgentFinal, type AgentRunState, type ChatMessage, type EvidenceCard, type TraceStep } from '@/types/case';
+import { useT } from '@/lib/i18n';
+import { type AgentFinal, type AgentRunState, type ChatMessage, type EvidenceCard } from '@/types/case';
 import { router } from '@inertiajs/react';
-import { AlertTriangle, Bot, Send, ShieldAlert, UserRound } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { AlertTriangle, ArrowRight, BookOpen, CircleHelp, FileWarning, ListChecks, ShieldAlert, UserCheck } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
 
-const suggestions: Record<string, string[]> = {
-    technologist: [
-        'Is this patient cleared for the CT-AP-IV protocol?',
-        'What is unknown or conflicting in this case?',
-        'What kVp should I use on our scanner?',
-    ],
-    nurse: ['What still needs verification before routing?', 'Summarize the prior reaction history.'],
-    radiologist: ['Summarize the context, unknowns and sources for my review.', 'What changed since intake?'],
-};
+/** Context-aware suggested questions per role (never a question that asks Marie to decide). */
+function suggestionsFor(role: string, t: (k: string) => string): string[] {
+    switch (role) {
+        case 'technologist':
+            return [
+                t('Is anything blocking acquisition for this protocol?'),
+                t('What is unknown or conflicting in this case?'),
+                t('What kVp should I use on our scanner?'),
+            ];
+        case 'nurse':
+            return [t('What still needs verification before routing?'), t('Summarize the prior reaction history.')];
+        case 'radiologist':
+            return [t('Summarize the context, unknowns and sources for my review.'), t('What changed since intake?')];
+        default:
+            return [];
+    }
+}
 
-export function FinalAnswer({ final, evidence, mode }: { final: AgentFinal; evidence: EvidenceCard[]; mode?: string | null }) {
+/** Reusable block for a clinical answer section: icon + title + content, text-labeled (never color alone). */
+function Section({
+    icon: Icon,
+    title,
+    tone = 'default',
+    children,
+}: {
+    icon: typeof ListChecks;
+    title: string;
+    tone?: 'default' | 'warn' | 'alert';
+    children: ReactNode;
+}) {
+    const cls = tone === 'alert' ? 'text-red-800 dark:text-red-300' : tone === 'warn' ? 'text-amber-900 dark:text-amber-200' : '';
+    return (
+        <div>
+            <p className={`flex items-center gap-1 text-xs font-semibold ${cls}`}>
+                <Icon className="size-3.5" aria-hidden /> {title}
+            </p>
+            <div className="mt-0.5 text-xs">{children}</div>
+        </div>
+    );
+}
+
+/**
+ * A professional answer: the deterministic status and blockers first (rules engine, not AI), then Marie's
+ * explanation, the facts, unknowns, the proposed next step, the need for human review and the sources that were
+ * actually retrieved in this run.
+ */
+export function FinalAnswer({ final, evidence }: { final: AgentFinal; evidence: EvidenceCard[] }) {
+    const t = useT();
     const byId = Object.fromEntries(evidence.map((e) => [e.id, e]));
     return (
         <div className="space-y-2 text-sm">
-            <div className="flex flex-wrap items-center gap-1.5">
-                <ModeBadge mode={mode} />
-                {final.requiresClinicianReview && (
-                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-red-700">
-                        <ShieldAlert className="size-3.5" aria-hidden /> Requires clinician review
-                    </span>
-                )}
-            </div>
             {final.deterministic && (
-                <div className="rounded-md border bg-neutral-50 p-2 text-xs dark:bg-neutral-800/60">
-                    <p className="font-semibold">From the rules engine (deterministic, not AI) · case v{final.deterministic.caseVersion}</p>
-                    <p className="mt-0.5 flex items-center gap-1.5">
-                        Screening: <ScreeningPill status={final.deterministic.screeningStatus} />
+                <div className="bg-muted/50 rounded-md border p-2 text-xs">
+                    <p className="font-semibold">
+                        {t('Clinical status from the rules engine (deterministic, not AI)')} ·{' '}
+                        {t('case v:version', { version: final.deterministic.caseVersion })}
+                    </p>
+                    <p className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                        {t('Screening')}: <ScreeningPill status={final.deterministic.screeningStatus} />
                     </p>
                     {final.deterministic.blockers.length > 0 && (
-                        <ul className="mt-1 ml-4 list-disc text-red-800 dark:text-red-300">
-                            {final.deterministic.blockers.map((b, i) => (
-                                <li key={i}>{b}</li>
-                            ))}
-                        </ul>
+                        <div className="mt-1">
+                            <Section icon={FileWarning} title={t('Clinical blockers')} tone="alert">
+                                <ul className="ml-4 list-disc">
+                                    {final.deterministic.blockers.map((b, i) => (
+                                        <li key={i}>{b}</li>
+                                    ))}
+                                </ul>
+                            </Section>
+                        </div>
                     )}
                 </div>
             )}
             {!final.deterministic && final.screeningStatus && final.screeningStatus !== 'NOT_EVALUATED' && (
                 <ScreeningPill status={final.screeningStatus} />
             )}
+
             <div>
-                {final.deterministic && (
-                    <p className="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">
-                        AI-generated explanation — not a clinical decision
-                    </p>
-                )}
-                <p className="whitespace-pre-line">{final.answer}</p>
+                <p className="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">
+                    {t("Marie's summary — not a clinical decision")}
+                </p>
+                <SafeMarkdown text={final.answer} />
             </div>
+
+            {final.requiresClinicianReview && (
+                <p className="flex items-center gap-1 text-xs font-semibold text-red-800 dark:text-red-300">
+                    <ShieldAlert className="size-3.5" aria-hidden /> {t('Human review required: a clinician decides')}
+                </p>
+            )}
             {!!final.relevantCaseFacts?.length && (
-                <div>
-                    <p className="text-xs font-semibold">Relevant case facts</p>
-                    <ul className="ml-4 list-disc text-xs">
+                <Section icon={ListChecks} title={t('Relevant case facts')}>
+                    <ul className="ml-4 list-disc">
                         {final.relevantCaseFacts.map((f, i) => (
                             <li key={i}>{f}</li>
                         ))}
                     </ul>
-                </div>
+                </Section>
             )}
             {!!final.unknowns?.length && (
-                <div>
-                    <p className="text-xs font-semibold text-amber-800 dark:text-amber-300">Unknowns (not assumed negative)</p>
-                    <ul className="ml-4 list-disc text-xs">
+                <Section icon={CircleHelp} title={t('Missing or unknown information (not assumed negative)')} tone="warn">
+                    <ul className="ml-4 list-disc">
                         {final.unknowns.map((f, i) => (
                             <li key={i}>{f}</li>
                         ))}
                     </ul>
-                </div>
+                </Section>
             )}
             {final.proposedNextStep && (
-                <p className="text-xs">
-                    <span className="font-semibold">Proposed next step:</span> {final.proposedNextStep}
-                </p>
+                <Section icon={ArrowRight} title={t('Proposed next step (for a human to take)')}>
+                    {final.proposedNextStep}
+                </Section>
             )}
             {!!final.evidenceReferences?.length && (
-                <div>
-                    <p className="text-xs font-semibold">Sources retrieved in this run (curated catalog; not reviewed by you yet)</p>
-                    <ul className="text-xs">
-                        {final.evidenceReferences.map((r, i) => (
-                            <li key={i}>
-                                <a href={byId[r.sourceId]?.url} target="_blank" rel="noopener noreferrer" className="text-brand-teal hover:underline">
-                                    {byId[r.sourceId]?.title ?? r.sourceId}
-                                </a>
-                                {r.section && <span className="text-muted-foreground"> — {r.section}</span>}
-                            </li>
-                        ))}
+                <Section icon={BookOpen} title={t('Sources retrieved in this run (curated catalog; suggested by Marie, not yet reviewed by you)')}>
+                    <ul>
+                        {final.evidenceReferences.map((r, i) => {
+                            const card = byId[r.sourceId];
+                            return (
+                                <li key={i}>
+                                    <a
+                                        href={card?.url}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="text-brand-teal underline-offset-2 hover:underline dark:text-teal-300"
+                                    >
+                                        {card?.title ?? r.sourceId}
+                                    </a>
+                                    {card && (
+                                        <span className="text-muted-foreground">
+                                            {' '}
+                                            · {card.organization} · {card.versionLabel}
+                                            {card.status !== 'REVIEWED' && ` · ${t('pending clinical review')}`}
+                                        </span>
+                                    )}
+                                    {r.section && (
+                                        <span className="text-muted-foreground">
+                                            {' '}
+                                            — {t('section')}: {r.section}
+                                        </span>
+                                    )}
+                                </li>
+                            );
+                        })}
                     </ul>
-                </div>
+                    <p className="text-muted-foreground mt-0.5 text-[11px]">{t('Titles and sections are shown in their original language.')}</p>
+                </Section>
             )}
             {!!final.removedReferences && (
-                <p className="flex items-center gap-1 text-xs font-medium text-amber-800">
-                    <AlertTriangle className="size-3.5" aria-hidden /> {final.removedReferences} unverified reference(s) removed (not retrieved in
-                    this run or not in the curated catalog).
+                <p className="flex items-center gap-1 text-xs font-medium text-amber-900 dark:text-amber-200">
+                    <AlertTriangle className="size-3.5" aria-hidden />{' '}
+                    {t(':count unverified reference(s) removed (not retrieved in this run or not in the curated catalog).', {
+                        count: final.removedReferences,
+                    })}
                 </p>
             )}
-            {!!final.limitations?.length && <p className="text-muted-foreground text-xs">Limitations: {final.limitations.join(' ')}</p>}
+            {!!final.limitations?.length && (
+                <p className="text-muted-foreground text-xs">
+                    {t('Limitations:')} {final.limitations.join(' ')}
+                </p>
+            )}
+            <p className="text-muted-foreground flex items-center gap-1 text-[11px]">
+                <UserCheck className="size-3" aria-hidden /> {t('Decisions are recorded only by authorized clinicians in the decision panel.')}
+            </p>
         </div>
     );
 }
@@ -119,27 +188,10 @@ interface Props {
 }
 
 export function AgentPanel({ caseId, role, messages, evidence, canDraftEscalation, onDraft, registerDraftTrigger, onDraftingChange }: Props) {
-    const [input, setInput] = useState('');
-    const [run, setRun] = useState<AgentRunState | null>(null);
-    const [pending, setPending] = useState<string | null>(null);
+    const t = useT();
     const [error, setError] = useState<string | null>(null);
-    const busy = run?.status === 'running' || pending !== null;
-
-    const ask = async (text: string) => {
-        if (!text.trim() || busy) return;
-        setError(null);
-        setPending(text);
-        setInput('');
-        try {
-            await runAgent(caseId, { channel: role, message: text }, setRun);
-        } catch (e) {
-            setError((e as Error).message);
-        } finally {
-            setPending(null);
-            setRun(null);
-            router.reload({ only: ['messages', 'timeline'] });
-        }
-    };
+    const [, setRun] = useState<AgentRunState | null>(null);
+    const reload = () => router.reload({ only: ['messages', 'timeline'] });
 
     const draftEscalation = async () => {
         setError(null);
@@ -147,13 +199,13 @@ export function AgentPanel({ caseId, role, messages, evidence, canDraftEscalatio
         try {
             const r = await runAgent(caseId, { channel: role, mode: 'escalation_draft' }, setRun);
             if (r.final?.draft) onDraft({ ...r.final.draft, agentRunId: r.id });
-            else setError('The assistant could not draft an escalation. Please write it manually.');
+            else setError(t('Marie could not draft an escalation. Please write it manually.'));
         } catch (e) {
             setError((e as Error).message);
         } finally {
             onDraftingChange(false);
             setRun(null);
-            router.reload({ only: ['messages', 'timeline'] });
+            reload();
         }
     };
 
@@ -163,91 +215,28 @@ export function AgentPanel({ caseId, role, messages, evidence, canDraftEscalatio
 
     return (
         <Panel
-            title={
-                <span className="flex items-center gap-1.5">
-                    <Bot className="size-4 text-teal-700" aria-hidden /> Case assistant
-                </span>
-            }
+            title={<MarieHeader context={marieContextFor(role)} size={28} />}
             id="agent-h"
-            actions={<span className="text-muted-foreground text-xs">Shows its steps and sources · can abstain · never decides</span>}
+            actions={<span className="text-muted-foreground hidden text-xs sm:inline">{t('Shows sources · can abstain · never decides')}</span>}
         >
-            <div className="space-y-3">
-                {messages.length === 0 && !pending && (
-                    <p className="text-muted-foreground text-sm">
-                        Ask a question about this case. Answers use only this case, the approved protocol library and the curated evidence catalog.
-                    </p>
+            {error && (
+                <p role="alert" className="mb-2 text-sm text-red-800 dark:text-red-300">
+                    {error}
+                </p>
+            )}
+            <MarieChat
+                caseId={caseId}
+                channel={role}
+                audience="professional"
+                messages={messages}
+                onDone={reload}
+                renderAnswer={(m) => (m.payload ? <FinalAnswer final={m.payload} evidence={evidence} /> : <SafeMarkdown text={m.body} />)}
+                suggestions={suggestionsFor(role, t)}
+                placeholder={t('Ask Marie about this case…')}
+                emptyText={t(
+                    'Ask about this case. Marie uses only this case, the approved protocol library and the curated evidence catalog, and shows every source.',
                 )}
-                <ol className="space-y-3">
-                    {messages.map((m) => (
-                        <li key={m.id} className={m.author === 'user' ? 'flex justify-end' : ''}>
-                            {m.author === 'user' ? (
-                                <div className="bg-brand-navy max-w-[85%] rounded-lg px-3 py-2 text-sm text-white">
-                                    <UserRound className="mr-1 inline size-3.5" aria-hidden />
-                                    {m.body}
-                                </div>
-                            ) : (
-                                <div className="space-y-2 rounded-lg border p-3">
-                                    {m.payload?.trace && <AgentTrace steps={m.payload.trace as TraceStep[]} />}
-                                    {m.payload ? (
-                                        <FinalAnswer final={m.payload} evidence={evidence} mode={m.payload.mode} />
-                                    ) : (
-                                        <p className="text-sm">{m.body}</p>
-                                    )}
-                                </div>
-                            )}
-                        </li>
-                    ))}
-                    {pending && (
-                        <li className="flex justify-end">
-                            <div className="bg-brand-navy max-w-[85%] rounded-lg px-3 py-2 text-sm text-white">{pending}</div>
-                        </li>
-                    )}
-                </ol>
-                {run && <AgentTrace steps={run.trace} running={run.status === 'running'} />}
-                {error && (
-                    <p role="alert" className="text-sm text-red-700">
-                        {error}
-                    </p>
-                )}
-                <div className="flex flex-wrap gap-1.5">
-                    {(suggestions[role] ?? []).map((s) => (
-                        <button
-                            key={s}
-                            type="button"
-                            disabled={busy}
-                            onClick={() => ask(s)}
-                            className="rounded-full border px-2.5 py-1 text-xs hover:bg-neutral-50 disabled:opacity-50 dark:hover:bg-neutral-800"
-                        >
-                            {s}
-                        </button>
-                    ))}
-                </div>
-                <form
-                    className="flex items-end gap-2"
-                    onSubmit={(e) => {
-                        e.preventDefault();
-                        ask(input);
-                    }}
-                >
-                    <Textarea
-                        rows={2}
-                        value={input}
-                        onChange={(e) => setInput(e.target.value)}
-                        placeholder="Ask about this case…"
-                        aria-label="Message to the case assistant"
-                        maxLength={1000}
-                        onKeyDown={(e) => {
-                            if (e.key === 'Enter' && !e.shiftKey) {
-                                e.preventDefault();
-                                ask(input);
-                            }
-                        }}
-                    />
-                    <Button type="submit" disabled={busy || !input.trim()} aria-label="Send">
-                        <Send className="size-4" />
-                    </Button>
-                </form>
-            </div>
+            />
         </Panel>
     );
 }

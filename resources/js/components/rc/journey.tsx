@@ -1,35 +1,106 @@
-import { Check } from 'lucide-react';
+import { useT } from '@/lib/i18n';
+import { cn } from '@/lib/utils';
+import { Check, Circle, CircleDot, OctagonAlert, X } from 'lucide-react';
 
-/** Pizza-tracker style journey. Steps depend on the institution's workflow preset. No time estimates. */
-export function JourneyTracker({ steps, current, note, canceled }: { steps: string[]; current: number; note: string | null; canceled: boolean }) {
+export interface CareStage {
+    key: string;
+    label: string;
+    status: 'done' | 'current' | 'blocked' | 'upcoming' | 'canceled';
+    owner: string | null;
+    note: string | null;
+}
+
+export interface CareTimelineData {
+    stages: CareStage[];
+    current: string | null;
+    urgent: boolean;
+    canceled: boolean;
+}
+
+const statusText: Record<CareStage['status'], string> = {
+    done: 'Completed',
+    current: 'In progress',
+    blocked: 'Blocked',
+    upcoming: 'Upcoming',
+    canceled: 'Canceled',
+};
+
+const statusIcon = { done: Check, current: CircleDot, blocked: OctagonAlert, upcoming: Circle, canceled: X };
+
+const statusClass: Record<CareStage['status'], string> = {
+    done: 'border-brand-teal bg-brand-teal text-white',
+    current: 'border-brand-teal bg-background text-brand-teal dark:text-teal-300 dark:border-teal-300',
+    blocked: 'border-red-700 bg-red-50 text-red-800 dark:bg-red-950 dark:text-red-200 dark:border-red-400',
+    upcoming: 'border-border bg-background text-muted-foreground',
+    canceled: 'border-border bg-muted text-muted-foreground',
+};
+
+/**
+ * Care timeline: Preparation → Screening → Protocol → Acquisition → Report → Follow-up, computed on the server
+ * from recorded state only. Each stage has a text status and an icon (never color alone), and the current stage
+ * names who acts next.
+ */
+export function CareTimeline({ data, title, className }: { data: CareTimelineData; title?: string; className?: string }) {
+    const t = useT();
+    const current = data.stages.find((s) => s.status === 'current' || s.status === 'blocked');
     return (
-        <section aria-labelledby="journey-h" className="rounded-xl border bg-white p-4 dark:bg-neutral-900">
-            <h2 id="journey-h" className="text-sm font-semibold">
-                Your imaging journey
+        <section aria-labelledby="care-h" className={cn('bg-card rounded-xl border p-4', className)}>
+            <h2 id="care-h" className="text-sm font-semibold">
+                {title ?? t('Care timeline')}
             </h2>
-            <ol className="mt-3 flex items-start">
-                {steps.map((s, i) => {
-                    const done = !canceled && i < current;
-                    const active = !canceled && i === current;
+            <ol className="mt-3 grid grid-cols-2 gap-x-2 gap-y-3 sm:grid-cols-3 lg:grid-cols-6">
+                {data.stages.map((s, i) => {
+                    const Icon = statusIcon[s.status];
                     return (
-                        <li key={s} className="relative flex flex-1 flex-col items-center text-center" aria-current={active ? 'step' : undefined}>
-                            {i > 0 && <span className={`absolute top-3.5 right-1/2 -z-0 h-1 w-full ${done || active ? 'bg-brand-teal' : 'bg-neutral-200 dark:bg-neutral-700'}`} aria-hidden />}
+                        <li
+                            key={s.key}
+                            className="flex min-w-0 items-start gap-2"
+                            aria-current={s.status === 'current' || s.status === 'blocked' ? 'step' : undefined}
+                        >
                             <span
-                                className={`relative z-10 flex size-7 items-center justify-center rounded-full border-2 text-xs font-bold ${
-                                    done ? 'border-brand-teal bg-brand-teal text-white' : active ? 'border-brand-teal text-brand-teal bg-white dark:bg-neutral-900' : 'border-neutral-300 bg-white text-neutral-400 dark:bg-neutral-900'
-                                }`}
+                                className={cn(
+                                    'flex size-7 shrink-0 items-center justify-center rounded-full border-2 text-xs font-bold',
+                                    statusClass[s.status],
+                                )}
                             >
-                                {done ? <Check className="size-4" aria-hidden /> : i + 1}
+                                <Icon className="size-4" aria-hidden />
                             </span>
-                            <span className={`mt-1.5 px-0.5 text-[11px] leading-tight ${active ? 'font-semibold' : 'text-muted-foreground'}`}>
-                                {s}
-                                <span className="sr-only">{done ? ' (done)' : active ? ' (current step)' : ' (upcoming)'}</span>
+                            <span className="min-w-0 leading-tight">
+                                <span className={cn('block text-xs', s.status === 'current' || s.status === 'blocked' ? 'font-semibold' : '')}>
+                                    <span className="text-muted-foreground">{i + 1}.</span> {s.label}
+                                </span>
+                                <span
+                                    className={cn(
+                                        'block text-[11px]',
+                                        s.status === 'blocked' ? 'font-semibold text-red-800 dark:text-red-300' : 'text-muted-foreground',
+                                    )}
+                                >
+                                    {t(statusText[s.status])}
+                                </span>
                             </span>
                         </li>
                     );
                 })}
             </ol>
-            {note && <p className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">{note}</p>}
+            {current && (current.owner || current.note) && (
+                <p
+                    className={cn(
+                        'mt-3 rounded-md px-3 py-2 text-sm',
+                        current.status === 'blocked'
+                            ? 'bg-red-50 text-red-900 dark:bg-red-950 dark:text-red-100'
+                            : 'bg-teal-50 text-teal-950 dark:bg-teal-950 dark:text-teal-50',
+                    )}
+                >
+                    {current.owner && (
+                        <>
+                            <span className="font-semibold">{t('Next: :owner', { owner: current.owner })}</span>
+                            {current.note ? ' — ' : ''}
+                        </>
+                    )}
+                    {current.note}
+                </p>
+            )}
+            {data.canceled && <p className="text-muted-foreground mt-3 text-sm">{t('This exam was canceled.')}</p>}
         </section>
     );
 }

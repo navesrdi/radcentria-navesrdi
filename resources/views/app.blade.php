@@ -1,8 +1,25 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+<html lang="{{ \App\Support\Locale::current() }}">
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
+
+        {{-- Apply theme, text size, contrast and motion preferences before the first paint (no flash). --}}
+        <script>
+            (function () {
+                try {
+                    var p = JSON.parse(localStorage.getItem('rc-prefs') || '{}');
+                    var theme = p.theme || localStorage.getItem('appearance') || 'system';
+                    var dark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+                    var r = document.documentElement;
+                    if (dark) r.classList.add('dark');
+                    if (p.highContrast) r.classList.add('high-contrast');
+                    if (p.reduceMotion) r.classList.add('reduce-motion');
+                    r.dataset.textSize = p.textSize || 'standard';
+                    r.style.colorScheme = dark ? 'dark' : 'light';
+                } catch (e) {}
+            })();
+        </script>
 
         <title inertia>{{ config('app.name', 'Laravel') }}</title>
 

@@ -111,11 +111,12 @@ class ScreeningEngine
                 'ruleStatus' => $rule['status'],
                 'outcome' => $outcome->value,
                 'fromUnknown' => $fromUnknown,
-                'message' => strtr($rule['message'], [
-                    ':missing' => implode(', ', array_map(fn ($k) => FactCatalog::get($k)['label'], $missing)),
-                    ':risks' => implode(', ', $risks),
-                    ':egfrStatus' => $egfr['status'],
-                    ':egfr' => (string) ($egfr['value'] ?? ''),
+                // Translated display text (DRAFT translations of DRAFT rules); the rule id/version stay the reference.
+                'message' => __($rule['message'], [
+                    'missing' => implode(', ', array_map(fn ($k) => __(FactCatalog::get($k)['label']), $missing)),
+                    'risks' => implode(', ', array_map(fn ($r) => __($r), $risks)),
+                    'egfrStatus' => __($egfr['status']),
+                    'egfr' => (string) ($egfr['value'] ?? ''),
                 ]),
                 'sources' => $rule['sources'],
             ];
@@ -175,17 +176,17 @@ class ScreeningEngine
         $base = ['equation' => 'CKD-EPI 2021 (race-free)', 'value' => null, 'exact' => null, 'creatinine' => null, 'enteredAs' => null, 'observedOn' => null, 'maxAgeDays' => $maxAgeDays];
 
         if ($ageMin < 18) {
-            return $base + ['status' => 'not_applicable', 'reason' => $ageMin === $ageMax ? 'pediatric patient' : 'age range includes under 18 (partial birth date)'];
+            return $base + ['status' => 'not_applicable', 'reason' => $ageMin === $ageMax ? __('pediatric patient') : __('age range includes under 18 (partial birth date)')];
         }
         if ($ageMin !== $ageMax) {
-            return $base + ['status' => 'not_applicable', 'reason' => "exact age unknown (partial birth date: {$ageMin}–{$ageMax} y) — eGFR not computed"];
+            return $base + ['status' => 'not_applicable', 'reason' => __('exact age unknown (partial birth date: :min–:max y) — eGFR not computed', ['min' => $ageMin, 'max' => $ageMax])];
         }
         if (! in_array($sex, ['F', 'M'], true)) {
-            return $base + ['status' => 'not_applicable', 'reason' => 'clinical sex not recorded — CKD-EPI 2021 cannot be computed'];
+            return $base + ['status' => 'not_applicable', 'reason' => __('clinical sex not recorded — CKD-EPI 2021 cannot be computed')];
         }
         $scr = $facts['serum_creatinine'] ?? null;
         if (! $scr) {
-            return $base + ['status' => 'missing', 'reason' => 'no serum creatinine on file'];
+            return $base + ['status' => 'missing', 'reason' => __('no serum creatinine on file')];
         }
         $observed = $scr->observed_on ? CarbonImmutable::parse($scr->observed_on) : null;
         $base['creatinine'] = round((float) $scr->value, 2);
@@ -193,13 +194,13 @@ class ScreeningEngine
         $base['observedOn'] = $observed?->toDateString();
 
         if (! $observed) {
-            return $base + ['status' => 'stale', 'reason' => 'lab date unknown'];
+            return $base + ['status' => 'stale', 'reason' => __('lab date unknown')];
         }
         if ($observed->isFuture()) {
-            return $base + ['status' => 'stale', 'reason' => 'lab date in the future'];
+            return $base + ['status' => 'stale', 'reason' => __('lab date in the future')];
         }
         if ($observed->diffInDays(now()) > $maxAgeDays) {
-            return $base + ['status' => 'stale', 'reason' => "older than {$maxAgeDays} days"];
+            return $base + ['status' => 'stale', 'reason' => __('older than :days days', ['days' => $maxAgeDays])];
         }
         // Full precision for every comparison; the displayed value never contradicts it.
         $exact = Egfr::exact((float) $scr->value, $ageMin, $sex);
@@ -207,7 +208,7 @@ class ScreeningEngine
         $base['value'] = Egfr::displayValue($exact, $threshold);
 
         if ($v('recent_aki') === 'yes' || $v('dialysis') === 'yes') {
-            return array_merge($base, ['status' => 'unreliable', 'reason' => 'AKI or dialysis — eGFR not interpretable']);
+            return array_merge($base, ['status' => 'unreliable', 'reason' => __('AKI or dialysis — eGFR not interpretable')]);
         }
 
         return $base + ['status' => 'ok', 'reason' => null];

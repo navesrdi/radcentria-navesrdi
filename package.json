@@ -10,14 +10,17 @@
         "lint": "eslint . --fix",
         "ui-check": "node scripts/ui-check.mjs",
         "e2e": "node scripts/e2e-hero.mjs",
-        "responsive-check": "node scripts/responsive-check.mjs"
+        "responsive-check": "node scripts/responsive-check.mjs",
+        "a11y-check": "node scripts/a11y-check.mjs"
     },
     "devDependencies": {
         "@eslint/js": "^9.19.0",
+        "axe-core": "^4.14.1",
         "eslint": "^9.17.0",
         "eslint-config-prettier": "^10.0.1",
         "eslint-plugin-react": "^7.37.3",
         "eslint-plugin-react-hooks": "^5.1.0",
+        "playwright-core": "^1.65.1",
         "prettier": "^3.4.2",
         "prettier-plugin-organize-imports": "^4.1.0",
         "prettier-plugin-tailwindcss": "^0.6.11",

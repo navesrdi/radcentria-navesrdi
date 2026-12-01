@@ -13,13 +13,13 @@ it('shares a guided demo that follows the visitor sandbox case', function () {
         ->where('demoGuide.steps.0.done', true)   // sandbox created
         ->where('demoGuide.steps.1.done', false)  // patient step is current
         ->where('demoGuide.current', 1)
-        ->has('demoGuide.steps', 6));
+        ->has('demoGuide.steps', 8));
 });
 
 it('uses physician-first steps for the US institution', function () {
     $us = Institution::where('slug', 'demo-us')->first();
     $this->post(route('demo.sandbox'), ['institution_id' => $us->id]);
-    $this->get(route('home'))->assertInertia(fn ($p) => $p->has('demoGuide.steps', 5)->where('demoGuide.steps.3.key', 'rad-assign'));
+    $this->get(route('home'))->assertInertia(fn ($p) => $p->has('demoGuide.steps', 7)->where('demoGuide.steps.3.key', 'rad-assign'));
 });
 
 it('only follows whitelisted deep links on demo entry', function () {

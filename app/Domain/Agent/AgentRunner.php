@@ -31,7 +31,11 @@ class AgentRunner
     private const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
 
     /** Patient-facing replies must never sound like a clearance. Deterministic post-filter. */
-    private const CLEARANCE_PATTERN = '/\b(you(\'re| are) (cleared|approved|safe to|fine to|ok to|good to go)|(it is|it\'s) safe (for you )?to (have|get|receive)|no (need|reason) to worry|you can (safely )?(have|get|receive) (the )?contrast|you do(n\'t| not) need (to tell|to inform|a doctor|the radiologist))\b/i';
+    private const CLEARANCE_PATTERN = '/\b(you(\'re| are) (cleared|approved|safe to|fine to|ok to|good to go)|(it is|it\'s) safe (for you )?to (have|get|receive)|no (need|reason) to worry|you can (safely )?(have|get|receive) (the )?contrast|you do(n\'t| not) need (to tell|to inform|a doctor|the radiologist)'
+        // Portuguese
+        .'|voc[êe] est[áa] (liberad[oa]|aprovad[oa]|apt[oa])|(est[áa]|fica) liberad[oa] para|pode (fazer|receber|tomar) o contraste( com seguran[çc]a)?|[ée] seguro (para voc[êe] )?(fazer|receber|tomar)|n[ãa]o (precisa|h[áa] motivo para) (se preocupar|avisar|informar|contar)'
+        // Spanish
+        .'|(usted |t[úu] )?est[áa]s? (autorizad[oa]|liberad[oa]|aprobad[oa])|puede(s)? (hacerse|recibir|tomar) el (medio de )?contraste( con seguridad)?|es seguro (para usted |para ti )?(hacerse|recibir|tomar)|no (necesita|necesitas|hace falta|hay (motivo|raz[óo]n) para) (preocuparse|preocuparte|avisar|informar|decir))\b/iu';
 
     public const NEUTRAL_FALLBACK = 'The assistant could not produce a validated answer. Nothing has been decided or cleared. Please review the case directly, or ask the care team.';
 
@@ -116,7 +120,7 @@ class AgentRunner
             $params = [
                 'maxTokens' => self::MAX_TOKENS,
                 'model' => $model,
-                'system' => [['type' => 'text', 'text' => Prompts::system($channel), 'cacheControl' => ['type' => 'ephemeral']]],
+                'system' => [['type' => 'text', 'text' => Prompts::system($channel, \App\Support\Locale::current()), 'cacheControl' => ['type' => 'ephemeral']]],
                 'tools' => $this->tools->definitions($channel),
                 'toolChoice' => ['type' => 'auto'],
                 'messages' => $messages,
@@ -215,11 +219,11 @@ class AgentRunner
         }
 
         if ($channel === 'patient') {
-            $answer = $str($input['answer'] ?? '') ?: self::NEUTRAL_FALLBACK;
+            $answer = $str($input['answer'] ?? '') ?: __(self::NEUTRAL_FALLBACK);
             if (preg_match(self::CLEARANCE_PATTERN, $answer)) {
                 $guards[] = ['Clearance-like wording blocked', 'Patient replies must never sound like an approval.'];
-                $answer = self::NEUTRAL_FALLBACK;
-                $input['nextSteps'] = ['Ask the staff at your imaging center.'];
+                $answer = __(self::NEUTRAL_FALLBACK);
+                $input['nextSteps'] = [__('Ask the staff at your imaging center.')];
             }
             $final = [
                 'answer' => $answer,
@@ -228,7 +232,7 @@ class AgentRunner
                 'urgent' => (bool) ($input['urgent'] ?? false),
             ];
             if (collect($run->trace ?? [])->contains(fn ($t) => ($t['label'] ?? '') === self::PAST_SYMPTOMS_LABEL)) {
-                $final['nextSteps'][] = 'If you have any of these symptoms now, press "I have symptoms now" or call your local emergency number.';
+                $final['nextSteps'][] = __('If you have any of these symptoms now, press "I have symptoms now" or call your local emergency number.');
             }
             if ($final['urgent']) {
                 $this->recordUrgent($case, $user, 'Assistant flagged possible urgent symptoms', 'assistant');
@@ -258,7 +262,7 @@ class AgentRunner
             }
 
             $final = [
-                'answer' => $str($input['answer'] ?? '') ?: self::NEUTRAL_FALLBACK,
+                'answer' => $str($input['answer'] ?? '') ?: __(self::NEUTRAL_FALLBACK),
                 'relevantCaseFacts' => $list($input['relevantCaseFacts'] ?? []),
                 'unknowns' => $list($input['unknowns'] ?? []),
                 'screeningStatus' => $engine['status']->value,
@@ -282,6 +286,7 @@ class AgentRunner
         $final['draft'] = $run->final['draft'] ?? null;
         $this->trace($run, 'final', $run->channel === 'escalation_draft' ? 'Drafted escalation for human review' : 'Answer ready');
         $run->refresh();
+        $final['meta'] = self::responseMeta($run, $final, $schemaOk);
         $run->update(['status' => 'completed', 'final' => $final]);
 
         if ($run->channel !== 'escalation_draft') {
@@ -296,6 +301,33 @@ class AgentRunner
         }
 
         return $run->refresh();
+    }
+
+    /**
+     * What produced this answer, for the "Response details" panel and the origin label. A scripted or
+     * fallback reply is never labeled as live AI. No prompts, keys or other users' data are exposed.
+     *
+     * @return array{kind: string, model: ?string, runId: int, validated: bool, completedAt: string, locale: string}
+     */
+    public static function responseMeta(AgentRun $run, array $final, bool $schemaOk): array
+    {
+        $labels = collect($run->trace ?? [])->pluck('label');
+        $kind = match (true) {
+            $labels->contains('Urgent handoff') => 'safety_rule',
+            ! $schemaOk || $final['answer'] === __(self::NEUTRAL_FALLBACK) || $final['answer'] === self::NEUTRAL_FALLBACK
+                || $labels->contains('Unstructured reply discarded') || $labels->contains('Clearance-like wording blocked') => 'fallback',
+            $run->mode === 'offline' => 'offline_scripted',
+            default => 'live_ai',
+        };
+
+        return [
+            'kind' => $kind,
+            'model' => $kind === 'live_ai' ? $run->model : null,
+            'runId' => $run->id,
+            'validated' => $schemaOk,
+            'completedAt' => now()->toIso8601String(),
+            'locale' => \App\Support\Locale::current(),
+        ];
     }
 
     /** Minimal structural validation of the `respond` input for the channel. */
@@ -346,8 +378,8 @@ class AgentRunner
         $this->recordUrgent($case, $user, $why);
 
         return $this->finalize($run, $case, $user, [
-            'answer' => 'What you describe may need urgent attention. An urgent alert was sent to your care team. Please also tell the staff right now, or call your local emergency number / go to the nearest emergency department. Do not wait for a reply here. This app does not replace emergency services.',
-            'nextSteps' => ['Alert the staff now or seek emergency care.'],
+            'answer' => __('What you describe may need urgent attention. An urgent alert was sent to your care team. Please also tell the staff right now, or call your local emergency number / go to the nearest emergency department. Do not wait for a reply here. This app does not replace emergency services.'),
+            'nextSteps' => [__('Alert the staff now or seek emergency care.')],
             'needsStaffAttention' => true,
             'urgent' => true,
         ]);
@@ -360,8 +392,9 @@ class AgentRunner
 
     public function abstain(string $channel, string $answer, bool $unstructured = false): array
     {
+        $answer = __($answer);
         if ($channel === 'patient') {
-            return ['answer' => $answer, 'nextSteps' => ['Ask the staff at your imaging center.'], 'needsStaffAttention' => true, 'urgent' => false];
+            return ['answer' => $answer, 'nextSteps' => [__('Ask the staff at your imaging center.')], 'needsStaffAttention' => true, 'urgent' => false];
         }
 
         return [
@@ -369,10 +402,10 @@ class AgentRunner
             'relevantCaseFacts' => [],
             'unknowns' => [],
             'screeningStatus' => 'NOT_EVALUATED',
-            'proposedNextStep' => 'Route to the radiologist.',
+            'proposedNextStep' => __('Route to the radiologist.'),
             'requiresClinicianReview' => true,
             'evidenceReferences' => [],
-            'limitations' => [$unstructured ? 'Unstructured reply — not validated against the response schema.' : 'Assistant abstained.'],
+            'limitations' => [$unstructured ? __('Unstructured reply — not validated against the response schema.') : __('Assistant abstained.')],
         ];
     }
 
@@ -394,7 +427,7 @@ class AgentRunner
             'steps' => $run->steps,
             'trace' => $run->trace ?? [],
             'final' => $run->final,
-            'error' => $run->status === 'failed' ? 'The assistant could not complete this request.' : null,
+            'error' => $run->status === 'failed' ? __('The assistant could not complete this request.') : null,
         ];
     }
 

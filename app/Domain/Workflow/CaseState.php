@@ -20,7 +20,7 @@ enum CaseState: string
 
     public function label(): string
     {
-        return match ($this) {
+        return __(match ($this) {
             self::Draft => 'Pre-screening not submitted',
             self::IntakeSubmitted => 'Pre-screening submitted',
             self::NursingReview => 'Nursing review',
@@ -34,7 +34,7 @@ enum CaseState: string
             self::InformationRequired => 'Information required',
             self::Hold => 'On hold — re-review needed',
             self::Canceled => 'Canceled',
-        };
+        });
     }
 
     /** Visual tone: info | pending | review | done | neutral. Color is never the only indicator. */

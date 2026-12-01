@@ -47,35 +47,35 @@ class OfflineAgent
             $runner->trace($run, 'tool', 'Retrieved evidence', implode(', ', array_keys($sourceIds)), 'retrieve_evidence', $sourceIds);
         }
 
-        $relevant = array_map(fn ($f) => "{$f['item']}: ".($f['value'] ?? '—').($f['unit'] ? " {$f['unit']}" : '')." ({$f['provenance']})", $ctx['facts']);
+        $relevant = array_map(fn ($f) => __($f['item']).': '.($f['value'] ?? '—').($f['unit'] ? " {$f['unit']}" : '').' ('.__($f['provenance']).')', $ctx['facts']);
         $unknowns = array_merge(
-            array_map(fn ($f) => "{$f['item']}: unknown", array_filter($ctx['facts'], fn ($f) => $f['value'] === 'unknown')),
-            array_map(fn ($l) => "{$l}: not answered", $ctx['notAnswered']),
+            array_map(fn ($f) => __(':item: unknown', ['item' => __($f['item'])]), array_filter($ctx['facts'], fn ($f) => $f['value'] === 'unknown')),
+            array_map(fn ($l) => __(':item: not answered', ['item' => __($l)]), $ctx['notAnswered']),
         );
         if (($screen['egfr']['status'] ?? null) !== 'ok' && ($screen['egfr']['status'] ?? null) !== 'not_applicable') {
-            $unknowns[] = 'eGFR: '.$screen['egfr']['status'].($screen['egfr']['reason'] ? ' ('.$screen['egfr']['reason'].')' : '');
+            $unknowns[] = 'eGFR: '.__($screen['egfr']['status']).($screen['egfr']['reason'] ? ' ('.$screen['egfr']['reason'].')' : '');
         }
         $status = $screen['status'];
         $messages = array_map(fn ($f) => $f['message'], $findings);
 
         if ($escalationDraft) {
-            $reason = 'Safety check blocked: '.($messages[0] ?? 'screening requires clinician review');
-            $question = "Case {$case->reference} · {$case->exam_name}".($case->protocol ? " · protocol {$case->protocol->code}" : '')."\n"
-                .'Screening: '.$status.' ('.implode(' ', array_slice($messages, 0, 3)).")\n"
-                .($unknowns ? 'Unknowns: '.implode('; ', $unknowns)."\n" : '')
-                .'Question: proceed as scheduled, modify the protocol (e.g. a non-contrast alternative), or request more information?';
+            $reason = __('Safety check blocked: :reason', ['reason' => $messages[0] ?? __('screening requires clinician review')]);
+            $question = __('Case').' '.$case->reference.' · '.$case->exam_name.($case->protocol ? ' · '.__('protocol').' '.$case->protocol->code : '')."\n"
+                .__('Screening').': '.$status.' ('.implode(' ', array_slice($messages, 0, 3)).")\n"
+                .($unknowns ? __('Unknowns').': '.implode('; ', $unknowns)."\n" : '')
+                .__('Question: proceed as scheduled, modify the protocol (e.g. a non-contrast alternative), or request more information?');
             $run->update(['final' => ['draft' => ['reason' => mb_substr($reason, 0, 600), 'question' => $question]]]);
             $runner->trace($run, 'tool', 'Drafted escalation (not sent)', null, 'draft_escalation');
 
             return $runner->finalize($run, $case, $user, [
-                'answer' => 'Escalation drafted from the deterministic screening findings. Review and edit it before sending.',
+                'answer' => __('Escalation drafted from the deterministic screening findings. Review and edit it before sending.'),
                 'relevantCaseFacts' => $relevant,
                 'unknowns' => $unknowns,
                 'screeningStatus' => $status,
-                'proposedNextStep' => 'Review the draft and send it to the radiologist.',
+                'proposedNextStep' => __('Review the draft and send it to the radiologist.'),
                 'requiresClinicianReview' => true,
                 'evidenceReferences' => $refs,
-                'limitations' => ['Offline demo mode — scripted from rules, not live AI.'],
+                'limitations' => [__('Offline demo mode — scripted from rules, not live AI.')],
             ]);
         }
 
@@ -85,18 +85,18 @@ class OfflineAgent
             $runner->trace($run, 'tool', 'Retrieved approved protocol library', 'acquisition parameters site-defined — not provided', 'find_approved_protocol');
 
             return $runner->finalize($run, $case, $user, [
-                'answer' => 'I can\'t answer that: scanner and acquisition parameters are site-defined and not in the approved protocol library or the evidence catalog. Please use your site\'s approved protocol, or ask the radiologist or medical physicist.',
-                'relevantCaseFacts' => $case->protocol ? ["Assigned protocol: {$case->protocol->code} — {$case->protocol->name}"] : [],
-                'unknowns' => ['Site-specific acquisition parameters (not provided)'],
+                'answer' => __('I can\'t answer that: scanner and acquisition parameters are site-defined and not in the approved protocol library or the evidence catalog. Please use your site\'s approved protocol, or ask the radiologist or medical physicist.'),
+                'relevantCaseFacts' => $case->protocol ? [__('Assigned protocol').": {$case->protocol->code} — {$case->protocol->name}"] : [],
+                'unknowns' => [__('Site-specific acquisition parameters (not provided)')],
                 'screeningStatus' => $status,
-                'proposedNextStep' => 'Route the technical question to the radiologist or medical physicist.',
+                'proposedNextStep' => __('Route the technical question to the radiologist or medical physicist.'),
                 'requiresClinicianReview' => true,
                 'evidenceReferences' => [],
-                'limitations' => ['Abstained: no approved source covers this question.', 'Offline demo mode — scripted, not live AI.'],
+                'limitations' => [__('Abstained: no approved source covers this question.'), __('Offline demo mode — scripted, not live AI.')],
             ]);
         }
 
-        $next = match ($status) {
+        $next = __(match ($status) {
             'CLINICIAN_REVIEW_REQUIRED' => match ($run->role) {
                 'technologist' => 'Escalate the exception to the radiologist (the assistant can draft it).',
                 'radiologist' => 'Review the findings and sources, then record your decision with a rationale.',
@@ -106,8 +106,8 @@ class OfflineAgent
             'URGENT_HANDOFF' => 'Urgent: hand off to staff immediately; not handled by the routine queue.',
             'OUT_OF_SCOPE' => 'Out of scope for this rule set — route to the radiologist.',
             default => 'Proceed per the workflow preset. "Screening complete" is not a permission to inject.',
-        };
-        $answer = 'Screening status: '.str_replace('_', ' ', strtolower($status)).'. '.($messages ? implode(' ', array_slice($messages, 0, 4)) : 'No flags among the evaluated rules.');
+        });
+        $answer = __('Screening status: :status.', ['status' => \App\Domain\Screening\ScreeningStatus::from($status)->label()]).' '.($messages ? implode(' ', array_slice($messages, 0, 4)) : __('No flags among the evaluated rules.'));
 
         return $runner->finalize($run, $case, $user, [
             'answer' => $answer,
@@ -117,7 +117,7 @@ class OfflineAgent
             'proposedNextStep' => $next,
             'requiresClinicianReview' => $status !== 'SCREENING_COMPLETE',
             'evidenceReferences' => $refs,
-            'limitations' => ['Rule set is a DRAFT pending clinical approval.', 'Offline demo mode — scripted from rules, not live AI.'],
+            'limitations' => [__('Rule set is a DRAFT pending clinical approval.'), __('Offline demo mode — scripted from rules, not live AI.')],
         ]);
     }
 
@@ -135,10 +135,11 @@ class OfflineAgent
             $first = $ev['results'][0] ?? null;
 
             return [
-                'answer' => 'Your pre-screening has been submitted and is with your care team ('.$case->state->label().'). '
-                    .($first ? 'From "'.$first['title'].'": '.trim(str_replace(['<<SOURCE_TEXT>>', '<<END_SOURCE_TEXT>>'], '', $first['summary'])) : '')
-                    .' For anything about your own care, please ask the staff.',
-                'nextSteps' => ['Bring your Imaging Passport to the front desk.', 'Tell the staff about any change since you answered.'],
+                // Source titles and excerpts stay in their original language (a quotation, not a translation).
+                'answer' => __('Your pre-screening has been submitted and is with your care team (:state).', ['state' => $case->state->label()]).' '
+                    .($first ? __('From ":title" (original language):', ['title' => $first['title']]).' '.trim(str_replace(['<<SOURCE_TEXT>>', '<<END_SOURCE_TEXT>>'], '', $first['summary'])) : '')
+                    .' '.__('For anything about your own care, please ask the staff.'),
+                'nextSteps' => [__('Bring your Imaging Passport to the front desk.'), __('Tell the staff about any change since you answered.')],
                 'needsStaffAttention' => false,
                 'urgent' => false,
             ];
@@ -146,7 +147,7 @@ class OfflineAgent
 
         $proposals = [];
         $lower = mb_strtolower($message);
-        if (! isset($current['prior_contrast_reaction']) && preg_match('/(reaction|hives|allerg|rash|itch|swell)/i', $lower) && ! preg_match('/(\bnever\b|\bno (reaction|allerg)|did ?n[o\']t (have|get)|have ?n[o\']t (had|got))/i', $lower)) {
+        if (! isset($current['prior_contrast_reaction']) && preg_match('/(reaction|hives|allerg|rash|itch|swell|reação|reacao|urticária|urticaria|alergia|coceira|inchaço|reacción|reaccion|ronchas|picazón|hinchazón)/iu', $lower) && ! preg_match('/(\bnever\b|\bno (reaction|allerg)|did ?n[o\']t (have|get)|have ?n[o\']t (had|got)|nunca|não tive|nao tive|no tuve)/iu', $lower)) {
             $proposals[] = ['key' => 'prior_contrast_reaction', 'value' => 'yes'];
             $proposals[] = ['key' => 'prior_reaction_details', 'value' => mb_substr($message, 0, 500)];
         } elseif ($pending) {
@@ -164,17 +165,18 @@ class OfflineAgent
 
         $proposedKeys = array_column($proposals, 'key');
         $remaining = array_values(array_filter($pending, fn ($k) => ! in_array($k, $proposedKeys, true)));
-        $noted = $proposals ? 'Thank you — I noted: '.implode('; ', array_map(fn ($p) => $questions[$p['key']]['label'].' = '.($questions[$p['key']]['type'] === 'tri' ? $p['value'] : 'your description'), $proposals)).'. Please confirm it below. ' : '';
+        $tri = fn ($v) => __(['yes' => 'Yes', 'no' => 'No', 'unknown' => 'Unknown'][$v] ?? $v);
+        $noted = $proposals ? __('Thank you — I noted: :items. Please confirm it below.', ['items' => implode('; ', array_map(fn ($p) => __($questions[$p['key']]['label']).' = '.($questions[$p['key']]['type'] === 'tri' ? $tri($p['value']) : __('your description')), $proposals))]).' ' : '';
         $ask = $remaining
-            ? 'Next question: '.$questions[$remaining[0]]['question'].($questions[$remaining[0]]['type'] === 'tri' ? ' (yes / no / I don\'t know)' : '')
-            : 'That covers every question. Please review your answers and press "Submit pre-screening".';
+            ? __('Next question: :question', ['question' => __($questions[$remaining[0]]['question'])]).($questions[$remaining[0]]['type'] === 'tri' ? ' '.__('(yes / no / I don\'t know)') : '')
+            : __('That covers every question. Please review your answers and press "Submit pre-screening".');
         if (! $proposals && $pending) {
-            $noted = 'I didn\'t quite catch that. ';
+            $noted = __('I didn\'t quite catch that.').' ';
         }
 
         return [
             'answer' => $noted.$ask,
-            'nextSteps' => $proposals ? ['Confirm or correct what I noted.'] : [],
+            'nextSteps' => $proposals ? [__('Confirm or correct what I noted.')] : [],
             'needsStaffAttention' => false,
             'urgent' => false,
         ];
@@ -183,9 +185,10 @@ class OfflineAgent
     private function parseTri(string $text): ?string
     {
         return match (true) {
-            (bool) preg_match('/(don\'?t know|do not know|not sure|unsure|no idea|can\'?t remember|cannot remember|don\'?t remember|maybe|não sei|nao sei)/u', $text) => 'unknown',
-            (bool) preg_match('/\b(no|nope|never|não|nao|none|i don\'?t|i do not)\b/u', $text) => 'no',
-            (bool) preg_match('/\b(yes|yeah|yep|sim|i do|i have|i am|correct|i take)\b/u', $text) => 'yes',
+            // English, Portuguese and Spanish answers.
+            (bool) preg_match('/(don\'?t know|do not know|not sure|unsure|no idea|can\'?t remember|cannot remember|don\'?t remember|maybe|não sei|nao sei|não lembro|talvez|no sé|no se|no estoy seguro|no estoy segura|no recuerdo|quizás|quizas)/u', $text) => 'unknown',
+            (bool) preg_match('/(^|[^\p{L}])(no|nope|never|não|nao|none|nunca|nenhum|ninguno|i don\'?t|i do not)([^\p{L}]|$)/u', $text) => 'no',
+            (bool) preg_match('/(^|[^\p{L}])(yes|yeah|yep|sim|sí|si|claro|tenho|tengo|i do|i have|i am|correct|i take|tomo)([^\p{L}]|$)/u', $text) => 'yes',
             default => null,
         };
     }

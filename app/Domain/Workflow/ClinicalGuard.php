@@ -25,7 +25,7 @@ class ClinicalGuard
     public function urgentBlocker(ImagingCase $case): ?string
     {
         return $this->urgency->isActive($case)
-            ? 'Active urgent alert: a nurse or radiologist must assess the patient and resolve the alert first. Routine actions cannot clear it.'
+            ? __('Active urgent alert: a nurse or radiologist must assess the patient and resolve the alert first. Routine actions cannot clear it.')
             : null;
     }
 
@@ -46,10 +46,10 @@ class ClinicalGuard
         $resolved = $this->resolvingDecision($case) !== null;
 
         return match (true) {
-            $status === ScreeningStatus::UrgentHandoff => 'Screening status is URGENT_HANDOFF: hand off to staff; the routine path cannot continue.',
-            $status === ScreeningStatus::OutOfScope && ! $resolved => 'This order is outside the screening rule set: a radiologist must record an explicit decision.',
-            $status === ScreeningStatus::InformationRequired && ! $resolved => 'Information is still required (missing or unknown data is never assumed negative). Supplement it, or escalate for an explicit radiologist decision.',
-            $policy->requiresPhysicianReview($result['findings']) && ! $resolved => 'Screening flags require an explicit radiologist decision (approve or modify protocol). A routine protocol assignment does not resolve a clinical exception.',
+            $status === ScreeningStatus::UrgentHandoff => __('Screening status is URGENT_HANDOFF: hand off to staff; the routine path cannot continue.'),
+            $status === ScreeningStatus::OutOfScope && ! $resolved => __('This order is outside the screening rule set: a radiologist must record an explicit decision.'),
+            $status === ScreeningStatus::InformationRequired && ! $resolved => __('Information is still required (missing or unknown data is never assumed negative). Supplement it, or escalate for an explicit radiologist decision.'),
+            $policy->requiresPhysicianReview($result['findings']) && ! $resolved => __('Screening flags require an explicit radiologist decision (approve or modify protocol). A routine protocol assignment does not resolve a clinical exception.'),
             default => null,
         };
     }
@@ -59,7 +59,7 @@ class ClinicalGuard
     {
         $p = $case->protocol_id ? Protocol::where('id', $case->protocol_id)->where('institution_id', $case->institution_id)->first() : null;
         if (! $p || ! $p->isActive()) {
-            return 'An active approved protocol from this institution is required.';
+            return __('An active approved protocol from this institution is required.');
         }
         // A contrast change is acceptable only when it came from a radiologist's non-stale "modify protocol" decision.
         $d = $this->resolvingDecision($case);

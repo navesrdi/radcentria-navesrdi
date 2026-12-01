@@ -20,14 +20,25 @@ class UrgencyService
 {
     public const RESOLVER_ROLES = [Role::Nurse, Role::Radiologist];
 
-    /** Deterministic phrases describing possibly urgent symptoms (EN + PT). */
-    public const SYMPTOM_PATTERN = '/(can\'?t breathe|cannot breathe|trouble breathing|difficulty breathing|hard to breathe|short(ness)? of breath|chest pain|throat (is )?(swelling|closing|tight)|swollen (throat|lips|tongue|face)|(lips|tongue|face) (is |are )?swelling|faint(ed|ing)?|passing out|passed out|anaphyla|falta de ar|dor no peito)/i';
+    /**
+     * Deterministic phrases describing possibly urgent symptoms, in English, Portuguese and Spanish: the same
+     * safety rule applies in every supported language.
+     */
+    public const SYMPTOM_PATTERN = '/(can\'?t breathe|cannot breathe|trouble breathing|difficulty breathing|hard to breathe|short(ness)? of breath|chest pain|throat (is )?(swelling|closing|tight)|swollen (throat|lips|tongue|face)|(lips|tongue|face) (is |are )?swelling|faint(ed|ing)?|passing out|passed out|anaphyla'
+        // Portuguese
+        .'|falta de ar|dificuldade (para|de|pra) respirar|n[ãa]o consigo respirar|dor no peito|garganta (est[áa] )?(fechando|inchada|inchando|apertada)|(l[áa]bios?|l[íi]ngua|rosto|cara) (est[áa]o? )?inchad[oa]s?|(l[áa]bios?|l[íi]ngua|rosto) inchando|desmai(ei|ando|ar|o)|anafila'
+        // Spanish
+        .'|falta de aire|dificultad para respirar|no puedo respirar|dolor (en el|de|del) pecho|garganta (se (me )?est[áa] )?(cerr[áa]ndo(se)?|hinchada|apretada)|(labios|lengua|cara) hinchad[oa]s?|se me (hinchan|hincha) (los labios|la lengua|la cara|la garganta)|me (desmay[ée]|estoy desmayando)|desmayo|anafila)/iu';
 
     /** Clear markers that the symptom happened in the past (e.g. describing a prior contrast reaction). */
-    private const PAST_PATTERN = '/\b(ago|last (year|month|week|time)|years? back|in (19|20)\d\d|when i was|used to|previous(ly)?|prior (scan|ct|reaction|exam)|history of|back in|once|the last time|há \d+ anos|anos atrás|no passado)\b/i';
+    private const PAST_PATTERN = '/\b(ago|last (year|month|week|time)|years? back|in (19|20)\d\d|when i was|used to|previous(ly)?|prior (scan|ct|reaction|exam)|history of|back in|once|the last time'
+        .'|há \d+ anos|ha \d+ anos|anos atrás|no passado|ano passado|da última vez|da ultima vez|uma vez|anteriormente|quando eu era|em (19|20)\d\d'
+        .'|hace \d+ años|hace años|años atrás|en el pasado|el año pasado|la última vez|la ultima vez|una vez|cuando era|en (19|20)\d\d)\b/iu';
 
     /** Markers that the symptom is happening now. */
-    private const PRESENT_PATTERN = '/\b(now|right now|currently|today|at the moment|this morning|tonight|just started|i\'?m having|i am having|i have|i feel|i\'?m feeling|is happening|agora|estou com|estou sentindo)\b/i';
+    private const PRESENT_PATTERN = '/\b(now|right now|currently|today|at the moment|this morning|tonight|just started|i\'?m having|i am having|i have|i feel|i\'?m feeling|is happening'
+        .'|agora|neste momento|nesse momento|hoje|estou com|estou sentindo|estou tendo|est[áa] acontecendo|come[çc]ou agora'
+        .'|ahora|en este momento|hoy|estoy con|estoy sintiendo|me siento|tengo|est[áa] pasando|acaba de empezar)\b/iu';
 
     public function __construct(private readonly FactService $facts) {}
 

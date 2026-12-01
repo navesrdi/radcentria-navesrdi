@@ -1,10 +1,12 @@
 import { FieldLabel, NativeSelect, Panel, Textarea } from '@/components/rc/fields';
+import { MarieAvatar } from '@/components/rc/marie';
 import { Button } from '@/components/ui/button';
 import { type EvidenceCard, type Protocol, type WorkflowAction } from '@/types/case';
 import { router } from '@inertiajs/react';
-import { Ban, Bot, Loader2, Lock } from 'lucide-react';
+import { Ban, Loader2, Lock } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
+import { t } from '@/lib/i18n';
 interface Props {
     caseId: number;
     /** The version the user is working from (not silently replaced by polling). */
@@ -29,18 +31,21 @@ function post(caseId: number, action: string, data: Record<string, unknown>, set
 function EvidencePicker({ evidence, value, onChange }: { evidence: EvidenceCard[]; value: string[]; onChange: (v: string[]) => void }) {
     return (
         <fieldset>
-            <legend className="mb-1 text-xs font-medium">Sources you reviewed (tick only what you actually consulted; curated catalog only)</legend>
-            <div className="max-h-36 space-y-1 overflow-auto rounded-md border p-2">
+            <legend className="mb-1 text-xs font-medium">
+                {t('Sources you reviewed (tick only what you actually consulted; curated catalog only)')}
+            </legend>
+            <div className="max-h-44 space-y-2 overflow-auto rounded-md border p-2">
                 {evidence.map((e) => (
                     <label key={e.id} className="flex items-start gap-2 text-xs">
                         <input
                             type="checkbox"
-                            className="mt-0.5"
+                            className="mt-0.5 size-5 shrink-0"
                             checked={value.includes(e.id)}
                             onChange={(ev) => onChange(ev.target.checked ? [...value, e.id] : value.filter((x) => x !== e.id))}
                         />
                         <span>
-                            {e.title} {e.relevant && <span className="font-medium text-teal-800 dark:text-teal-300">(suggested by the rules)</span>}
+                            {e.title}{' '}
+                            {e.relevant && <span className="font-medium text-teal-800 dark:text-teal-300">{t('(suggested by the rules)')}</span>}
                         </span>
                     </label>
                 ))}
@@ -81,7 +86,7 @@ function ActionForm({ a, props }: { a: WorkflowAction; props: Props }) {
             <div className="space-y-2">
                 <FieldLabel htmlFor={id}>{a.label}</FieldLabel>
                 <NativeSelect id={id} value={protocolId} onChange={(e) => setProtocolId(e.target.value)}>
-                    <option value="">Choose from the institution library…</option>
+                    <option value="">{t('Choose from the institution library…')}</option>
                     {eligible.map((p) => (
                         <option key={p.id} value={p.id}>
                             {p.code} — {p.name}
@@ -90,8 +95,8 @@ function ActionForm({ a, props }: { a: WorkflowAction; props: Props }) {
                 </NativeSelect>
                 {a.reasonRequired && (
                     <>
-                        <FieldLabel htmlFor={`${id}-r`} hint="required">
-                            Rationale
+                        <FieldLabel htmlFor={`${id}-r`} hint={t('required')}>
+                            {t('Rationale')}
                         </FieldLabel>
                         <Textarea id={`${id}-r`} rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
                         <EvidencePicker evidence={evidence} value={evidenceIds} onChange={setEvidenceIds} />
@@ -115,20 +120,20 @@ function ActionForm({ a, props }: { a: WorkflowAction; props: Props }) {
                     <p className="text-sm font-semibold">{a.label}</p>
                     {onRequestDraft && (
                         <Button size="sm" variant="outline" onClick={onRequestDraft} disabled={drafting}>
-                            {drafting ? <Loader2 className="size-3.5 animate-spin" /> : <Bot className="size-3.5" />} Draft with assistant
+                            {drafting ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <MarieAvatar size={16} />} {t('Draft with Marie')}
                         </Button>
                     )}
                 </div>
                 {agentRunId && (
                     <p className="text-xs text-teal-800 dark:text-teal-300">
-                        Drafted by the assistant — review and edit before sending. A human sends it.
+                        {t('Drafted by Marie — review and edit before sending. A human sends it.')}
                     </p>
                 )}
-                <FieldLabel htmlFor={`${id}-r`} hint="required">
-                    Reason
+                <FieldLabel htmlFor={`${id}-r`} hint={t('required')}>
+                    {t('Reason')}
                 </FieldLabel>
                 <Textarea id={`${id}-r`} rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
-                <FieldLabel htmlFor={`${id}-q`}>Question for the radiologist</FieldLabel>
+                <FieldLabel htmlFor={`${id}-q`}>{t('Question for the radiologist')}</FieldLabel>
                 <Textarea id={`${id}-q`} rows={4} value={question} onChange={(e) => setQuestion(e.target.value)} />
                 <Button
                     size="sm"
@@ -136,7 +141,7 @@ function ActionForm({ a, props }: { a: WorkflowAction; props: Props }) {
                     disabled={busy || !reason.trim()}
                     onClick={() => post(caseId, a.name, { version, reason, question, agent_run_id: agentRunId }, setBusy)}
                 >
-                    Send escalation
+                    {t('Send escalation')}
                 </Button>
             </div>
         );
@@ -147,12 +152,12 @@ function ActionForm({ a, props }: { a: WorkflowAction; props: Props }) {
         return (
             <div className="space-y-2 rounded-lg border p-3">
                 <p className="text-sm font-semibold">{a.label}</p>
-                <div role="radiogroup" aria-label="Decision" className="grid grid-cols-2 gap-2">
+                <div role="radiogroup" aria-label={t('Decision')} className="grid grid-cols-2 gap-2">
                     {[
-                        ['approve', 'Approve'],
-                        ['modify_protocol', 'Modify protocol'],
-                        ['request_information', 'Request information'],
-                        ['decline', 'Decline'],
+                        ['approve', t('Approve')],
+                        ['modify_protocol', t('Modify protocol')],
+                        ['request_information', t('Request information')],
+                        ['decline', t('Decline')],
                     ].map(([v, l]) => (
                         <button
                             key={v}
@@ -160,7 +165,7 @@ function ActionForm({ a, props }: { a: WorkflowAction; props: Props }) {
                             role="radio"
                             aria-checked={decision === v}
                             onClick={() => setDecision(v)}
-                            className={`rounded-md border px-2 py-1.5 text-sm ${decision === v ? 'border-brand-navy bg-brand-navy text-white dark:bg-teal-400 dark:text-neutral-950' : 'bg-white dark:bg-neutral-900'}`}
+                            className={`rounded-md border px-2 py-1.5 text-sm ${decision === v ? 'border-brand-navy bg-brand-navy text-white dark:bg-teal-400 dark:text-neutral-950' : 'bg-card'}`}
                         >
                             {l}
                         </button>
@@ -168,9 +173,9 @@ function ActionForm({ a, props }: { a: WorkflowAction; props: Props }) {
                 </div>
                 {(needsProtocol || decision === 'approve') && (
                     <>
-                        <FieldLabel htmlFor={`${id}-p`}>{decision === 'modify_protocol' ? 'New protocol' : 'Protocol approved'}</FieldLabel>
+                        <FieldLabel htmlFor={`${id}-p`}>{decision === 'modify_protocol' ? t('New protocol') : t('Protocol approved')}</FieldLabel>
                         <NativeSelect id={`${id}-p`} value={protocolId} onChange={(e) => setProtocolId(e.target.value)}>
-                            <option value="">Choose…</option>
+                            <option value="">{t('Choose…')}</option>
                             {protocols
                                 .filter((p) => p.status === 'APPROVED')
                                 .map((p) => (
@@ -181,18 +186,18 @@ function ActionForm({ a, props }: { a: WorkflowAction; props: Props }) {
                         </NativeSelect>
                     </>
                 )}
-                <FieldLabel htmlFor={`${id}-r`} hint="required; returned to the team">
-                    Rationale
+                <FieldLabel htmlFor={`${id}-r`} hint={t('required; returned to the team')}>
+                    {t('Rationale')}
                 </FieldLabel>
                 <Textarea
                     id={`${id}-r`}
                     rows={3}
                     value={reason}
                     onChange={(e) => setReason(e.target.value)}
-                    placeholder="Your clinical reasoning (simulated decision)."
+                    placeholder={t('Your clinical reasoning (simulated decision).')}
                 />
                 <EvidencePicker evidence={evidence} value={evidenceIds} onChange={setEvidenceIds} />
-                <p className="text-muted-foreground text-xs">Simulated decision for a research prototype. The AI does not decide or sign.</p>
+                <p className="text-muted-foreground text-xs">{t('Simulated decision for a research prototype. The AI does not decide or sign.')}</p>
                 <Button
                     size="sm"
                     disabled={busy || !decision || !reason.trim() || (needsProtocol && !protocolId)}
@@ -205,7 +210,7 @@ function ActionForm({ a, props }: { a: WorkflowAction; props: Props }) {
                         )
                     }
                 >
-                    Record decision
+                    {t('Record decision')}
                 </Button>
             </div>
         );
@@ -214,8 +219,8 @@ function ActionForm({ a, props }: { a: WorkflowAction; props: Props }) {
     if (a.name === 'record_acquisition') {
         return (
             <div className="space-y-2">
-                <FieldLabel htmlFor={id} hint="optional">
-                    Acquisition note (simulated)
+                <FieldLabel htmlFor={id} hint={t('optional')}>
+                    {t('Acquisition note (simulated)')}
                 </FieldLabel>
                 <Textarea id={id} rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
                 <Button size="sm" disabled={busy || !!blocked} onClick={() => post(caseId, a.name, { version, note }, setBusy)}>
@@ -229,8 +234,8 @@ function ActionForm({ a, props }: { a: WorkflowAction; props: Props }) {
         const urgent = a.name === 'resolve_urgent_alert';
         return (
             <div className={`space-y-2 ${urgent ? 'rounded-lg border-2 border-red-600 bg-red-50/60 p-3 dark:bg-red-950/40' : ''}`}>
-                <FieldLabel htmlFor={`${id}-r`} hint="required; recorded in the audit trail">
-                    {urgent ? 'Your assessment (what you checked and what was done)' : 'Reason'}
+                <FieldLabel htmlFor={`${id}-r`} hint={t('required; recorded in the audit trail')}>
+                    {urgent ? t('Your assessment (what you checked and what was done)') : t('Reason')}
                 </FieldLabel>
                 <Textarea id={`${id}-r`} rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
                 <Button
@@ -258,15 +263,15 @@ function ActionForm({ a, props }: { a: WorkflowAction; props: Props }) {
 export function ActionsPanel(props: Props) {
     const { actions, locked } = props;
     return (
-        <Panel title="Your next step" id="actions-h">
+        <Panel title={t('Your next step')} id="actions-h">
             {locked && actions.length > 0 && (
                 <p className="mb-3 flex items-center gap-1.5 rounded-md bg-amber-50 px-2 py-1.5 text-xs font-medium text-amber-950 dark:bg-amber-950 dark:text-amber-50">
-                    <Lock className="size-3.5" aria-hidden /> Paused: review the changes shown above, then confirm to continue.
+                    <Lock className="size-3.5" aria-hidden /> {t('Paused: review the changes shown above, then confirm to continue.')}
                 </p>
             )}
             {actions.length === 0 ? (
                 <p className="text-muted-foreground flex items-center gap-2 text-sm">
-                    <Lock className="size-4" aria-hidden /> No action for your role at this step. The case updates automatically.
+                    <Lock className="size-4" aria-hidden /> {t('No action for your role at this step. The case updates automatically.')}
                 </p>
             ) : (
                 <div className="space-y-4">
@@ -277,7 +282,7 @@ export function ActionsPanel(props: Props) {
                                 <p className="mt-1.5 flex items-start gap-1.5 text-xs text-red-800 dark:text-red-300">
                                     <Ban className="mt-0.5 size-3.5 shrink-0" aria-hidden />
                                     <span>
-                                        <span className="font-semibold">Blocked:</span> {a.blockedReason}
+                                        <span className="font-semibold">{t('Blocked:')}</span> {a.blockedReason}
                                     </span>
                                 </p>
                             )}

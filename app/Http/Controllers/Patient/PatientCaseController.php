@@ -69,7 +69,7 @@ class PatientCaseController extends Controller
             'items.*.value' => ['required', 'string', 'max:1000'],
         ]);
         if ($case->state !== CaseState::Draft) {
-            throw new WorkflowException('Your pre-screening was already submitted. Please tell the staff about any changes.');
+            throw new WorkflowException(__('Your pre-screening was already submitted. Please tell the staff about any changes.'));
         }
         $allowed = array_keys(FactCatalog::patientQuestions($case->patient));
         foreach ($data['items'] as $item) {
@@ -87,7 +87,7 @@ class PatientCaseController extends Controller
         $data = $request->validate(['accept' => ['required', 'boolean']]);
         abort_unless($fact->imaging_case_id === $case->id && $fact->status === 'draft', 404);
         if ($case->state !== CaseState::Draft) {
-            throw new WorkflowException('Your pre-screening was already submitted.');
+            throw new WorkflowException(__('Your pre-screening was already submitted.'));
         }
         if ($data['accept']) {
             $facts->confirmDraft($case, $fact, $request->user());
@@ -106,18 +106,18 @@ class PatientCaseController extends Controller
         $data = $request->validate(['note' => ['nullable', 'string', 'max:500']]);
         $urgency->raise($case, $request->user(), 'patient_button', $data['note'] ?? 'Patient pressed "I have symptoms now"');
 
-        return back()->with('success', 'Urgent alert sent to your care team. If you feel in danger, call your local emergency number now: this app does not replace emergency services.');
+        return back()->with('success', __('Urgent alert sent to your care team. If you feel in danger, call your local emergency number now: this app does not replace emergency services.'));
     }
 
     public function issuePassport(Request $request, ImagingCase $case, PassportService $passports): RedirectResponse
     {
         Gate::authorize('answerIntake', $case);
         if ($case->state === CaseState::Draft || $case->state->isTerminal()) {
-            throw new WorkflowException('A passport is available after you submit your pre-screening.');
+            throw new WorkflowException(__('A passport is available after you submit your pre-screening.'));
         }
         $passports->issue($case, $request->user());
 
-        return back()->with('success', 'New Imaging Passport issued. Any previous one no longer works.');
+        return back()->with('success', __('New Imaging Passport issued. Any previous one no longer works.'));
     }
 
     public function revokePassport(Request $request, ImagingCase $case, PassportService $passports): RedirectResponse
@@ -125,7 +125,7 @@ class PatientCaseController extends Controller
         Gate::authorize('answerIntake', $case);
         $passports->revoke($case, $request->user());
 
-        return back()->with('success', 'Passport revoked.');
+        return back()->with('success', __('Passport revoked.'));
     }
 
     private function qrSvg(string $url): string

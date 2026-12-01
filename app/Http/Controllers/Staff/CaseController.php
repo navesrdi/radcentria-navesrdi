@@ -53,7 +53,10 @@ class CaseController extends Controller
 
         $engine->perform($case, $action, $request->user(), $data, (int) $data['version']);
 
-        return back()->with('success', 'Done: '.str_replace('_', ' ', $action).'.');
+        // The action's own (translated) label, e.g. "Done: Confirm safety check."
+        $label = app(\App\Domain\Workflow\WorkflowEngine::class)->actionLabel($case, $action) ?? str_replace('_', ' ', $action);
+
+        return back()->with('success', __('Done: :action.', ['action' => $label]));
     }
 
     /** Nurse/staff confirm, correct or supplement facts. Originals are never erased. */
@@ -75,6 +78,6 @@ class CaseController extends Controller
         $facts->record($case, $request->user(), FactSource::StaffConfirmed, $data['items'], (int) $data['version'],
             'Recorded by '.$request->user()->role->label());
 
-        return back()->with('success', 'Saved with provenance. Original answers are preserved.');
+        return back()->with('success', __('Saved with provenance. Original answers are preserved.'));
     }
 }

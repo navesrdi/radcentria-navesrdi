@@ -1,11 +1,13 @@
 import { FieldLabel, NativeSelect, Panel, Textarea } from '@/components/rc/fields';
+import { MarieHeader } from '@/components/rc/marie';
 import { formatDateTime } from '@/components/rc/status';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { router } from '@inertiajs/react';
-import { AlertTriangle, Bot, FileSignature, Inbox, Send } from 'lucide-react';
+import { AlertTriangle, Bot, CheckCircle2, Clock, FileSignature, History, Inbox, PenLine, Send, XCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
+import { t } from '@/lib/i18n';
 export interface FollowupItemView {
     id: number;
     kind: string;
@@ -62,12 +64,27 @@ export interface AfterSignData {
     kinds: Record<string, string>;
 }
 
+const reportStatus: Record<string, string> = { preliminary: 'preliminary', final: 'final (signed)', amended: 'amended (signed)' };
+
 const recipientLabel = {
     referring_physician: 'Referring physician (demo inbox)',
     patient: 'Patient (portal)',
     both: 'Referring physician + patient',
 };
-const originLabel = { ai: 'AI draft', offline_rules: 'Rules draft (no AI)', manual: 'Entered by clinician' };
+// English source keys, translated where rendered.
+const originLabel = { ai: 'Drafted by Marie (AI)', offline_rules: 'Rules draft (no AI)', manual: 'Entered by clinician' };
+
+/** Status chip: text + icon, never color alone. */
+const statusIcon: Record<string, typeof Bot> = {
+    AWAITING_REVIEW: PenLine,
+    APPROVED: CheckCircle2,
+    COMMUNICATED: Send,
+    ACKNOWLEDGED: Inbox,
+    FOLLOW_UP_PENDING: Clock,
+    RESOLVED: CheckCircle2,
+    REJECTED: XCircle,
+    SUPERSEDED: History,
+};
 
 function postTo(url: string, data: Record<string, unknown>, setBusy: (b: boolean) => void) {
     setBusy(true);
@@ -102,21 +119,33 @@ export function FollowupCard({
         <li className={`rounded-lg border p-3 text-sm ${item.status === 'SUPERSEDED' || item.status === 'REJECTED' ? 'opacity-70' : ''}`}>
             <div className="flex flex-wrap items-center gap-1.5">
                 <span className="font-semibold">{item.kindLabel}</span>
-                <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[11px] font-medium dark:bg-neutral-800">{item.statusLabel}</span>
-                <span className="inline-flex items-center gap-0.5 text-[11px] text-neutral-600 dark:text-neutral-300">
-                    <Bot className="size-3" aria-hidden /> {originLabel[item.origin]}
+                <span className="bg-muted inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium">
+                    {(() => {
+                        const I = statusIcon[item.status] ?? Clock;
+                        return <I className="size-3" aria-hidden />;
+                    })()}
+                    {item.statusLabel}
                 </span>
-                {item.reportVersion && <span className="text-muted-foreground text-[11px]">· report v{item.reportVersion}</span>}
+                <span className="text-muted-foreground inline-flex items-center gap-0.5 text-[11px]">
+                    <Bot className="size-3" aria-hidden /> {t(originLabel[item.origin])}
+                </span>
+                {item.reportVersion && (
+                    <span className="text-muted-foreground text-[11px]">· {t('report v:version', { version: item.reportVersion })}</span>
+                )}
                 {showCase && item.caseId && (
                     <a href={route('cases.show', item.caseId)} className="text-brand-teal text-[11px] font-medium hover:underline">
                         · {item.patient} · {item.caseReference}
                     </a>
                 )}
-                {item.overdue && <span className="rounded bg-red-700 px-1.5 py-0.5 text-[11px] font-bold text-white">Overdue</span>}
+                {item.overdue && (
+                    <span className="inline-flex items-center gap-1 rounded bg-red-700 px-1.5 py-0.5 text-[11px] font-bold text-white">
+                        <AlertTriangle className="size-3" aria-hidden /> {t('Overdue')}
+                    </span>
+                )}
             </div>
             {item.aiStatus === 'needs_clarification' && (
                 <p className="mt-1 flex items-center gap-1 text-xs font-medium text-amber-900 dark:text-amber-200">
-                    <AlertTriangle className="size-3.5" aria-hidden /> The report is not explicit here: clarify before approving.
+                    <AlertTriangle className="size-3.5" aria-hidden /> {t('The report is not explicit here: clarify before approving.')}
                 </p>
             )}
             {item.amendmentFlag && (
@@ -124,40 +153,42 @@ export function FollowupCard({
                     <AlertTriangle className="size-3.5" aria-hidden /> {item.reviewNote}
                 </p>
             )}
-            <blockquote className="mt-1.5 border-l-2 border-teal-600 pl-2 text-xs italic">&ldquo;{item.excerpt}&rdquo;</blockquote>
+            <blockquote className="mt-1.5 border-l-2 border-teal-600 pl-2 text-xs italic">
+                <span className="sr-only">{t('Quoted from the signed report:')} </span>&ldquo;{item.excerpt}&rdquo;
+            </blockquote>
             <p className="mt-1.5 text-xs">
-                <span className="font-medium">To:</span> {recipientLabel[item.recipient]}
+                <span className="font-medium">{t('To:')}</span> {t(recipientLabel[item.recipient])}
                 {item.dueInterval && (
                     <>
                         {' '}
-                        · <span className="font-medium">Interval stated in report:</span> {item.dueInterval}
+                        · <span className="font-medium">{t('Interval stated in report:')}</span> {item.dueInterval}
                     </>
                 )}
                 {item.dueDate && (
                     <>
                         {' '}
-                        · <span className="font-medium">Due:</span> {item.dueDate}
+                        · <span className="font-medium">{t('Due:')}</span> {item.dueDate}
                     </>
                 )}
                 {item.responsibleRole && (
                     <>
                         {' '}
-                        · <span className="font-medium">Responsible:</span> {item.responsibleRole}
+                        · <span className="font-medium">{t('Responsible:')}</span> {t(item.responsibleRole)}
                     </>
                 )}
             </p>
             {item.status !== 'AWAITING_REVIEW' && <p className="mt-1 text-xs whitespace-pre-line">{item.recommendation}</p>}
             {item.patientMessage && item.status !== 'AWAITING_REVIEW' && (
                 <p className="text-muted-foreground mt-1 text-xs">
-                    <span className="font-medium">Patient sees:</span> {item.patientMessage}
+                    <span className="font-medium">{t('Patient sees:')}</span> {item.patientMessage}
                 </p>
             )}
             <p className="text-muted-foreground mt-1 text-[11px]">
-                {item.approvedAt && `Approved ${formatDateTime(item.approvedAt)}`}
-                {item.communicatedAt && ` · Sent ${formatDateTime(item.communicatedAt)}`}
-                {item.physicianAckAt && ` · Physician acknowledged (simulated) ${formatDateTime(item.physicianAckAt)}`}
-                {item.patientAckAt && ` · Patient acknowledged ${formatDateTime(item.patientAckAt)}`}
-                {item.resolvedAt && ` · Resolved ${formatDateTime(item.resolvedAt)}: ${item.resolution}`}
+                {item.approvedAt && t('Approved by a clinician :date', { date: formatDateTime(item.approvedAt) })}
+                {item.communicatedAt && ` · ${t('Sent :date', { date: formatDateTime(item.communicatedAt) })}`}
+                {item.physicianAckAt && ` · ${t('Physician acknowledged (simulated) :date', { date: formatDateTime(item.physicianAckAt) })}`}
+                {item.patientAckAt && ` · ${t('Patient acknowledged :date', { date: formatDateTime(item.patientAckAt) })}`}
+                {item.resolvedAt && ` · ${t('Resolved :date', { date: formatDateTime(item.resolvedAt) })}: ${item.resolution}`}
                 {(item.status === 'REJECTED' || item.status === 'SUPERSEDED') && item.reviewNote && ` ${item.reviewNote}`}
             </p>
 
@@ -166,26 +197,26 @@ export function FollowupCard({
                     {canEdit && item.status === 'AWAITING_REVIEW' && item.isLatestVersion && (
                         <>
                             <Button size="sm" onClick={() => setMode('approve')}>
-                                Review & approve
+                                {t('Review & approve')}
                             </Button>
                             <Button size="sm" variant="outline" onClick={() => setMode('reject')}>
-                                Reject
+                                {t('Reject')}
                             </Button>
                         </>
                     )}
                     {canEdit && item.status === 'APPROVED' && (
                         <Button size="sm" disabled={busy || !item.isLatestVersion} onClick={() => postTo(url('communicate'), {}, setBusy)}>
-                            <Send className="size-3.5" /> Send (in-platform: demo inbox / patient portal)
+                            <Send className="size-3.5" /> {t('Send (in-platform: demo inbox / patient portal)')}
                         </Button>
                     )}
                     {canAcknowledge && item.status === 'COMMUNICATED' && item.recipient !== 'patient' && !item.physicianAckAt && (
                         <Button size="sm" variant="outline" disabled={busy} onClick={() => postTo(url('acknowledge-physician'), {}, setBusy)}>
-                            <Inbox className="size-3.5" /> Acknowledge as referring physician (simulated)
+                            <Inbox className="size-3.5" /> {t('Acknowledge as referring physician (simulated)')}
                         </Button>
                     )}
                     {canAcknowledge && ['ACKNOWLEDGED', 'FOLLOW_UP_PENDING'].includes(item.status) && (
                         <Button size="sm" variant="outline" onClick={() => setMode('resolve')}>
-                            Mark follow-up resolved
+                            {t('Mark follow-up resolved')}
                         </Button>
                     )}
                 </div>
@@ -193,42 +224,43 @@ export function FollowupCard({
 
             {mode === 'approve' && (
                 <div className="bg-muted/40 mt-2 space-y-2 rounded-lg border p-2">
-                    <FieldLabel htmlFor={`rcp-${item.id}`}>Recipient</FieldLabel>
+                    <FieldLabel htmlFor={`rcp-${item.id}`}>{t('Recipient')}</FieldLabel>
                     <NativeSelect id={`rcp-${item.id}`} value={recipient} onChange={(e) => setRecipient(e.target.value)}>
                         {Object.entries(recipientLabel).map(([v, l]) => (
                             <option key={v} value={v}>
-                                {l}
+                                {t(l)}
                             </option>
                         ))}
                     </NativeSelect>
-                    <FieldLabel htmlFor={`rec-${item.id}`} hint="edit freely; nothing is sent until you press Send">
-                        Communication to the referring physician
+                    <FieldLabel htmlFor={`rec-${item.id}`} hint={t('edit freely; nothing is sent until you press Send')}>
+                        {t('Communication to the referring physician')}
                     </FieldLabel>
                     <Textarea id={`rec-${item.id}`} rows={3} value={recommendation} onChange={(e) => setRecommendation(e.target.value)} />
                     {recipient !== 'referring_physician' && (
                         <>
-                            <FieldLabel htmlFor={`pm-${item.id}`} hint="plain language, from the signed report only">
-                                Message the patient will see
+                            <FieldLabel htmlFor={`pm-${item.id}`} hint={t('plain language, from the signed report only')}>
+                                {t('Message the patient will see')}
                             </FieldLabel>
                             <Textarea id={`pm-${item.id}`} rows={2} value={patientMessage} onChange={(e) => setPatientMessage(e.target.value)} />
                         </>
                     )}
                     <div className="grid gap-2 sm:grid-cols-2">
                         <div>
-                            <FieldLabel htmlFor={`resp-${item.id}`}>Follow-up responsibility</FieldLabel>
+                            <FieldLabel htmlFor={`resp-${item.id}`}>{t('Follow-up responsibility')}</FieldLabel>
                             <NativeSelect id={`resp-${item.id}`} value={responsible} onChange={(e) => setResponsible(e.target.value)}>
-                                <option value="">Choose…</option>
-                                <option value="Referring physician">Referring physician</option>
-                                <option value="Radiology nurse navigator">Radiology nurse navigator</option>
-                                <option value="Radiologist">Radiologist</option>
+                                <option value="">{t('Choose…')}</option>
+                                {/* Stored values stay in English (identifiers); only the labels are translated. */}
+                                <option value="Referring physician">{t('Referring physician')}</option>
+                                <option value="Radiology nurse navigator">{t('Radiology nurse navigator')}</option>
+                                <option value="Radiologist">{t('Radiologist')}</option>
                             </NativeSelect>
                         </div>
                         <div>
                             <FieldLabel
                                 htmlFor={`due-${item.id}`}
-                                hint={item.dueInterval ? `from "${item.dueInterval}"` : 'only if the report states one'}
+                                hint={item.dueInterval ? t('from ":interval"', { interval: item.dueInterval }) : t('only if the report states one')}
                             >
-                                Due date
+                                {t('Due date')}
                             </FieldLabel>
                             <Input id={`due-${item.id}`} type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
                         </div>
@@ -253,18 +285,18 @@ export function FollowupCard({
                                 )
                             }
                         >
-                            Approve (not sent yet)
+                            {t('Approve (not sent yet)')}
                         </Button>
                         <Button size="sm" variant="ghost" onClick={() => setMode('view')}>
-                            Cancel
+                            {t('Cancel')}
                         </Button>
                     </div>
                 </div>
             )}
             {(mode === 'reject' || mode === 'resolve') && (
                 <div className="bg-muted/40 mt-2 space-y-2 rounded-lg border p-2">
-                    <FieldLabel htmlFor={`n-${item.id}`} hint="required">
-                        {mode === 'reject' ? 'Why is this not actionable?' : 'How was the follow-up resolved?'}
+                    <FieldLabel htmlFor={`n-${item.id}`} hint={t('required')}>
+                        {mode === 'reject' ? t('Why is this not actionable?') : t('How was the follow-up resolved?')}
                     </FieldLabel>
                     <Textarea id={`n-${item.id}`} rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
                     <div className="flex gap-2">
@@ -273,10 +305,10 @@ export function FollowupCard({
                             disabled={busy || !note.trim()}
                             onClick={() => postTo(url(mode), mode === 'reject' ? { reason: note } : { resolution: note }, setBusy)}
                         >
-                            {mode === 'reject' ? 'Reject item' : 'Mark resolved'}
+                            {mode === 'reject' ? t('Reject item') : t('Mark resolved')}
                         </Button>
                         <Button size="sm" variant="ghost" onClick={() => setMode('view')}>
-                            Cancel
+                            {t('Cancel')}
                         </Button>
                     </div>
                 </div>
@@ -302,27 +334,27 @@ export function AfterSignPanel({ caseId, data }: { caseId: number; data: AfterSi
 
     return (
         <Panel
-            title="AfterSign — report and follow-up loop"
+            title={t('AfterSign — report and follow-up loop')}
             id="aftersign-h"
             actions={
                 <span className="text-muted-foreground text-xs">
-                    Synthetic reports · in-platform communication only · AI drafts, clinicians decide
+                    {t('Synthetic reports · in-platform communication only · AI drafts, clinicians decide')}
                 </span>
             }
         >
             <div className="space-y-4">
-                <section aria-label="Report">
+                <section aria-label={t('Report')}>
                     <p className="flex flex-wrap items-center gap-2 text-sm">
                         <FileSignature className="size-4 text-teal-700" aria-hidden />
-                        <span className="font-semibold">Report:</span>
+                        <span className="font-semibold">{t('Report:')}</span>
                         {latest ? (
                             <>
-                                v{latest.version} {latest.status} {latest.author && `· ${latest.author}`} ·{' '}
+                                v{latest.version} {t(reportStatus[latest.status] ?? latest.status)} {latest.author && `· ${latest.author}`} ·{' '}
                                 {formatDateTime(latest.signedAt ?? latest.createdAt)}
-                                {latest.releasedAt ? ' · released to patient' : signed ? ' · not released to patient' : ''}
+                                {latest.releasedAt ? ` · ${t('released to patient')}` : signed ? ` · ${t('not released to patient')}` : ''}
                             </>
                         ) : (
-                            'pending'
+                            t('pending')
                         )}
                     </p>
                     {latest && (
@@ -330,7 +362,7 @@ export function AfterSignPanel({ caseId, data }: { caseId: number; data: AfterSi
                     )}
                     {latest?.amendmentReason && (
                         <p className="mt-1 text-xs">
-                            <span className="font-medium">Amendment reason:</span> {latest.amendmentReason}
+                            <span className="font-medium">{t('Amendment reason:')}</span> {latest.amendmentReason}
                         </p>
                     )}
                     {data.reports.length > 1 && (
@@ -340,14 +372,16 @@ export function AfterSignPanel({ caseId, data }: { caseId: number; data: AfterSi
                             onClick={() => setShowVersions((v) => !v)}
                             aria-expanded={showVersions}
                         >
-                            {showVersions ? 'Hide' : 'Show'} earlier versions ({data.reports.length - 1}, preserved)
+                            {showVersions
+                                ? t('Hide earlier versions (:count, preserved)', { count: data.reports.length - 1 })
+                                : t('Show earlier versions (:count, preserved)', { count: data.reports.length - 1 })}
                         </button>
                     )}
                     {showVersions &&
                         data.reports.slice(0, -1).map((r) => (
                             <details key={r.id} className="mt-1 text-xs">
                                 <summary>
-                                    v{r.version} {r.status} · {r.author} · {formatDateTime(r.signedAt ?? r.createdAt)}
+                                    v{r.version} {t(reportStatus[r.status] ?? r.status)} · {r.author} · {formatDateTime(r.signedAt ?? r.createdAt)}
                                 </summary>
                                 <pre className="bg-muted/30 mt-1 rounded border p-2 whitespace-pre-wrap">{r.body}</pre>
                             </details>
@@ -356,7 +390,7 @@ export function AfterSignPanel({ caseId, data }: { caseId: number; data: AfterSi
                     {data.diff && (
                         <div className="mt-2 rounded-md border border-amber-400 bg-amber-50 p-2 text-xs dark:bg-amber-950/40">
                             <p className="font-semibold">
-                                Changes v{data.diff.from} → v{data.diff.to} (review for actionable impact)
+                                {t('Changes v:from → v:to (review for actionable impact)', { from: data.diff.from, to: data.diff.to })}
                             </p>
                             {data.diff.removed.map((s, i) => (
                                 <p key={`r${i}`} className="text-red-800 line-through dark:text-red-300">
@@ -374,9 +408,9 @@ export function AfterSignPanel({ caseId, data }: { caseId: number; data: AfterSi
                     {data.canEdit && data.available && !signed && (
                         <div className="mt-2 space-y-2">
                             <div className="flex items-center justify-between gap-2">
-                                <FieldLabel htmlFor="report-body">Report text (synthetic)</FieldLabel>
+                                <FieldLabel htmlFor="report-body">{t('Report text (synthetic)')}</FieldLabel>
                                 <button type="button" className="text-brand-teal text-xs underline" onClick={() => setBody(data.templates.report)}>
-                                    Insert synthetic demo report
+                                    {t('Insert synthetic demo report')}
                                 </button>
                             </div>
                             <Textarea id="report-body" rows={6} value={body} onChange={(e) => setBody(e.target.value)} />
@@ -387,18 +421,18 @@ export function AfterSignPanel({ caseId, data }: { caseId: number; data: AfterSi
                                     disabled={busy || !body.trim()}
                                     onClick={() => postTo(route('reports.save', caseId), { body, status: 'preliminary' }, setBusy)}
                                 >
-                                    Save preliminary
+                                    {t('Save preliminary')}
                                 </Button>
                                 <Button
                                     size="sm"
                                     disabled={busy || !body.trim()}
                                     onClick={() => postTo(route('reports.save', caseId), { body, status: 'final' }, setBusy)}
                                 >
-                                    Sign final report (simulated)
+                                    {t('Sign final report (simulated)')}
                                 </Button>
                             </div>
                             <p className="text-muted-foreground text-xs">
-                                Signing runs a draft extraction of explicit recommendations. Nothing is sent without your approval.
+                                {t('Signing runs a draft extraction of explicit recommendations. Nothing is sent without your approval.')}
                             </p>
                         </div>
                     )}
@@ -411,11 +445,11 @@ export function AfterSignPanel({ caseId, data }: { caseId: number; data: AfterSi
                                     disabled={busy}
                                     onClick={() => postTo(route('reports.release', caseId), {}, setBusy)}
                                 >
-                                    Release signed report to patient portal
+                                    {t('Release signed report to patient portal')}
                                 </Button>
                             )}
                             <Button size="sm" variant="outline" disabled={busy} onClick={() => postTo(route('reports.extract', caseId), {}, setBusy)}>
-                                <Bot className="size-3.5" /> Re-run draft extraction
+                                <Bot className="size-3.5" /> {t('Re-run draft extraction')}
                             </Button>
                             <Button
                                 size="sm"
@@ -425,24 +459,26 @@ export function AfterSignPanel({ caseId, data }: { caseId: number; data: AfterSi
                                     setBody(latest.body);
                                 }}
                             >
-                                Amend report
+                                {t('Amend report')}
                             </Button>
                             <Button size="sm" variant="outline" onClick={() => setAdding((v) => !v)}>
-                                Add follow-up item manually
+                                {t('Add follow-up item manually')}
                             </Button>
                         </div>
                     )}
                     {amending && signed && (
                         <div className="mt-2 space-y-2 rounded-lg border p-2">
                             <div className="flex items-center justify-between gap-2">
-                                <FieldLabel htmlFor="amend-body">Amended report text (v{latest.version} is preserved)</FieldLabel>
+                                <FieldLabel htmlFor="amend-body">
+                                    {t('Amended report text (v:version is preserved)', { version: latest.version })}
+                                </FieldLabel>
                                 <button type="button" className="text-brand-teal text-xs underline" onClick={() => setBody(data.templates.amendment)}>
-                                    Insert synthetic amendment
+                                    {t('Insert synthetic amendment')}
                                 </button>
                             </div>
                             <Textarea id="amend-body" rows={6} value={body} onChange={(e) => setBody(e.target.value)} />
-                            <FieldLabel htmlFor="amend-reason" hint="required">
-                                Reason for amendment
+                            <FieldLabel htmlFor="amend-reason" hint={t('required')}>
+                                {t('Reason for amendment')}
                             </FieldLabel>
                             <Textarea id="amend-reason" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
                             <Button
@@ -450,13 +486,13 @@ export function AfterSignPanel({ caseId, data }: { caseId: number; data: AfterSi
                                 disabled={busy || !body.trim() || !reason.trim()}
                                 onClick={() => postTo(route('reports.amend', caseId), { body, reason }, setBusy)}
                             >
-                                Sign amendment (simulated)
+                                {t('Sign amendment (simulated)')}
                             </Button>
                         </div>
                     )}
                     {adding && signed && (
                         <div className="mt-2 space-y-2 rounded-lg border p-2">
-                            <FieldLabel htmlFor="m-kind">Type</FieldLabel>
+                            <FieldLabel htmlFor="m-kind">{t('Type')}</FieldLabel>
                             <NativeSelect id="m-kind" value={manual.kind} onChange={(e) => setManual({ ...manual, kind: e.target.value })}>
                                 {Object.entries(data.kinds)
                                     .filter(([k]) => k !== 'amendment')
@@ -466,8 +502,8 @@ export function AfterSignPanel({ caseId, data }: { caseId: number; data: AfterSi
                                         </option>
                                     ))}
                             </NativeSelect>
-                            <FieldLabel htmlFor="m-excerpt" hint="copy exactly from the signed report">
-                                Supporting excerpt
+                            <FieldLabel htmlFor="m-excerpt" hint={t('copy exactly from the signed report')}>
+                                {t('Supporting excerpt')}
                             </FieldLabel>
                             <Textarea
                                 id="m-excerpt"
@@ -475,18 +511,18 @@ export function AfterSignPanel({ caseId, data }: { caseId: number; data: AfterSi
                                 value={manual.excerpt}
                                 onChange={(e) => setManual({ ...manual, excerpt: e.target.value })}
                             />
-                            <FieldLabel htmlFor="m-rec">Communication</FieldLabel>
+                            <FieldLabel htmlFor="m-rec">{t('Communication')}</FieldLabel>
                             <Textarea
                                 id="m-rec"
                                 rows={2}
                                 value={manual.recommendation}
                                 onChange={(e) => setManual({ ...manual, recommendation: e.target.value })}
                             />
-                            <FieldLabel htmlFor="m-rcp">Recipient</FieldLabel>
+                            <FieldLabel htmlFor="m-rcp">{t('Recipient')}</FieldLabel>
                             <NativeSelect id="m-rcp" value={manual.recipient} onChange={(e) => setManual({ ...manual, recipient: e.target.value })}>
                                 {Object.entries(recipientLabel).map(([v, l]) => (
                                     <option key={v} value={v}>
-                                        {l}
+                                        {t(l)}
                                     </option>
                                 ))}
                             </NativeSelect>
@@ -495,24 +531,37 @@ export function AfterSignPanel({ caseId, data }: { caseId: number; data: AfterSi
                                 disabled={busy || !manual.recommendation.trim()}
                                 onClick={() => postTo(route('followups.create', caseId), manual, setBusy)}
                             >
-                                Add as draft
+                                {t('Add as draft')}
                             </Button>
                         </div>
                     )}
                 </section>
 
                 {signed && (
-                    <section aria-label="Actionable recommendations">
-                        <p className="text-sm font-semibold">Actionable recommendations</p>
+                    <section aria-label={t('Actionable recommendations')}>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-sm font-semibold">{t('Actionable recommendations')}</p>
+                            <MarieHeader context="aftersign" size={24} />
+                        </div>
                         {latest.extractionStatus && (
-                            <p className="text-muted-foreground text-xs">
-                                Draft extraction on v{latest.version}: {latest.extractionStatus.replace('_', ' ')} (
-                                {latest.extractionOrigin === 'ai' ? 'AI, validated against the report text' : 'deterministic rules, no AI'}). Every
-                                item quotes the report; intervals appear only when the report states them.
+                            <p className="text-muted-foreground mt-1 text-xs">
+                                {t(
+                                    'Draft extraction on v:version: :status (:origin). Every item quotes the report; intervals appear only when the report states them. A clinician approves every communication.',
+                                    {
+                                        version: latest.version,
+                                        status: t(latest.extractionStatus.replace('_', ' ')),
+                                        origin:
+                                            latest.extractionOrigin === 'ai'
+                                                ? t('Marie (AI), validated against the report text')
+                                                : t('deterministic rules, no AI'),
+                                    },
+                                )}
                             </p>
                         )}
                         {active.length === 0 && (
-                            <p className="text-muted-foreground mt-1 text-sm">No open items. Add one manually if the report needs follow-up.</p>
+                            <p className="text-muted-foreground mt-1 text-sm">
+                                {t('No open items. Add one manually if the report needs follow-up.')}
+                            </p>
                         )}
                         <ul className="mt-2 space-y-2">
                             {active.map((i) => (
@@ -521,7 +570,7 @@ export function AfterSignPanel({ caseId, data }: { caseId: number; data: AfterSi
                         </ul>
                         {inactive.length > 0 && (
                             <details className="mt-2 text-xs">
-                                <summary>Superseded or rejected ({inactive.length}, kept for audit)</summary>
+                                <summary>{t('Superseded or rejected (:count, kept for audit)', { count: inactive.length })}</summary>
                                 <ul className="mt-2 space-y-2">
                                     {inactive.map((i) => (
                                         <FollowupCard key={i.id} item={i} canEdit={false} canAcknowledge={false} />

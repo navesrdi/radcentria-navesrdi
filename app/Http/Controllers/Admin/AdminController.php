@@ -50,7 +50,7 @@ class AdminController extends Controller
             'reviewFlagOptions' => collect(ScreeningEngine::describe()['rules'])
                 ->where('outcome', 'CLINICIAN_REVIEW_REQUIRED')->pluck('id')->values(),
             'unknownRules' => collect(ScreeningEngine::describe()['rules'])->whereIn('id', WorkflowPolicy::UNKNOWN_RULES)
-                ->map(fn ($r) => ['id' => $r['id'], 'message' => $r['message']])->values(),
+                ->map(fn ($r) => ['id' => $r['id'], 'message' => __($r['message'])])->values(),
             'unknownOutcomeOptions' => WorkflowPolicy::UNKNOWN_OUTCOME_OPTIONS,
             'audit' => AuditEvent::with('actor')->where('institution_id', $institution->id)
                 ->when($key === null, fn ($q) => $q->whereNull('sandbox_key'), fn ($q) => $q->where('sandbox_key', $key))
@@ -58,7 +58,7 @@ class AdminController extends Controller
                 'id' => $e->id,
                 'type' => $e->event_type,
                 'label' => CasePresenter::eventLabel($e->event_type),
-                'actor' => $e->actor?->name ?? 'System',
+                'actor' => $e->actor?->name ?? __('System'),
                 'role' => $e->actor_role,
                 'caseId' => $e->imaging_case_id,
                 'fields' => $e->changed_fields ?? [],

@@ -45,7 +45,7 @@ class FactService
         return DB::transaction(function () use ($case, $author, $source, $items, $expectedVersion, $sourceDetail, $status) {
             $case->refresh();
             if ($case->state->isTerminal()) {
-                throw new WorkflowException('This case is closed ('.$case->state->label().'). Its facts can no longer be changed.');
+                throw new WorkflowException(__('This case is closed (:state). Its facts can no longer be changed.', ['state' => $case->state->label()]));
             }
             if ($expectedVersion !== null && $case->version !== $expectedVersion) {
                 throw WorkflowException::stale();
@@ -58,7 +58,7 @@ class FactService
             foreach ($items as $item) {
                 $key = $item['key'];
                 if (! FactCatalog::exists($key)) {
-                    throw new WorkflowException("Unknown checklist item: {$key}");
+                    throw new WorkflowException(__('Unknown checklist item: :key', ['key' => $key]));
                 }
                 $unit = FactCatalog::get($key)['unit'] ?? null;
                 $raw = $item['value'] ?? null;
@@ -70,10 +70,10 @@ class FactService
                 if ($supersedes !== null && $status === 'active') {
                     $target = CaseFact::where('id', $supersedes)->first();
                     if (! $target || $target->imaging_case_id !== $case->id || $target->key !== $key) {
-                        throw new WorkflowException('Invalid superseded fact (it must be the current value of the same item in this case).');
+                        throw new WorkflowException(__('Invalid superseded fact (it must be the current value of the same item in this case).'));
                     }
                     if (! $previous || $previous->id !== (int) $supersedes) {
-                        throw new WorkflowException('This item changed since you opened it: review the current value of "'.FactCatalog::get($key)['label'].'" and try again.');
+                        throw new WorkflowException(__('This item changed since you opened it: review the current value of ":item" and try again.', ['item' => __(FactCatalog::get($key)['label'])]));
                     }
                 }
 
@@ -86,7 +86,7 @@ class FactService
                     $observedOn ??= $correcting ? $previous->observed_on?->toDateString() : null;
                     $inputUnit = $item['unit'] ?? ($correcting ? ($previous->entered_unit ?: $previous->unit) : null) ?? $unit;
                     if (! $observedOn && $status === 'active') {
-                        throw new WorkflowException('Enter the collection date for '.FactCatalog::get($key)['label'].' (a new measurement needs an explicit date).');
+                        throw new WorkflowException(__('Enter the collection date for :item (a new measurement needs an explicit date).', ['item' => __(FactCatalog::get($key)['label'])]));
                     }
                     if (is_numeric($raw)) {
                         $enteredValue = (string) (0 + $raw);
@@ -101,7 +101,7 @@ class FactService
 
                 $value = FactCatalog::normalize($key, $raw);
                 if ($value === null) {
-                    throw new WorkflowException('Invalid value for '.FactCatalog::get($key)['label'].'.');
+                    throw new WorkflowException(__('Invalid value for :item.', ['item' => __(FactCatalog::get($key)['label'])]));
                 }
 
                 if ($status === 'active' && FactCatalog::isSafety($key) && (! $previous || $previous->value !== $value || $key === 'serum_creatinine')) {

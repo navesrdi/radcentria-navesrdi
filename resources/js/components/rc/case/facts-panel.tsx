@@ -7,6 +7,7 @@ import { router } from '@inertiajs/react';
 import { Check, ChevronDown, History, Pencil, Plus } from 'lucide-react';
 import { useState } from 'react';
 
+import { t } from '@/lib/i18n';
 function submitFacts(caseId: number, version: number, items: Record<string, unknown>[], onDone: () => void) {
     router.post(route('cases.facts', caseId), { version, items } as never, { preserveScroll: true, onFinish: onDone });
 }
@@ -27,7 +28,7 @@ function FactRow({ item, caseId, version, canEdit }: { item: FactItem; caseId: n
     const confirm = () => {
         if (!cur) return;
         setBusy(true);
-        submitFacts(caseId, version, [{ key: item.key, value: cur.value, supersedes_id: cur.id, note: 'Confirmed with patient' }], () =>
+        submitFacts(caseId, version, [{ key: item.key, value: cur.value, supersedes_id: cur.id, note: t('Confirmed with patient') }], () =>
             setBusy(false),
         );
     };
@@ -49,7 +50,7 @@ function FactRow({ item, caseId, version, canEdit }: { item: FactItem; caseId: n
                 <div className="min-w-0">
                     <p className="text-sm font-medium">
                         {item.label}
-                        {item.required && !cur && <span className="ml-1 text-xs font-semibold text-amber-700">· not answered</span>}
+                        {item.required && !cur && <span className="ml-1 text-xs font-semibold text-amber-700">· {t('not answered')}</span>}
                     </p>
                     <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-sm">
                         <span
@@ -66,15 +67,15 @@ function FactRow({ item, caseId, version, canEdit }: { item: FactItem; caseId: n
                         {cur?.observedOn && <span className="text-muted-foreground text-xs">(collected {formatDate(cur.observedOn)})</span>}
                         {cur?.enteredUnit && cur.enteredUnit !== cur.unit && (
                             <span className="text-muted-foreground text-xs">
-                                · entered as {cur.enteredValue} {cur.enteredUnit}
+                                · {t('entered as')} {cur.enteredValue} {cur.enteredUnit}
                             </span>
                         )}
                         {cur && <ProvenanceChip source={cur.source} />}
-                        {needsValidation && <span className="text-[11px] font-semibold text-amber-700">needs validation</span>}
+                        {needsValidation && <span className="text-[11px] font-semibold text-amber-700">{t('needs validation')}</span>}
                     </div>
                     {cur && (
                         <p className="text-muted-foreground mt-0.5 text-xs">
-                            {cur.author ? `${cur.author.name} (${cur.author.role})` : (cur.sourceDetail ?? 'System')}
+                            {cur.author ? `${cur.author.name} (${cur.author.role})` : (cur.sourceDetail ?? t('System'))}
                             {cur.source === 'imported' && cur.author && cur.sourceDetail ? ` · Imported · ${cur.sourceDetail}` : ''} ·{' '}
                             {formatDateTime(cur.createdAt)}
                             {cur.note ? ` · “${cur.note}”` : ''}
@@ -95,7 +96,7 @@ function FactRow({ item, caseId, version, canEdit }: { item: FactItem; caseId: n
                     )}
                     {canEdit && needsValidation && (
                         <Button size="sm" variant="outline" onClick={confirm} disabled={busy}>
-                            <Check className="size-3.5" /> Confirm
+                            <Check className="size-3.5" /> {t('Confirm')}
                         </Button>
                     )}
                     {canEdit && mode === 'view' && (
@@ -118,7 +119,7 @@ function FactRow({ item, caseId, version, canEdit }: { item: FactItem; caseId: n
                             {formatValue(h.value, h.unit)}
                             {h.observedOn ? ` · collected ${formatDate(h.observedOn)}` : ''}
                             {h.enteredUnit && h.enteredUnit !== h.unit ? ` · entered as ${h.enteredValue} ${h.enteredUnit}` : ''} ·{' '}
-                            <ProvenanceChip source={h.source} /> · {h.author?.name ?? h.sourceDetail ?? 'System'} · v{h.caseVersion}
+                            <ProvenanceChip source={h.source} /> · {h.author?.name ?? h.sourceDetail ?? t('System')} · v{h.caseVersion}
                             {h.note ? ` · “${h.note}”` : ''}
                             {h.id !== cur?.id && ' (preserved, superseded)'}
                         </li>
@@ -133,12 +134,12 @@ function FactRow({ item, caseId, version, canEdit }: { item: FactItem; caseId: n
                             name={item.label}
                             value={value || null}
                             onChange={setValue}
-                            labels={{ yes: 'Yes', no: 'No', unknown: 'Unknown' }}
+                            labels={{ yes: 'Yes', no: 'No', unknown: t('Unknown') }}
                         />
                     )}
                     {item.type === 'choice' && (
                         <NativeSelect value={value} onChange={(e) => setValue(e.target.value)} aria-label={item.label}>
-                            <option value="">Select…</option>
+                            <option value="">{t('Select…')}</option>
                             {item.options?.map((o) => (
                                 <option key={o} value={o}>
                                     {o}
@@ -150,19 +151,19 @@ function FactRow({ item, caseId, version, canEdit }: { item: FactItem; caseId: n
                     {item.type === 'lab' && (
                         <div className="grid grid-cols-3 gap-2">
                             <div>
-                                <FieldLabel htmlFor={`v-${item.key}`}>Value</FieldLabel>
+                                <FieldLabel htmlFor={`v-${item.key}`}>{t('Value')}</FieldLabel>
                                 <Input id={`v-${item.key}`} inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} />
                             </div>
                             <div>
-                                <FieldLabel htmlFor={`u-${item.key}`}>Unit</FieldLabel>
+                                <FieldLabel htmlFor={`u-${item.key}`}>{t('Unit')}</FieldLabel>
                                 <NativeSelect id={`u-${item.key}`} value={unit} onChange={(e) => setUnit(e.target.value)}>
-                                    <option value="mg/dL">mg/dL</option>
-                                    <option value="umol/L">µmol/L</option>
+                                    <option value="mg/dL">{t('mg/dL')}</option>
+                                    <option value="umol/L">{t('µmol/L')}</option>
                                 </NativeSelect>
                             </div>
                             <div>
-                                <FieldLabel htmlFor={`d-${item.key}`} hint="required">
-                                    Collection date
+                                <FieldLabel htmlFor={`d-${item.key}`} hint={t('required')}>
+                                    {t('Collection date')}
                                 </FieldLabel>
                                 <Input
                                     id={`d-${item.key}`}
@@ -175,22 +176,22 @@ function FactRow({ item, caseId, version, canEdit }: { item: FactItem; caseId: n
                         </div>
                     )}
                     <div>
-                        <FieldLabel htmlFor={`n-${item.key}`} hint="source / reason (original stays on record)">
-                            Note
+                        <FieldLabel htmlFor={`n-${item.key}`} hint={t('source / reason (original stays on record)')}>
+                            {t('Note')}
                         </FieldLabel>
                         <Input
                             id={`n-${item.key}`}
                             value={note}
                             onChange={(e) => setNote(e.target.value)}
-                            placeholder="e.g. Confirmed with patient; outside lab report"
+                            placeholder={t('e.g. Confirmed with patient; outside lab report')}
                         />
                     </div>
                     <div className="flex gap-2">
                         <Button size="sm" onClick={save} disabled={busy || value === '' || (item.type === 'lab' && !observedOn)}>
-                            Save with provenance
+                            {t('Save with provenance')}
                         </Button>
                         <Button size="sm" variant="ghost" onClick={() => setMode('view')}>
-                            Cancel
+                            {t('Cancel')}
                         </Button>
                     </div>
                 </div>
@@ -217,9 +218,9 @@ export function FactsPanel({
 
     return (
         <Panel
-            title="Case facts & provenance"
+            title={t('Case facts & provenance')}
             id="facts-h"
-            actions={<span className="text-muted-foreground text-xs">Originals are never erased</span>}
+            actions={<span className="text-muted-foreground text-xs">{t('Originals are never erased')}</span>}
         >
             <div className="space-y-3">
                 {Object.entries(groups).map(([group, items]) => {
@@ -242,10 +243,14 @@ export function FactsPanel({
                                     ))}
                                     {group === 'Labs' && (
                                         <li className="py-2.5">
-                                            <p className="text-sm font-medium">eGFR</p>
+                                            <p className="text-sm font-medium">{t('eGFR')}</p>
                                             <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-sm">
                                                 <span className="font-semibold">{egfr.value !== null ? `${egfr.value} mL/min/1.73 m²` : '—'}</span>
-                                                {egfr.exact != null && <span className="sr-only">exact value {egfr.exact}</span>}
+                                                {egfr.exact != null && (
+                                                    <span className="sr-only">
+                                                        {t('exact value')} {egfr.exact}
+                                                    </span>
+                                                )}
                                                 <ProvenanceChip source="calculated" />
                                                 <span className="text-muted-foreground text-xs">
                                                     {egfr.equation} · {egfr.status}
@@ -253,7 +258,7 @@ export function FactsPanel({
                                                 </span>
                                             </div>
                                             <p className="text-muted-foreground mt-0.5 text-xs">
-                                                Thresholds compare the unrounded value. eGFR is never an authorization by itself.
+                                                {t('Thresholds compare the unrounded value. eGFR is never an authorization by itself.')}
                                             </p>
                                         </li>
                                     )}

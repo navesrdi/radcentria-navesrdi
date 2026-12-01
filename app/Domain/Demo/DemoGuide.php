@@ -57,17 +57,26 @@ class DemoGuide
         ];
 
         $steps = [
-            ['key' => 'sandbox', 'title' => 'Start a fresh sandbox case', 'detail' => 'You become a synthetic patient with your own case — concurrent judges don\'t collide.', 'done' => (bool) $case] + $go(null, '/'),
-            ['key' => 'patient', 'title' => 'Patient: pre-screening by chat or checklist, then submit', 'detail' => 'Mention a prior reaction (e.g. "I had hives after CT dye"). Confirm what the assistant noted. A passport QR appears.', 'done' => $past()] + $go('patient'),
-            ['key' => 'nurse', 'title' => 'Nurse: redeem the Imaging Passport and validate facts', 'detail' => 'Scan Imaging Passport → enter the code. Confirm each answer (originals preserved), add a creatinine, complete the review.', 'done' => $past(CaseState::IntakeSubmitted, CaseState::NursingReview)] + $go('nurse', '/passport/scan'),
+            ['key' => 'sandbox', 'title' => __('Start a fresh sandbox case'), 'detail' => __('You become a synthetic patient with your own case — concurrent judges don\'t collide.'), 'done' => (bool) $case] + $go(null, '/'),
+            ['key' => 'patient', 'title' => __('Patient: pre-screening by chat or checklist, then submit'), 'detail' => __('Mention a prior reaction (e.g. "I had hives after CT dye"). Confirm what the assistant noted. A passport QR appears.'), 'done' => $past()] + $go('patient'),
+            ['key' => 'nurse', 'title' => __('Nurse: redeem the Imaging Passport and validate facts'), 'detail' => __('Scan Imaging Passport → enter the code. Confirm each answer (originals preserved), add a creatinine, complete the review.'), 'done' => $past(CaseState::IntakeSubmitted, CaseState::NursingReview)] + $go('nurse', '/passport/scan'),
         ];
         if ($physicianFirst) {
-            $steps[] = ['key' => 'rad-assign', 'title' => 'Radiologist: record an explicit decision (approve or modify) with a rationale', 'detail' => 'Physician-first: the radiologist protocols first. With screening flags, a routine assignment is blocked: only an explicit, documented decision resolves the exception.', 'done' => $reached(CaseState::ProtocolAssigned, ...$late)] + $go('radiologist');
-            $steps[] = ['key' => 'tech-close', 'title' => 'Technologist: acknowledge the decision, simulated acquisition, close', 'detail' => 'The central safety guard re-checks urgency, exceptions and protocol compatibility at every step.', 'done' => $reached(CaseState::Complete)] + $go('technologist');
+            $steps[] = ['key' => 'rad-assign', 'title' => __('Radiologist: record an explicit decision (approve or modify) with a rationale'), 'detail' => __('Physician-first: the radiologist protocols first. With screening flags, a routine assignment is blocked: only an explicit, documented decision resolves the exception.'), 'done' => $reached(CaseState::ProtocolAssigned, ...$late)] + $go('radiologist');
+            $steps[] = ['key' => 'tech-close', 'title' => __('Technologist: acknowledge the decision, simulated acquisition, close'), 'detail' => __('The central safety guard re-checks urgency, exceptions and protocol compatibility at every step.'), 'done' => $reached(CaseState::Complete)] + $go('technologist');
         } else {
-            $steps[] = ['key' => 'tech-escalate', 'title' => 'Technologist: select protocol → blocked → assistant drafts escalation', 'detail' => 'Watch the tool steps and sources. Ask "What kVp should I use?" to see the assistant abstain. A human sends the escalation.', 'done' => $reached(CaseState::Escalated, CaseState::Hold, CaseState::InformationRequired, ...$late)] + $go('technologist');
-            $steps[] = ['key' => 'rad-decide', 'title' => 'Radiologist: review changes and sources, record a decision', 'detail' => 'Simulated decision with rationale — the AI never decides.', 'done' => $reached(...$late)] + $go('radiologist');
-            $steps[] = ['key' => 'tech-close', 'title' => 'Technologist: decision returned → acquire → close', 'detail' => 'The loop closes; the timeline shows the full audit trail.', 'done' => $reached(CaseState::Complete)] + $go('technologist');
+            $steps[] = ['key' => 'tech-escalate', 'title' => __('Technologist: select protocol → blocked → assistant drafts escalation'), 'detail' => __('Watch the tool steps and sources. Ask "What kVp should I use?" to see the assistant abstain. A human sends the escalation.'), 'done' => $reached(CaseState::Escalated, CaseState::Hold, CaseState::InformationRequired, ...$late)] + $go('technologist');
+            $steps[] = ['key' => 'rad-decide', 'title' => __('Radiologist: review changes and sources, record a decision'), 'detail' => __('Simulated decision with rationale — the AI never decides.'), 'done' => $reached(...$late)] + $go('radiologist');
+            $steps[] = ['key' => 'tech-close', 'title' => __('Technologist: decision returned → acquire → close'), 'detail' => __('The loop closes; the timeline shows the full audit trail.'), 'done' => $reached(CaseState::Complete)] + $go('technologist');
+        }
+
+        // The same case continues to the report and the follow-up loop (AfterSign), so the journey ends where care continues.
+        if (\App\Domain\AfterSign\AfterSignService::enabled()) {
+            $signed = $case && \App\Models\ReportVersion::where('imaging_case_id', $case->id)->whereIn('status', ['final', 'amended'])->exists();
+            $communicated = $case && \App\Models\FollowupItem::where('imaging_case_id', $case->id)
+                ->whereIn('status', ['COMMUNICATED', 'ACKNOWLEDGED', 'FOLLOW_UP_PENDING', 'RESOLVED'])->exists();
+            $steps[] = ['key' => 'report', 'title' => __('Radiologist: sign the report; Marie drafts the follow-up'), 'detail' => __('On your case: Insert synthetic demo report → Sign final report. Recommendations are drafted only from explicit report text, quoted verbatim.'), 'done' => $signed] + $go('radiologist');
+            $steps[] = ['key' => 'followup', 'title' => __('AfterSign: approve, send and acknowledge the follow-up'), 'detail' => __('Review & approve → Send → acknowledge in the labeled demo inbox (simulated referring physician). Nothing leaves the platform.'), 'done' => $communicated] + $go('radiologist', '/aftersign');
         }
 
         $current = null;
@@ -80,13 +89,13 @@ class DemoGuide
 
         $extras = array_values(array_filter([
             \App\Domain\AfterSign\AfterSignService::enabled()
-                ? ['key' => 'aftersign', 'title' => 'AfterSign: signed report → follow-up loop', 'detail' => 'Radiologist → AfterSign: approve the drafted recommendation, send it, acknowledge it in the demo inbox.'] + $go('radiologist', '/aftersign')
+                ? ['key' => 'aftersign', 'title' => __('AfterSign shortcut: pre-loaded example case'), 'detail' => __('Seeded before your visit (already signed): approve the drafted recommendation, send it, acknowledge it in the demo inbox.')] + $go('radiologist', '/aftersign')
                 : null,
         ]));
         $extras = [...$extras, ...[
-            ['key' => 'fhir', 'title' => 'SIIM FHIR import (Live/Offline badge)', 'detail' => 'Nurse → Import from SIIM FHIR.'] + $go('nurse', '/fhir'),
-            ['key' => 'admin', 'title' => 'Admin: workflow toggles and audit log', 'detail' => 'Switch who assigns protocols; safety gates stay on.'] + $go('admin', '/admin'),
-            ['key' => 'rules', 'title' => 'Evidence & deterministic rules', 'detail' => 'DRAFT rule set and curated sources.'] + $go('radiologist', '/evidence'),
+            ['key' => 'fhir', 'title' => __('SIIM FHIR import (Live/Offline badge)'), 'detail' => __('Nurse → Import from SIIM FHIR.')] + $go('nurse', '/fhir'),
+            ['key' => 'admin', 'title' => __('Admin: workflow toggles and audit log'), 'detail' => $case ? __('Your sandbox admin: toggles apply only to your sandbox; safety gates stay on.') : __('Read-only shared admin. Start a sandbox to try the toggles privately.')] + $go('admin', '/admin'),
+            ['key' => 'rules', 'title' => __('Evidence & deterministic rules'), 'detail' => __('DRAFT rule set and curated sources.')] + $go('radiologist', '/evidence'),
         ]];
 
         return [

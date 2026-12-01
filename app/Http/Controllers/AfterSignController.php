@@ -27,8 +27,8 @@ class AfterSignController extends Controller
         $r = $this->service->saveReport($case, $request->user(), $data['body'], $data['status']);
 
         return back()->with('success', $r->status === 'final'
-            ? "Report v{$r->version} signed (simulated). Draft recommendations were extracted for your review — nothing has been sent."
-            : "Preliminary report v{$r->version} saved.");
+            ? __('Report v:version signed (simulated). Draft recommendations were extracted for your review — nothing has been sent.', ['version' => $r->version])
+            : __('Preliminary report v:version saved.', ['version' => $r->version]));
     }
 
     public function amend(Request $request, ImagingCase $case): RedirectResponse
@@ -37,7 +37,7 @@ class AfterSignController extends Controller
         $data = $request->validate(['body' => ['required', 'string', 'max:10000'], 'reason' => ['required', 'string', 'max:1000']]);
         $r = $this->service->amend($case, $request->user(), $data['body'], $data['reason']);
 
-        return back()->with('success', "Amendment v{$r->version} signed. Earlier unsent items were superseded; communicated items are flagged for review.");
+        return back()->with('success', __('Amendment v:version signed. Earlier unsent items were superseded; communicated items are flagged for review.', ['version' => $r->version]));
     }
 
     public function release(Request $request, ImagingCase $case): RedirectResponse
@@ -45,7 +45,7 @@ class AfterSignController extends Controller
         Gate::authorize('view', $case);
         $this->service->release($case, $request->user());
 
-        return back()->with('success', 'Signed report released to the patient portal.');
+        return back()->with('success', __('Signed report released to the patient portal.'));
     }
 
     public function extract(Request $request, ImagingCase $case): RedirectResponse
@@ -53,7 +53,10 @@ class AfterSignController extends Controller
         Gate::authorize('view', $case);
         $r = $this->service->runExtraction($case, $request->user());
 
-        return back()->with('success', count($r['items']).' draft item(s) from '.($r['origin'] === 'ai' ? 'the AI' : 'deterministic rules').($r['note'] ? ' — '.$r['note'] : '').'. You can always add items manually.');
+        return back()->with('success', __(':count draft item(s) from :origin. You can always add items manually.', [
+            'count' => count($r['items']),
+            'origin' => $r['origin'] === 'ai' ? __('Marie (AI)') : __('deterministic rules'),
+        ]).($r['note'] ? ' '.__($r['note']) : ''));
     }
 
     public function createItem(Request $request, ImagingCase $case): RedirectResponse
@@ -67,7 +70,7 @@ class AfterSignController extends Controller
         ]);
         $this->service->createManual($case, $request->user(), $data);
 
-        return back()->with('success', 'Item added as a draft awaiting review.');
+        return back()->with('success', __('Item added as a draft awaiting review.'));
     }
 
     public function transition(Request $request, FollowupItem $item, string $transition): RedirectResponse
@@ -89,7 +92,7 @@ class AfterSignController extends Controller
             'resolve' => $this->service->resolve($item, $user, (string) $request->validate(['resolution' => ['required', 'string', 'max:1000']])['resolution']),
         };
 
-        return back()->with('success', 'Done: '.str_replace('-', ' ', $transition).'.');
+        return back()->with('success', __('Done: :action.', ['action' => __(str_replace('-', ' ', $transition))]));
     }
 
     public function dashboard(Request $request, AfterSignPresenter $presenter): Response

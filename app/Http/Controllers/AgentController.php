@@ -30,12 +30,12 @@ class AgentController extends Controller
         if ($mode === 'escalation_draft') {
             abort_unless($user->role === Role::Technologist, 403);
         } elseif (trim((string) ($data['message'] ?? '')) === '') {
-            return response()->json(['message' => 'Please type a message.'], 422);
+            return response()->json(['message' => __('Please type a message.')], 422);
         }
         // A possibly current emergency is handled by the deterministic rule even when the assistant quota is used up.
         $urgent = $channel === 'patient' && $mode === 'chat' && \App\Domain\Safety\UrgencyService::classify((string) ($data['message'] ?? '')) === 'current';
         if (! $urgent && $budget->tooManyRequests($user)) {
-            return response()->json(['message' => 'Too many assistant requests. Please wait a minute.'], 429);
+            return response()->json(['message' => __('Too many assistant requests. Please wait a minute.')], 429);
         }
 
         $run = $runner->start($case, $user, $channel, $data['message'] ?? null, $mode);

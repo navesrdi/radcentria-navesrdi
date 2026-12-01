@@ -12,13 +12,13 @@ enum DecisionType: string
 
     public function label(): string
     {
-        return match ($this) {
+        return __(match ($this) {
             self::Approve => 'Approve (simulated)',
             self::ModifyProtocol => 'Modify protocol (simulated)',
             self::RequestInformation => 'Request information',
             self::Decline => 'Decline (simulated)',
             self::AssignProtocol => 'Protocol assigned by radiologist (simulated)',
-        };
+        });
     }
 
     /**

@@ -23,7 +23,11 @@ async function postJson<T>(url: string, body: Record<string, unknown>): Promise<
  * Step runner client: one model call per request, so no request approaches the host's PHP time limit.
  * Calls onUpdate after every step so the UI can render the trace live.
  */
-export async function runAgent(caseId: number, body: { channel: string; message?: string; mode?: string }, onUpdate: (r: AgentRunState) => void): Promise<AgentRunState> {
+export async function runAgent(
+    caseId: number,
+    body: { channel: string; message?: string; mode?: string },
+    onUpdate: (r: AgentRunState) => void,
+): Promise<AgentRunState> {
     let run = await postJson<AgentRunState>(route('agent.start', caseId), body);
     onUpdate(run);
     let guard = 0;

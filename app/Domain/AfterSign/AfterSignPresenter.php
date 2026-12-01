@@ -36,19 +36,19 @@ class AfterSignPresenter
             'diff' => $latest && $previousSigned && $latest->status === 'amended' ? self::diff($previousSigned->body, $latest->body) + ['from' => $previousSigned->version, 'to' => $latest->version] : null,
             'items' => $items->map(fn ($i) => $this->item($i, $latest))->values(),
             'templates' => ['report' => SyntheticReports::CT_AP_FOLLOWUP, 'amendment' => SyntheticReports::CT_AP_AMENDMENT],
-            'kinds' => FollowupItem::KINDS,
+            'kinds' => array_map(fn ($l) => __($l), FollowupItem::KINDS),
         ];
     }
 
     public function item(FollowupItem $i, ?ReportVersion $latest = null): array
     {
         return [
-            'id' => $i->id, 'kind' => $i->kind, 'kindLabel' => FollowupItem::KINDS[$i->kind] ?? $i->kind,
+            'id' => $i->id, 'kind' => $i->kind, 'kindLabel' => __(FollowupItem::KINDS[$i->kind] ?? $i->kind),
             'excerpt' => $i->excerpt, 'recommendation' => $i->recommendation, 'patientMessage' => $i->patient_message,
             'recipient' => $i->recipient, 'dueInterval' => $i->due_interval, 'dueDate' => $i->due_date?->toDateString(),
             'suggestedDueDate' => AfterSignService::suggestDueDate($i->due_interval, $i->reportVersion?->signed_at),
             'responsibleRole' => $i->responsible_role, 'origin' => $i->origin, 'aiStatus' => $i->ai_status,
-            'status' => $i->status, 'statusLabel' => FollowupItem::STATUSES[$i->status] ?? $i->status,
+            'status' => $i->status, 'statusLabel' => __(FollowupItem::STATUSES[$i->status] ?? $i->status),
             'reportVersion' => $i->reportVersion?->version, 'isLatestVersion' => $latest ? $i->report_version_id === $latest->id : true,
             'approvedAt' => $i->approved_at?->toIso8601String(), 'communicatedAt' => $i->communicated_at?->toIso8601String(),
             'physicianAckAt' => $i->physician_ack_at?->toIso8601String(), 'patientAckAt' => $i->patient_ack_at?->toIso8601String(),
@@ -79,7 +79,7 @@ class AfterSignPresenter
             'report' => $released ? ['version' => $released->version, 'status' => $released->status, 'body' => $released->body, 'releasedAt' => $released->released_at?->toIso8601String(),
                 'newerVersionPending' => $latest && $latest->id !== $released->id] : null,
             'nextSteps' => $items->map(fn ($i) => [
-                'id' => $i->id, 'kindLabel' => FollowupItem::KINDS[$i->kind] ?? $i->kind, 'message' => $i->patient_message,
+                'id' => $i->id, 'kindLabel' => __(FollowupItem::KINDS[$i->kind] ?? $i->kind), 'message' => $i->patient_message,
                 'communicatedAt' => $i->communicated_at?->toIso8601String(), 'acknowledgedAt' => $i->patient_ack_at?->toIso8601String(),
                 'dueDate' => $i->due_date?->toDateString(), 'resolved' => $i->status === 'RESOLVED', 'amended' => $i->amendment_flag,
             ])->values(),

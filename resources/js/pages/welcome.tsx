@@ -1,10 +1,13 @@
 import AppLogoIcon from '@/components/app-logo-icon';
 import { DemoBanner } from '@/components/demo-banner';
 import { DemoGuide } from '@/components/rc/demo-guide';
+import { MarieAvatar } from '@/components/rc/marie';
+import { AccessibilityButton, LanguageSelect } from '@/components/rc/preferences';
+import { useT } from '@/lib/i18n';
 import { roleMeta } from '@/lib/roles';
 import { type Role, type SharedData } from '@/types';
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { ArrowRight, BookOpenCheck, FlaskConical, GitBranch, QrCode, ShieldCheck } from 'lucide-react';
+import { ArrowRight, ClipboardCheck, FileSignature, FlaskConical, ScanLine, ShieldCheck, Stethoscope } from 'lucide-react';
 import { useState } from 'react';
 
 interface DemoUser {
@@ -42,30 +45,37 @@ interface WelcomeProps {
     [key: string]: unknown;
 }
 
-const pillars = [
+/** The five journey stages that are implemented today (nothing here is a roadmap item). */
+const stages = [
     {
-        icon: GitBranch,
-        title: 'One shared, versioned case',
-        body: 'Patient, nurse, technologist and radiologist work on the same case. Original answers are never erased; every change keeps its provenance.',
-    },
-    {
-        icon: BookOpenCheck,
-        title: 'Evidence-grounded agent',
-        body: 'A role-aware AI shows its tool steps and exact sources, separates deterministic rules from the model, and abstains when unsupported.',
+        icon: ClipboardCheck,
+        title: 'Patient preparation',
+        body: 'Pre-screening by chat or checklist before arrival, plain-language preparation and an Imaging Passport QR with no personal data.',
     },
     {
         icon: ShieldCheck,
-        title: 'Radiologist-led workflow',
-        body: 'Institution-configurable routing (standing protocol or physician-first). The AI drafts; clinicians decide.',
+        title: 'Safety screening',
+        body: 'Deterministic CT iodinated-contrast rules (DRAFT), nursing verification with provenance, and an "I have symptoms now" alert that works without the AI.',
     },
     {
-        icon: QrCode,
-        title: 'Imaging Passport',
-        body: 'Pre-screening completed before arrival, handed off through a secure QR that carries no personal data.',
+        icon: ScanLine,
+        title: 'Protocol intelligence',
+        body: 'Order-to-protocol compatibility checks, an approved protocol library and a central safety guard that blocks unsafe progression.',
+    },
+    {
+        icon: Stethoscope,
+        title: 'Radiologist oversight',
+        body: 'Escalations drafted by Marie and sent by a human; explicit, documented decisions; decisions go stale when new safety facts arrive.',
+    },
+    {
+        icon: FileSignature,
+        title: 'AfterSign and follow-up',
+        body: 'From the signed report to clinician-approved recommendations, acknowledged communication and tracked follow-up.',
     },
 ];
 
 export default function Welcome() {
+    const t = useT();
     const { auth, name, tagline } = usePage<SharedData>().props;
     const { demoMode, institutions, sandbox, repositoryUrl } = usePage<WelcomeProps>().props;
     const [entering, setEntering] = useState<number | null>(null);
@@ -82,7 +92,7 @@ export default function Welcome() {
 
     return (
         <>
-            <Head title="Intelligence at the center of imaging care" />
+            <Head title={t('Intelligence at the Center of Imaging Care')} />
             <DemoBanner />
             <div className="bg-background text-foreground min-h-screen">
                 <header className="bg-brand-navy text-white">
@@ -91,64 +101,74 @@ export default function Welcome() {
                             <AppLogoIcon className="size-8 text-teal-300" />
                             <span className="text-lg font-semibold tracking-tight">{name}</span>
                         </div>
-                        <nav className="flex items-center gap-2 text-sm">
+                        <nav className="flex flex-wrap items-center gap-2 text-sm" aria-label={t('Site')}>
+                            <LanguageSelect tone="onDark" />
+                            <AccessibilityButton tone="onDark" />
                             {auth.user ? (
-                                <Link href={route('dashboard')} className="rounded-md bg-white/10 px-4 py-1.5 font-medium hover:bg-white/20">
-                                    Continue as {auth.user.name}
+                                <Link href={route('dashboard')} className="rounded-md bg-white/10 px-3 py-1.5 font-medium hover:bg-white/20">
+                                    {t('Continue as :name', { name: auth.user.name })}
                                 </Link>
                             ) : (
-                                <Link href={route('login')} className="rounded-md px-4 py-1.5 text-white/80 hover:bg-white/10 hover:text-white">
-                                    Staff log in
+                                <Link href={route('login')} className="rounded-md px-3 py-1.5 text-white/80 hover:bg-white/10 hover:text-white">
+                                    {t('Staff log in')}
                                 </Link>
                             )}
                         </nav>
                     </div>
 
-                    <div className="mx-auto max-w-6xl px-4 pt-8 pb-16 sm:px-6 lg:pt-14 lg:pb-20">
-                        <p className="text-sm font-medium tracking-wide text-teal-300 uppercase">Patient-centered · Radiologist-led · AI-powered</p>
-                        <h1 className="mt-3 max-w-3xl text-3xl font-semibold tracking-tight text-balance sm:text-5xl">
-                            Intelligence at the center of imaging care.
-                        </h1>
-                        <p className="mt-5 max-w-2xl text-lg text-white/80">
-                            One shared imaging case, a role-aware agent with evidence-grounded answers, and an institution-configurable workflow, from
-                            CT contrast pre-screening to the radiologist&rsquo;s documented decision.
+                    <div className="mx-auto max-w-6xl px-4 pt-8 pb-16 sm:px-6 lg:pt-12 lg:pb-20">
+                        <p className="text-sm font-medium tracking-wide text-teal-300 uppercase">
+                            {t('Patient-centered · Radiologist-led · AI-assisted')}
                         </p>
-                        <p className="mt-6 text-base font-medium text-white">{tagline}</p>
+                        <h1 className="mt-3 max-w-3xl text-3xl font-semibold tracking-tight text-balance sm:text-5xl">
+                            <span className="sr-only">{name}: </span>
+                            {t('Intelligence at the Center of Imaging Care')}
+                        </h1>
+                        <p className="mt-4 text-lg font-medium text-white sm:text-xl">{tagline}</p>
+                        <p className="mt-4 max-w-2xl text-base text-white/80">
+                            {t(
+                                'A patient-centered care platform that connects patients, nurses, technologists, radiologists and referring physicians along one shared imaging journey, with Marie, an AI assistant that shows its sources and never decides for a clinician.',
+                            )}
+                        </p>
                     </div>
                 </header>
 
-                <main className="mx-auto max-w-6xl px-4 sm:px-6">
+                <main id="main" className="mx-auto max-w-6xl px-4 sm:px-6">
                     {demoMode && institutions.length > 0 && (
-                        <section
-                            aria-labelledby="demo-heading"
-                            className="-mt-8 rounded-xl border bg-white p-4 shadow-sm sm:p-6 lg:p-8 dark:bg-neutral-900"
-                        >
-                            <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
-                                <div>
-                                    <h2 id="demo-heading" className="text-xl font-semibold">
-                                        Try it: enter as any synthetic team member
-                                    </h2>
-                                    <p className="text-muted-foreground mt-1 text-sm">
-                                        One click, no sign-up. Each role sees only what it is allowed to see; permissions are enforced on the server.
-                                    </p>
-                                    <p className="text-muted-foreground mt-1 text-sm">
-                                        <strong className="text-foreground">Suggested path:</strong> start a fresh sandbox case (you become the
-                                        patient) → complete pre-screening → come back here and enter as your sandbox Nurse → Technologist →
-                                        Radiologist. Each opens your sandbox case directly. The shared team below works on the seeded example cases.
-                                    </p>
-                                </div>
-                            </div>
+                        <section aria-labelledby="demo-heading" className="bg-card -mt-8 rounded-xl border p-4 shadow-sm sm:p-6 lg:p-8">
+                            <h2 id="demo-heading" className="text-xl font-semibold">
+                                {t('Try it in 3 minutes: follow one synthetic patient')}
+                            </h2>
+                            <ol className="text-muted-foreground mt-2 grid gap-1 text-sm sm:grid-cols-3">
+                                <li>
+                                    <strong className="text-foreground">1.</strong> {t('Start a fresh sandbox case: you become the patient.')}
+                                </li>
+                                <li>
+                                    <strong className="text-foreground">2.</strong> {t('Open the guide (bottom right) and follow the steps.')}
+                                </li>
+                                <li>
+                                    <strong className="text-foreground">3.</strong> {t('Switch roles in one click; your case comes with you.')}
+                                </li>
+                            </ol>
+                            <p className="text-muted-foreground mt-2 text-sm">
+                                {t('No sign-up. Each role sees only what it is allowed to see; permissions are enforced on the server.')}
+                            </p>
                             {sandbox && (
                                 <div
                                     id="sandbox-team"
                                     className="mt-4 rounded-lg border border-teal-300 bg-teal-50/60 p-4 dark:border-teal-800 dark:bg-teal-950/40"
                                 >
-                                    <p className="flex items-center gap-1.5 text-sm font-semibold text-teal-950 dark:text-teal-50">
-                                        <FlaskConical className="size-4" aria-hidden /> Your private sandbox · {sandbox.institution} · case{' '}
-                                        {sandbox.reference}
+                                    <p className="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-teal-950 dark:text-teal-50">
+                                        <FlaskConical className="size-4" aria-hidden />{' '}
+                                        {t('Your private sandbox · :institution · case :reference', {
+                                            institution: sandbox.institution,
+                                            reference: sandbox.reference,
+                                        })}
                                     </p>
                                     <p className="mt-1 text-sm text-teal-950/80 dark:text-teal-50/80">
-                                        These synthetic identities exist only for you. Other visitors cannot see your case or enter as your team.
+                                        {t(
+                                            'These synthetic identities exist only for you. Other visitors cannot see your case or enter as your team.',
+                                        )}
                                     </p>
                                     <ul className="mt-3 grid gap-2 sm:grid-cols-2">
                                         {sandbox.users.map((u) => {
@@ -160,7 +180,7 @@ export default function Welcome() {
                                                         type="button"
                                                         onClick={() => enter(u.id)}
                                                         disabled={entering !== null}
-                                                        className="focus-visible:ring-ring flex w-full items-center gap-2 rounded-md border bg-white px-3 py-2 text-left text-sm hover:bg-neutral-50 focus-visible:ring-2 focus-visible:outline-none disabled:opacity-60 dark:bg-neutral-900"
+                                                        className="bg-card hover:bg-accent flex w-full items-center gap-2 rounded-md border px-3 py-2 text-left text-sm disabled:opacity-60"
                                                     >
                                                         <Icon className="size-4 shrink-0 text-teal-800 dark:text-teal-300" aria-hidden="true" />
                                                         <span className="min-w-0 flex-1 truncate">
@@ -168,7 +188,7 @@ export default function Welcome() {
                                                             <span className="text-muted-foreground">· {u.name}</span>
                                                         </span>
                                                         <span className="text-xs font-medium text-teal-800 dark:text-teal-300">
-                                                            {entering === u.id ? 'Entering…' : 'Enter'}
+                                                            {entering === u.id ? t('Entering…') : t('Enter')}
                                                         </span>
                                                     </button>
                                                 </li>
@@ -179,8 +199,9 @@ export default function Welcome() {
                             )}
 
                             <p className="text-muted-foreground mt-4 text-xs">
-                                Illustrative workflow examples — not claims that every institution in either country follows the same process. Both
-                                run on the same code; an admin can switch the preset and toggles.
+                                {t(
+                                    'Illustrative, configurable workflow examples, not claims that every institution in either country follows the same process. Both run on the same code.',
+                                )}
                             </p>
                             <div className="mt-3 grid gap-6 lg:grid-cols-2">
                                 {institutions.map((inst) => (
@@ -192,7 +213,7 @@ export default function Welcome() {
                                                     <p className="text-muted-foreground text-xs">{inst.exampleLabel}</p>
                                                 </div>
                                                 <span className="bg-accent text-accent-foreground rounded-full px-2.5 py-0.5 text-xs font-medium">
-                                                    {inst.preset === 'physician_first' ? 'Physician-first preset' : 'Standing-protocol preset'}
+                                                    {inst.preset === 'physician_first' ? t('Physician-first preset') : t('Standing-protocol preset')}
                                                 </span>
                                             </div>
                                             <p className="text-muted-foreground mt-1 text-sm">{inst.presetSummary}</p>
@@ -200,12 +221,15 @@ export default function Welcome() {
                                                 type="button"
                                                 onClick={() => startSandbox(inst.id)}
                                                 disabled={entering !== null}
-                                                className="bg-brand-teal mt-3 inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium text-white hover:opacity-90 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:opacity-60"
+                                                className="bg-brand-teal mt-3 inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium text-white hover:opacity-90 disabled:opacity-60"
                                             >
                                                 <FlaskConical className="size-4" aria-hidden />
-                                                {entering === -inst.id ? 'Creating…' : 'Start a fresh sandbox case'}
+                                                {entering === -inst.id ? t('Creating…') : t('Start a fresh sandbox case')}
                                             </button>
                                         </div>
+                                        <p className="text-muted-foreground px-4 pt-3 text-xs font-medium">
+                                            {t('Shared team (seeded example cases)')}
+                                        </p>
                                         <ul className="divide-y">
                                             {inst.users.map((u) => {
                                                 const meta = roleMeta[u.role];
@@ -216,7 +240,7 @@ export default function Welcome() {
                                                             type="button"
                                                             onClick={() => enter(u.id)}
                                                             disabled={entering !== null}
-                                                            className="group hover:bg-accent/60 focus-visible:ring-ring flex w-full items-center gap-3 px-4 py-3 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:opacity-60"
+                                                            className="group hover:bg-accent/60 flex w-full items-center gap-3 px-4 py-3 text-left transition-colors disabled:opacity-60"
                                                         >
                                                             <span className="bg-brand-navy flex size-9 shrink-0 items-center justify-center rounded-md text-teal-300">
                                                                 <Icon className="size-4.5" aria-hidden="true" />
@@ -226,10 +250,10 @@ export default function Welcome() {
                                                                     {u.roleLabel}{' '}
                                                                     <span className="text-muted-foreground font-normal">· {u.name}</span>
                                                                 </span>
-                                                                <span className="text-muted-foreground block truncate text-xs">{meta.blurb}</span>
+                                                                <span className="text-muted-foreground block text-xs">{t(meta.blurb)}</span>
                                                             </span>
-                                                            <span className="text-brand-teal flex shrink-0 items-center gap-1 text-xs font-medium">
-                                                                {entering === u.id ? 'Entering…' : 'Enter'}
+                                                            <span className="text-brand-teal flex shrink-0 items-center gap-1 text-xs font-medium dark:text-teal-300">
+                                                                {entering === u.id ? t('Entering…') : t('Enter')}
                                                                 <ArrowRight
                                                                     className="size-3.5 transition-transform group-hover:translate-x-0.5"
                                                                     aria-hidden="true"
@@ -246,30 +270,65 @@ export default function Welcome() {
                         </section>
                     )}
 
-                    <section aria-label="What RadCentria does" className="grid gap-6 py-14 sm:grid-cols-2 lg:grid-cols-4">
-                        {pillars.map((p) => (
-                            <div key={p.title}>
-                                <p.icon className="text-brand-teal size-6" aria-hidden="true" />
-                                <h3 className="mt-3 font-semibold">{p.title}</h3>
-                                <p className="text-muted-foreground mt-1.5 text-sm">{p.body}</p>
-                            </div>
-                        ))}
+                    <section aria-labelledby="journey-heading" className="py-12">
+                        <h2 id="journey-heading" className="text-xl font-semibold">
+                            {t('One journey, five connected stages, all working today')}
+                        </h2>
+                        <ol className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+                            {stages.map((s, i) => (
+                                <li key={s.title} className="bg-card rounded-lg border p-4">
+                                    <p className="text-muted-foreground text-xs font-semibold">{t('Step :n', { n: i + 1 })}</p>
+                                    <s.icon className="text-brand-teal mt-2 size-6 dark:text-teal-300" aria-hidden="true" />
+                                    <h3 className="mt-2 font-semibold">{t(s.title)}</h3>
+                                    <p className="text-muted-foreground mt-1 text-sm">{t(s.body)}</p>
+                                </li>
+                            ))}
+                        </ol>
+                        <p className="text-muted-foreground mt-3 text-xs">
+                            {t('Not yet available: MRI safety screening and multimodality technical guidance (planned; see the README).')}
+                        </p>
+                    </section>
+
+                    <section
+                        aria-labelledby="marie-heading"
+                        className="bg-card mb-12 flex flex-col gap-4 rounded-xl border p-5 sm:flex-row sm:items-start"
+                    >
+                        <MarieAvatar size={56} />
+                        <div>
+                            <h2 id="marie-heading" className="text-lg font-semibold">
+                                {t('Meet Marie')}
+                            </h2>
+                            <p className="text-muted-foreground mt-1 text-sm">
+                                {t(
+                                    "Marie is RadCentria's AI assistant, named in tribute to Marie Skłodowska-Curie's legacy of bringing science and radiology closer to patients. Marie is software, not a person or a clinician.",
+                                )}
+                            </p>
+                            <p className="text-muted-foreground mt-1 text-sm">
+                                {t(
+                                    "One assistant follows the whole journey and adapts to each role, within that role's permissions. Clinical status comes from deterministic rules and authorized people; Marie explains, cites retrieved sources and drafts. She never clears, approves or decides.",
+                                )}
+                            </p>
+                        </div>
                     </section>
                 </main>
 
                 <footer className="border-t">
                     <div className="text-muted-foreground mx-auto flex max-w-6xl flex-col gap-2 px-4 py-6 text-xs sm:flex-row sm:items-center sm:justify-between sm:px-6">
-                        <p>
-                            Brazilian Wave · RSNA 2026 Vibe Coding Hackathon. Research/demo prototype with synthetic data. Not a medical device; not
-                            clinically validated. Not affiliated with or endorsed by RSNA.
-                        </p>
+                        <div className="space-y-1">
+                            <p>{t('Created by Guilherme Naves de Lima Alves and Vitor Guerra · RadCentria — Brazil (USP RP).')}</p>
+                            <p>
+                                {t(
+                                    'RSNA 2026 Vibe Coding Hackathon. Research/demo prototype with synthetic data. Not a medical device; not clinically validated. Not affiliated with or endorsed by RSNA.',
+                                )}
+                            </p>
+                        </div>
                         <a
                             href={repositoryUrl}
                             className="hover:text-foreground shrink-0 underline-offset-2 hover:underline"
                             target="_blank"
                             rel="noopener noreferrer"
                         >
-                            Repository &amp; README
+                            {t('Repository & README')}
                         </a>
                     </div>
                 </footer>

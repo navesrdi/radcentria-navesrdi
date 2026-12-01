@@ -57,7 +57,7 @@ class FhirImporter
         $isFixture = str_starts_with($fhirId, self::FIXTURE_PREFIX);
         $source ??= $isFixture ? 'fixture' : 'live';
         if (($source === 'fixture') !== $isFixture) {
-            throw new WorkflowException('Live and fixture imports are separate choices: this id does not belong to the selected source.');
+            throw new WorkflowException(__('Live and fixture imports are separate choices: this id does not belong to the selected source.'));
         }
 
         return $source === 'fixture' ? $this->importFixture($fhirId, $actor) : $this->importLive($fhirId, $actor);
@@ -91,7 +91,7 @@ class FhirImporter
         $fx = self::fixtures();
         $patient = collect($fx['patients'])->firstWhere('id', $fhirId);
         if (! $patient) {
-            throw new WorkflowException('Unknown offline fixture.');
+            throw new WorkflowException(__('Unknown offline fixture.'));
         }
         $bundle = ['resourceType' => 'Bundle', 'entry' => array_map(fn ($r) => ['resource' => $r], $fx['imagingStudies'][$fhirId] ?? [])];
 
@@ -102,7 +102,7 @@ class FhirImporter
     {
         $summary = self::summarizePatient($patient);
         if (! $summary['birthDate']) {
-            throw new WorkflowException('This FHIR patient has no usable birth date; it cannot be imported without inventing an age.');
+            throw new WorkflowException(__('This FHIR patient has no usable birth date; it cannot be imported without inventing an age.'));
         }
 
         return DB::transaction(function () use ($actor, $summary, $studies, $sourceDetail, $mode, $patient) {

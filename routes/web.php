@@ -17,6 +17,9 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', LandingController::class)->name('home');
 
+// UI language (cookie per browser; also saved on a real account). Never changes clinical data.
+Route::post('locale', \App\Http\Controllers\LocaleController::class.'@update')->middleware('throttle:30,1')->name('locale.update');
+
 Route::post('demo/enter/{user}', [DemoEntryController::class, 'store'])->middleware('throttle:30,1')->name('demo.enter');
 Route::post('demo/sandbox', [SandboxController::class, 'store'])->middleware('throttle:6,1')->name('demo.sandbox');
 

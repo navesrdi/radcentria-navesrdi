@@ -31,7 +31,7 @@ class SandboxController extends Controller
         $data = $request->validate(['institution_id' => ['required', 'integer', 'exists:institutions,id']]);
 
         if (ImagingCase::where('is_sandbox', true)->count() >= self::MAX_SANDBOX_CASES) {
-            return back()->with('error', 'Sandbox limit reached. Please use the shared demo identities, or ask the team to restore the demo.');
+            return back()->with('error', __('Sandbox limit reached. Please use the shared demo identities, or ask the team to restore the demo.'));
         }
 
         $institution = Institution::findOrFail($data['institution_id']);
@@ -63,7 +63,7 @@ class SandboxController extends Controller
         $request->session()->regenerate();
         Sandbox::restore($request, ['sandbox_key' => $key, 'sandbox_case_id' => $case->id, 'sandbox_institution_id' => $institution->id]);
 
-        return redirect()->route('patient.case', $case)->with('success', 'Fresh sandbox case created. You are the synthetic patient; your private care team is on the home page and in the guide.');
+        return redirect()->route('patient.case', $case)->with('success', __('Fresh sandbox case created. You are the synthetic patient; your private care team is on the home page and in the guide.'));
     }
 
     private function identity(Institution $institution, string $key, Role $role, string $name, ?string $title): User

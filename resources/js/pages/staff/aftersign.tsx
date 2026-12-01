@@ -4,6 +4,7 @@ import AppLayout from '@/layouts/app-layout';
 import { Head, Link, usePage, usePoll } from '@inertiajs/react';
 import { Inbox } from 'lucide-react';
 
+import { t } from '@/lib/i18n';
 interface Props {
     reportsPending: { caseId: number; caseReference: string; patient: string }[];
     awaitingApproval: FollowupItemView[];
@@ -52,28 +53,28 @@ export default function AfterSignDashboard() {
     usePoll(10000);
 
     return (
-        <AppLayout breadcrumbs={[{ title: 'AfterSign follow-up', href: '/aftersign' }]}>
-            <Head title="AfterSign follow-up" />
+        <AppLayout breadcrumbs={[{ title: t('AfterSign follow-up'), href: '/aftersign' }]}>
+            <Head title={t('AfterSign follow-up')} />
             <div className="space-y-4 p-4 lg:p-6">
                 <div>
-                    <h1 className="text-xl font-semibold">AfterSign — closing the imaging care loop</h1>
+                    <h1 className="text-xl font-semibold">{t('AfterSign — closing the imaging care loop')}</h1>
                     <p className="text-muted-foreground text-sm">
-                        From the signed report to an acknowledged, tracked follow-up. Drafts come from the AI or deterministic rules and always quote
-                        the report; a clinician approves every communication. Nothing leaves the platform: the referring physician is simulated by the
-                        labeled demo inbox below.
+                        {t(
+                            'From the signed report to an acknowledged, tracked follow-up. Drafts come from the AI or deterministic rules and always quote the report; a clinician approves every communication. Nothing leaves the platform: the referring physician is simulated by the labeled demo inbox below.',
+                        )}
                     </p>
                 </div>
 
                 <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
                     {[
-                        ['Reports to sign', p.reportsPending.length],
-                        ['Awaiting approval', p.awaitingApproval.length],
-                        ['Ready to send', p.readyToSend.length],
-                        ['Awaiting acknowledgment', p.awaitingAck.length],
-                        ['Follow-up pending', p.followUpPending.length],
-                        ['Overdue', p.overdue.length],
+                        [t('Reports to sign'), p.reportsPending.length],
+                        [t('Awaiting approval'), p.awaitingApproval.length],
+                        [t('Ready to send'), p.readyToSend.length],
+                        [t('Awaiting acknowledgment'), p.awaitingAck.length],
+                        [t('Follow-up pending'), p.followUpPending.length],
+                        [t('Overdue'), p.overdue.length],
                     ].map(([l, n]) => (
-                        <div key={l} className="rounded-lg border bg-white p-3 dark:bg-neutral-900">
+                        <div key={l} className="bg-card rounded-lg border p-3">
                             <dt className="text-muted-foreground text-xs">{l}</dt>
                             <dd className="text-2xl font-semibold">{n}</dd>
                         </div>
@@ -82,7 +83,7 @@ export default function AfterSignDashboard() {
 
                 {p.amendmentFlags.length > 0 && (
                     <Section
-                        title="Amended after communication — review"
+                        title={t('Amended after communication — review')}
                         items={p.amendmentFlags}
                         canEdit={isRad}
                         canAcknowledge={p.canAcknowledge}
@@ -92,7 +93,7 @@ export default function AfterSignDashboard() {
 
                 <Panel title={`Reports awaiting signature (${p.reportsPending.length})`} id="reports-pending">
                     {p.reportsPending.length === 0 ? (
-                        <p className="text-muted-foreground text-sm">No completed exams without a signed report.</p>
+                        <p className="text-muted-foreground text-sm">{t('No completed exams without a signed report.')}</p>
                     ) : (
                         <ul className="space-y-1 text-sm">
                             {p.reportsPending.map((r) => (
@@ -106,45 +107,45 @@ export default function AfterSignDashboard() {
                     )}
                 </Panel>
                 <Section
-                    title="Recommendations awaiting approval"
+                    title={t('Recommendations awaiting approval')}
                     items={p.awaitingApproval}
                     canEdit={isRad}
                     canAcknowledge={p.canAcknowledge}
-                    empty="Nothing to review."
+                    empty={t('Nothing to review.')}
                 />
                 <Section
-                    title="Approved, not yet sent"
+                    title={t('Approved, not yet sent')}
                     items={p.readyToSend}
                     canEdit={isRad}
                     canAcknowledge={p.canAcknowledge}
-                    empty="Nothing waiting to be sent."
+                    empty={t('Nothing waiting to be sent.')}
                 />
                 <Section
-                    title="Communicated, awaiting acknowledgment"
+                    title={t('Communicated, awaiting acknowledgment')}
                     items={p.awaitingAck}
                     canEdit={isRad}
                     canAcknowledge={p.canAcknowledge}
-                    empty="No unacknowledged communications."
+                    empty={t('No unacknowledged communications.')}
                 />
                 <Section
-                    title="Follow-up responsibilities"
+                    title={t('Follow-up responsibilities')}
                     items={p.followUpPending}
                     canEdit={isRad}
                     canAcknowledge={p.canAcknowledge}
-                    empty="No pending follow-up."
+                    empty={t('No pending follow-up.')}
                 />
 
                 <Panel
-                    title="Demo inbox — referring physician (simulated)"
+                    title={t('Demo inbox — referring physician (simulated)')}
                     id="demo-inbox"
                     actions={
                         <span className="text-muted-foreground inline-flex items-center gap-1 text-xs">
-                            <Inbox className="size-3.5" aria-hidden /> No real email, SMS or messaging is sent
+                            <Inbox className="size-3.5" aria-hidden /> {t('No real email, SMS or messaging is sent')}
                         </span>
                     }
                 >
                     {p.demoInbox.length === 0 ? (
-                        <p className="text-muted-foreground text-sm">No messages yet.</p>
+                        <p className="text-muted-foreground text-sm">{t('No messages yet.')}</p>
                     ) : (
                         <ul className="space-y-2">
                             {p.demoInbox.map((i) => (

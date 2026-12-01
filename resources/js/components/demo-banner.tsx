@@ -1,3 +1,4 @@
+import { useT } from '@/lib/i18n';
 import { type SharedData } from '@/types';
 import { usePage } from '@inertiajs/react';
 import { FlaskConical } from 'lucide-react';
@@ -7,11 +8,12 @@ import { FlaskConical } from 'lucide-react';
  */
 export function DemoBanner() {
     const { banner } = usePage<SharedData>().props;
+    const t = useT();
 
     return (
         <div
             role="note"
-            aria-label="Prototype disclaimer"
+            aria-label={t('Prototype disclaimer')}
             className="bg-brand-navy sticky top-0 z-50 flex w-full items-center justify-center gap-2 px-3 py-1.5 text-center text-xs font-medium text-white"
         >
             <FlaskConical className="size-3.5 shrink-0 text-teal-300" aria-hidden="true" />

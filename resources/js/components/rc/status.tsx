@@ -1,3 +1,4 @@
+import { intlLocale, t, useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { type Tone } from '@/types/case';
 import { AlertTriangle, CheckCircle2, Circle, Clock, Info, OctagonAlert, Siren } from 'lucide-react';
@@ -22,7 +23,13 @@ const toneIcon: Record<Tone, typeof Info> = {
 export function StatusPill({ tone, children, className }: { tone: Tone; children: React.ReactNode; className?: string }) {
     const Icon = toneIcon[tone];
     return (
-        <span className={cn('inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset', toneClass[tone], className)}>
+        <span
+            className={cn(
+                'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset',
+                toneClass[tone],
+                className,
+            )}
+        >
             <Icon className="size-3.5 shrink-0" aria-hidden="true" />
             {children}
         </span>
@@ -54,8 +61,9 @@ export const screeningShort: Record<string, string> = {
 };
 
 export function ScreeningPill({ status }: { status: string | null | undefined }) {
-    if (!status) return <span className="text-muted-foreground text-xs">Not evaluated</span>;
-    return <StatusPill tone={screeningTone(status)}>{screeningShort[status] ?? status}</StatusPill>;
+    const t = useT();
+    if (!status) return <span className="text-muted-foreground text-xs">{t('Not evaluated')}</span>;
+    return <StatusPill tone={screeningTone(status)}>{t(screeningShort[status] ?? status)}</StatusPill>;
 }
 
 const sourceStyle: Record<string, string> = {
@@ -74,30 +82,41 @@ const sourceLabel: Record<string, string> = {
 
 export function ProvenanceChip({ source, label }: { source: string; label?: string }) {
     return (
-        <span className={cn('inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium ring-1 ring-inset', sourceStyle[source] ?? sourceStyle.calculated)}>
-            {label ?? sourceLabel[source] ?? source}
+        <span
+            className={cn(
+                'inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium ring-1 ring-inset',
+                sourceStyle[source] ?? sourceStyle.calculated,
+            )}
+        >
+            {label ?? t(sourceLabel[source] ?? source)}
         </span>
     );
 }
 
-export function DraftBadge({ children = 'DRAFT — pending clinical approval' }: { children?: React.ReactNode }) {
+export function DraftBadge({ children }: { children?: React.ReactNode }) {
+    const t = useT();
     return (
         <span className="inline-flex items-center gap-1 rounded border border-dashed border-amber-400 bg-amber-50 px-1.5 py-0.5 text-[11px] font-semibold text-amber-900 dark:bg-amber-950 dark:text-amber-200">
             <OctagonAlert className="size-3" aria-hidden="true" />
-            {children}
+            {children ?? t('DRAFT — pending clinical approval')}
         </span>
     );
 }
 
 export function UrgentBanner() {
+    const t = useT();
     return (
-        <div role="alert" className="flex items-start gap-3 rounded-lg border-2 border-red-600 bg-red-50 p-4 text-red-900 dark:bg-red-950 dark:text-red-100">
+        <div
+            role="alert"
+            className="flex items-start gap-3 rounded-lg border-2 border-red-600 bg-red-50 p-4 text-red-900 dark:bg-red-950 dark:text-red-100"
+        >
             <Siren className="mt-0.5 size-6 shrink-0" aria-hidden="true" />
             <div>
-                <p className="text-base font-bold">Tell the staff now, or seek emergency care.</p>
+                <p className="text-base font-bold">{t('Tell the staff now, or seek emergency care.')}</p>
                 <p className="text-sm">
-                    If you have trouble breathing, chest pain, throat or face swelling, or feel faint, call your local emergency number or go to the nearest
-                    emergency department. Do not wait for a reply here.
+                    {t(
+                        'If you have trouble breathing, chest pain, throat or face swelling, or feel faint, call your local emergency number or go to the nearest emergency department. Do not wait for a reply here.',
+                    )}
                 </p>
             </div>
         </div>
@@ -105,17 +124,35 @@ export function UrgentBanner() {
 }
 
 export function formatValue(value: string | null, unit?: string | null): string {
-    if (value === null || value === undefined) return 'Not answered';
-    const map: Record<string, string> = { yes: 'Yes', no: 'No', unknown: 'Unknown' };
-    return (map[value] ?? value) + (unit ? ` ${unit}` : '');
+    if (value === null || value === undefined) return t('Not answered');
+    const map: Record<string, string> = {
+        yes: 'Yes',
+        no: 'No',
+        unknown: 'Unknown',
+        mild: 'Mild',
+        moderate: 'Moderate',
+        severe: 'Severe',
+        female: 'Female',
+        male: 'Male',
+    };
+    // Values (numbers, units, free text) are shown exactly as recorded; only fixed answer words are translated.
+    return (map[value] ? t(map[value]) : value) + (unit ? ` ${unit}` : '');
 }
 
+/** Dates and times in the visitor's locale (en-US, pt-BR, es-419). The stored value is unchanged. */
 export function formatDateTime(iso: string | null | undefined): string {
     if (!iso) return '—';
-    return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+    return new Date(iso).toLocaleString(intlLocale(), { dateStyle: 'medium', timeStyle: 'short' });
 }
 
 export function formatDate(iso: string | null | undefined): string {
     if (!iso) return '—';
-    return new Date(iso + (iso.length === 10 ? 'T00:00:00' : '')).toLocaleDateString(undefined, { dateStyle: 'medium' });
+    return new Date(iso + (iso.length === 10 ? 'T00:00:00' : '')).toLocaleDateString(intlLocale(), { dateStyle: 'medium' });
+}
+
+/** Numbers in the visitor's locale, with the precision given (never rounds more than requested). */
+export function formatNumber(n: number | string | null | undefined, maxFractionDigits = 2): string {
+    if (n === null || n === undefined || n === '') return '—';
+    const v = typeof n === 'number' ? n : Number(n);
+    return Number.isFinite(v) ? v.toLocaleString(intlLocale(), { maximumFractionDigits: maxFractionDigits }) : String(n);
 }

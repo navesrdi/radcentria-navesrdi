@@ -5,7 +5,7 @@ export function Textarea({ className, ...props }: React.ComponentProps<'textarea
     return (
         <textarea
             className={cn(
-                'border-input placeholder:text-muted-foreground focus-visible:ring-ring flex min-h-20 w-full rounded-md border bg-white px-3 py-2 text-sm shadow-xs focus-visible:ring-2 focus-visible:outline-none disabled:opacity-50 dark:bg-neutral-950',
+                'border-input placeholder:text-muted-foreground focus-visible:ring-ring bg-background flex min-h-20 w-full rounded-md border px-3 py-2 text-sm shadow-xs focus-visible:ring-2 focus-visible:outline-none disabled:opacity-50',
                 className,
             )}
             {...props}
@@ -17,7 +17,7 @@ export function NativeSelect({ className, ...props }: React.ComponentProps<'sele
     return (
         <select
             className={cn(
-                'border-input focus-visible:ring-ring h-9 w-full rounded-md border bg-white px-2 text-sm shadow-xs focus-visible:ring-2 focus-visible:outline-none disabled:opacity-50 dark:bg-neutral-950',
+                'border-input focus-visible:ring-ring bg-background h-9 w-full rounded-md border px-2 text-sm shadow-xs focus-visible:ring-2 focus-visible:outline-none disabled:opacity-50',
                 className,
             )}
             {...props}
@@ -34,9 +34,21 @@ export function FieldLabel({ htmlFor, children, hint }: { htmlFor: string; child
     );
 }
 
-export function Panel({ title, children, actions, className, id }: { title: React.ReactNode; children: React.ReactNode; actions?: React.ReactNode; className?: string; id?: string }) {
+export function Panel({
+    title,
+    children,
+    actions,
+    className,
+    id,
+}: {
+    title: React.ReactNode;
+    children: React.ReactNode;
+    actions?: React.ReactNode;
+    className?: string;
+    id?: string;
+}) {
     return (
-        <section aria-labelledby={id} className={cn('rounded-xl border bg-white dark:bg-neutral-900', className)}>
+        <section aria-labelledby={id} className={cn('bg-card rounded-xl border', className)}>
             <div className="flex items-center justify-between gap-2 border-b px-4 py-2.5">
                 <h2 id={id} className="text-sm font-semibold">
                     {title}
@@ -74,7 +86,9 @@ export function TriChoice({
                     onClick={() => onChange(opt)}
                     className={cn(
                         'focus-visible:ring-ring min-w-16 rounded-md border px-3 py-1.5 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:opacity-60',
-                        value === opt ? 'border-brand-navy bg-brand-navy text-white dark:border-teal-400 dark:bg-teal-400 dark:text-neutral-950' : 'bg-white hover:bg-neutral-50 dark:bg-neutral-900',
+                        value === opt
+                            ? 'border-brand-navy bg-brand-navy text-white dark:border-teal-400 dark:bg-teal-400 dark:text-neutral-950'
+                            : 'bg-card hover:bg-neutral-50',
                     )}
                 >
                     {labels[opt]}

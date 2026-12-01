@@ -87,7 +87,7 @@ class CasePresenter
         return [
             'id' => $f->id,
             'key' => $f->key,
-            'label' => $def['label'] ?? $f->key,
+            'label' => __($def['label'] ?? $f->key),
             'value' => ($def['type'] ?? null) === 'lab' && is_numeric($f->value) ? (string) round((float) $f->value, 2) : $f->value,
             'unit' => $f->unit,
             'enteredValue' => $f->entered_value,
@@ -118,8 +118,8 @@ class CasePresenter
             $history = $all->where('key', $key)->where('status', 'active')->values();
             $out[] = [
                 'key' => $key,
-                'label' => $def['label'],
-                'group' => $def['group'],
+                'label' => __($def['label']),
+                'group' => __($def['group']),
                 'type' => $def['type'],
                 'options' => $def['options'] ?? null,
                 'unit' => $def['unit'] ?? null,
@@ -142,6 +142,7 @@ class CasePresenter
             'status' => $r['status']->value,
             'statusLabel' => $r['status']->label(),
             'findings' => $r['findings'],
+            'rulesetTitle' => __($set['title']),
             'egfr' => $r['egfr'],
             'ruleset' => ['id' => $set['id'], 'version' => $set['version'], 'status' => $set['status'], 'title' => $set['title']],
         ];
@@ -190,6 +191,7 @@ class CasePresenter
 
         return [
             'case' => $this->header($case),
+            'care' => $this->careTimeline($case),
             'urgent' => [
                 'active' => $this->urgency->isActive($case),
                 'alerts' => $alerts->map(fn ($a) => [
@@ -266,7 +268,7 @@ class CasePresenter
             'id' => $e->id,
             'type' => $e->event_type,
             'label' => self::eventLabel($e->event_type),
-            'actor' => $e->actor?->name ?? 'System',
+            'actor' => $e->actor?->name ?? __('System'),
             'role' => $e->actor_role,
             'fields' => $e->changed_fields ?? [],
             'from' => $e->from_state,
@@ -279,34 +281,110 @@ class CasePresenter
     public static function eventLabel(string $type): string
     {
         return [
-            'facts.recorded' => 'Facts recorded',
-            'facts.proposed' => 'Assistant proposed answers (awaiting confirmation)',
-            'decision.marked_stale' => 'Decision marked stale (new safety information)',
-            'workflow.hold' => 'Case placed on hold for re-review',
-            'passport.issued' => 'Imaging Passport issued',
-            'passport.revoked' => 'Imaging Passport revoked',
-            'passport.redeemed' => 'Imaging Passport redeemed by staff',
-            'passport.redeem_denied' => 'Passport redemption denied',
-            'agent.run' => 'AI assistant run',
-            'fhir.imported' => 'Imported from SIIM FHIR',
-            'urgent.raised' => 'Urgent alert raised',
-            'workflow.resolve_urgent_alert' => 'Urgent alert resolved by staff after assessment',
-            'demo.sandbox_created' => 'Sandbox case created',
-            'report.preliminary' => 'Preliminary report saved',
-            'report.final' => 'Report signed (simulated)',
-            'report.amended' => 'Report amended (new version; original preserved)',
-            'report.released' => 'Report released to the patient portal',
-            'aftersign.extracted' => 'Draft recommendations extracted for review',
-            'aftersign.item_created' => 'Follow-up item added manually',
-            'aftersign.approved' => 'Follow-up communication approved by clinician',
-            'aftersign.rejected' => 'Follow-up item rejected by clinician',
-            'aftersign.communicated' => 'Follow-up communicated (in-platform)',
-            'aftersign.physician_acknowledged' => 'Referring physician acknowledged (simulated demo inbox)',
-            'aftersign.patient_acknowledged' => 'Patient acknowledged',
-            'aftersign.resolved' => 'Follow-up resolved',
+            'facts.recorded' => __('Facts recorded'),
+            'facts.proposed' => __('Assistant proposed answers (awaiting confirmation)'),
+            'decision.marked_stale' => __('Decision marked stale (new safety information)'),
+            'workflow.hold' => __('Case placed on hold for re-review'),
+            'passport.issued' => __('Imaging Passport issued'),
+            'passport.revoked' => __('Imaging Passport revoked'),
+            'passport.redeemed' => __('Imaging Passport redeemed by staff'),
+            'passport.redeem_denied' => __('Passport redemption denied'),
+            'agent.run' => __('AI assistant run'),
+            'fhir.imported' => __('Imported from SIIM FHIR'),
+            'urgent.raised' => __('Urgent alert raised'),
+            'workflow.resolve_urgent_alert' => __('Urgent alert resolved by staff after assessment'),
+            'demo.sandbox_created' => __('Sandbox case created'),
+            'report.preliminary' => __('Preliminary report saved'),
+            'report.final' => __('Report signed (simulated)'),
+            'report.amended' => __('Report amended (new version; original preserved)'),
+            'report.released' => __('Report released to the patient portal'),
+            'aftersign.extracted' => __('Draft recommendations extracted for review'),
+            'aftersign.item_created' => __('Follow-up item added manually'),
+            'aftersign.approved' => __('Follow-up communication approved by clinician'),
+            'aftersign.rejected' => __('Follow-up item rejected by clinician'),
+            'aftersign.communicated' => __('Follow-up communicated (in-platform)'),
+            'aftersign.physician_acknowledged' => __('Referring physician acknowledged (simulated demo inbox)'),
+            'aftersign.patient_acknowledged' => __('Patient acknowledged'),
+            'aftersign.resolved' => __('Follow-up resolved'),
         ][$type] ?? (str_starts_with($type, 'workflow.')
-            ? ucfirst(str_replace('_', ' ', substr($type, 9)))
+            ? __(ucfirst(str_replace('_', ' ', substr($type, 9))))
             : $type);
+    }
+
+    /**
+     * Care timeline: Preparation → Screening → Protocol → Acquisition → Report → Follow-up, derived only from
+     * recorded state (case state, signed report versions, follow-up items, open urgent alerts). A stage is "done"
+     * only when the system recorded its completion. Owners are role labels; patients see "your care team".
+     *
+     * @return array{stages: list<array{key:string,label:string,status:string,owner:?string,note:?string}>, current: ?string, urgent: bool, canceled: bool}
+     */
+    public function careTimeline(ImagingCase $case, bool $forPatient = false): array
+    {
+        $s = $case->state;
+        $policy = WorkflowPolicy::for($case);
+        $urgent = $this->urgency->isActive($case);
+        $canceled = $s === CaseState::Canceled;
+        $at = fn (CaseState ...$states) => in_array($s, $states, true);
+        $screeningStates = [CaseState::IntakeSubmitted, CaseState::NursingReview, CaseState::InformationRequired];
+        $protocolStates = [CaseState::ProtocolReview, CaseState::ProtocolAssigned, CaseState::Escalated, CaseState::Hold, CaseState::DecisionRecorded];
+        $acquired = $at(CaseState::AcquisitionComplete, CaseState::Complete);
+
+        $signed = \App\Models\ReportVersion::where('imaging_case_id', $case->id)->whereIn('status', ['final', 'amended'])->exists();
+        $released = \App\Models\ReportVersion::where('imaging_case_id', $case->id)->whereNotNull('released_at')->exists();
+        $items = \App\Models\FollowupItem::where('imaging_case_id', $case->id)->pluck('status');
+        $itemsClosed = $items->isNotEmpty() && $items->every(fn ($st) => in_array($st, ['RESOLVED', 'REJECTED', 'SUPERSEDED'], true))
+            && $items->contains('RESOLVED');
+
+        $role = fn (string $r) => $forPatient ? __('Your care team') : Role::from($r)->label();
+        $protocolOwner = match ($s) {
+            CaseState::Escalated, CaseState::Hold => $role('radiologist'),
+            CaseState::ProtocolReview => $role($policy->protocolActor()->value),
+            default => $role('technologist'),
+        };
+
+        $stage = function (string $key, string $label, bool $done, bool $current, ?string $owner, ?string $note = null) use ($urgent, $canceled, $s) {
+            $status = $done ? 'done' : ($current ? 'current' : 'upcoming');
+            if ($current && ($urgent || in_array($s, [CaseState::Hold, CaseState::InformationRequired], true))) {
+                $status = 'blocked';
+            }
+            if ($canceled && ! $done) {
+                $status = 'canceled';
+            }
+
+            return ['key' => $key, 'label' => $label, 'status' => $status, 'owner' => $status === 'upcoming' || $status === 'done' ? null : $owner, 'note' => $status === 'upcoming' ? null : $note];
+        };
+
+        $stages = [
+            $stage('preparation', $forPatient ? __('Preparation') : __('Preparation'), $s !== CaseState::Draft && ! $canceled || ($canceled && $case->intake_submitted_at), $s === CaseState::Draft, $forPatient ? __('You') : $role('patient'),
+                $s === CaseState::Draft ? __('Pre-screening not submitted yet.') : null),
+            $stage('screening', __('Screening'), ! $at(CaseState::Draft, ...$screeningStates) && ! $canceled, $at(...$screeningStates), $role('nurse'),
+                $s === CaseState::InformationRequired ? __('More information is needed before the exam can proceed.') : null),
+            $stage('protocol', __('Protocol'), $at(CaseState::ReadyForAcquisition, CaseState::AcquisitionComplete, CaseState::Complete), $at(...$protocolStates), $protocolOwner,
+                match ($s) {
+                    CaseState::Escalated => __('Escalated to the radiologist.'),
+                    CaseState::Hold => __('On hold: new safety information needs re-review.'),
+                    CaseState::DecisionRecorded => __('Radiologist decision recorded; the technologist acknowledges it.'),
+                    default => null,
+                }),
+            $stage('acquisition', $forPatient ? __('Your scan') : __('Acquisition'), $acquired, $s === CaseState::ReadyForAcquisition, $role('technologist')),
+            $stage('report', __('Report'), $signed, $acquired && ! $signed, $role('radiologist'),
+                $forPatient ? ($signed ? ($released ? __('Your report is available.') : null) : __('Your report is being prepared.')) : ($acquired && ! $signed ? __('Awaiting a signed report.') : null)),
+            $stage('followup', __('Follow-up'), $itemsClosed, $signed && ! $itemsClosed, $forPatient ? __('Your care team') : $role('radiologist'),
+                $signed && $items->isEmpty() ? ($forPatient ? null : __('No follow-up items recorded yet.')) : null),
+        ];
+        if ($urgent && ! $canceled) {
+            foreach ($stages as &$st) {
+                if (in_array($st['status'], ['current', 'blocked'], true)) {
+                    $st['status'] = 'blocked';
+                    $st['note'] = $forPatient ? __('Your care team has been alerted.') : __('Urgent alert open: assess and resolve before routine steps.');
+                    break;
+                }
+            }
+            unset($st);
+        }
+        $current = collect($stages)->first(fn ($st) => in_array($st['status'], ['current', 'blocked'], true))['key'] ?? null;
+
+        return ['stages' => $stages, 'current' => $current, 'urgent' => $urgent, 'canceled' => $canceled];
     }
 
     /** Patient journey tracker (pizza-tracker style; no time estimates). */
@@ -314,8 +392,8 @@ class CasePresenter
     {
         $physicianFirst = $case->preset === WorkflowPreset::PhysicianFirst;
         $steps = $physicianFirst
-            ? ['Pre-screening', 'Nursing check', 'Radiologist protocol review', 'Safety check', 'Ready for your scan', 'Scan done']
-            : ['Pre-screening', 'Nursing check', 'Protocol & safety check', 'Ready for your scan', 'Scan done'];
+            ? [__('Pre-screening'), __('Nursing check'), __('Radiologist protocol review'), __('Safety check'), __('Ready for your scan'), __('Scan done')]
+            : [__('Pre-screening'), __('Nursing check'), __('Protocol & safety check'), __('Ready for your scan'), __('Scan done')];
 
         $s = $case->state;
         $idx = match (true) {
@@ -329,9 +407,9 @@ class CasePresenter
         };
 
         $note = match ($s) {
-            CaseState::Escalated, CaseState::Hold => 'A clinician is reviewing your information. The team will contact you if anything is needed.',
-            CaseState::InformationRequired => 'The care team needs a bit more information. They may contact you.',
-            CaseState::Canceled => 'This exam is not going ahead as planned. Your care team will contact you.',
+            CaseState::Escalated, CaseState::Hold => __('A clinician is reviewing your information. The team will contact you if anything is needed.'),
+            CaseState::InformationRequired => __('The care team needs a bit more information. They may contact you.'),
+            CaseState::Canceled => __('This exam is not going ahead as planned. Your care team will contact you.'),
             default => null,
         };
 
@@ -348,8 +426,8 @@ class CasePresenter
             $f = $current[$key] ?? null;
             $questions[] = [
                 'key' => $key,
-                'label' => $def['label'],
-                'question' => $def['question'],
+                'label' => __($def['label']),
+                'question' => $def['question'] ? __($def['question']) : null,
                 'type' => $def['type'],
                 'required' => $def['required'],
                 'value' => $f?->value,
@@ -359,7 +437,7 @@ class CasePresenter
         }
         $drafts = CaseFact::where('imaging_case_id', $case->id)->where('status', 'draft')->get()
             ->filter(fn ($f) => FactCatalog::get($f->key)['patient'] ?? false)
-            ->map(fn ($f) => ['id' => $f->id, 'key' => $f->key, 'label' => FactCatalog::get($f->key)['label'], 'value' => $f->value])->values();
+            ->map(fn ($f) => ['id' => $f->id, 'key' => $f->key, 'label' => __(FactCatalog::get($f->key)['label']), 'value' => $f->value])->values();
 
         $urgent = $this->urgency->isActive($case);
         $openAlert = $this->urgency->openAlert($case);
@@ -372,7 +450,7 @@ class CasePresenter
                 'scheduledAt' => $case->scheduled_at?->toIso8601String(),
                 'institution' => $case->institution->name,
                 'state' => $case->state->value,
-                'stateLabel' => $case->state === CaseState::Draft ? 'Pre-screening to complete' : 'Pre-screening submitted — still subject to verification and clinician review',
+                'stateLabel' => $case->state === CaseState::Draft ? __('Pre-screening to complete') : __('Pre-screening submitted — still subject to verification and clinician review'),
                 'version' => $case->version,
                 'contrast' => $case->contrast,
                 'patientName' => $case->patient->name,
@@ -381,6 +459,7 @@ class CasePresenter
             'questions' => $questions,
             'drafts' => $drafts,
             'journey' => $this->journey($case),
+            'care' => $this->careTimeline($case, true),
             'urgent' => $urgent,
             'urgentAlert' => $openAlert ? ['raisedAt' => $openAlert->created_at?->toIso8601String(), 'source' => $openAlert->source] : null,
             'prep' => EvidenceSource::where('audience', 'patient')->orderBy('id')->get()->map(fn ($s) => EvidenceCatalog::card($s)),
@@ -404,7 +483,7 @@ class CasePresenter
 
     public static function priorityLabel(int $p): string
     {
-        return ['Urgent alert', 'On hold — re-review', 'Needs a clinician', 'Routine', 'Closed'][$p] ?? 'Routine';
+        return __(['Urgent alert', 'On hold — re-review', 'Needs a clinician', 'Routine', 'Closed'][$p] ?? 'Routine');
     }
 
     public function worklistRow(ImagingCase $case, ?Role $role = null): array

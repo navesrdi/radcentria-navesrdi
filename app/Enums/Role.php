@@ -12,13 +12,13 @@ enum Role: string
 
     public function label(): string
     {
-        return match ($this) {
+        return __(match ($this) {
             self::Patient => 'Patient',
             self::Nurse => 'Nurse',
             self::Technologist => 'Technologist',
             self::Radiologist => 'Radiologist',
             self::Admin => 'Admin',
-        };
+        });
     }
 
     public function isStaff(): bool

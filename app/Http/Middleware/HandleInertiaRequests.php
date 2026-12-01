@@ -38,8 +38,9 @@ class HandleInertiaRequests extends Middleware
         return array_merge(parent::share($request), [
             ...parent::share($request),
             'name' => config('app.name'),
-            'tagline' => config('radcentria.tagline'),
-            'banner' => config('radcentria.banner'),
+            'locale' => \App\Support\Locale::current(),
+            'tagline' => __((string) config('radcentria.tagline')),
+            'banner' => __((string) config('radcentria.banner')),
             'demoMode' => (bool) config('radcentria.demo_mode'),
             'aftersignEnabled' => (bool) config('radcentria.aftersign.enabled'),
             'flash' => [
@@ -57,6 +58,7 @@ class HandleInertiaRequests extends Middleware
                     'email_verified_at' => $request->user()->email_verified_at,
                     'role' => $request->user()->role->value,
                     'roleLabel' => $request->user()->role->label(),
+                    'locale' => $request->user()->locale,
                     'institution' => $request->user()->institution?->name,
                     'isDemo' => $request->user()->is_demo,
                 ] : null,

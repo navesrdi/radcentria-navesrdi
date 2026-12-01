@@ -6,9 +6,12 @@ import { FactsPanel } from '@/components/rc/case/facts-panel';
 import { ScreeningPanel } from '@/components/rc/case/screening-panel';
 import { EvidenceCardView } from '@/components/rc/evidence-card';
 import { Panel } from '@/components/rc/fields';
+import { CareTimeline, type CareTimelineData } from '@/components/rc/journey';
+import { MarieAvatar } from '@/components/rc/marie';
 import { StatusPill, formatDateTime } from '@/components/rc/status';
 import { Timeline } from '@/components/rc/timeline';
 import AppLayout from '@/layouts/app-layout';
+import { useT } from '@/lib/i18n';
 import { type SharedData } from '@/types';
 import {
     type CaseHeader,
@@ -25,7 +28,7 @@ import {
     type WorkflowAction,
 } from '@/types/case';
 import { Head, usePage, usePoll } from '@inertiajs/react';
-import { Ban, Info, QrCode, RefreshCw, ShieldCheck, Siren } from 'lucide-react';
+import { ArrowRight, Ban, Info, QrCode, RefreshCw, ShieldCheck, Siren } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 interface Props {
@@ -46,11 +49,13 @@ interface Props {
     urgent: { active: boolean; alerts: UrgentAlertItem[] };
     aftersign: AfterSignData | null;
     blockers: string[];
+    care: CareTimelineData;
     [key: string]: unknown;
 }
 
 export default function CasePage() {
     const { auth } = usePage<SharedData>().props;
+    const t = useT();
     const p = usePage<Props>().props;
     const c = p.case;
     const role = auth.user.role;
@@ -96,10 +101,10 @@ export default function CasePage() {
         />
     );
     const orderPanel = (
-        <Panel title="Imaging order & protocol" id="protocol-h">
+        <Panel title={t('Imaging order & protocol')} id="protocol-h">
             <p className="text-sm">
-                <span className="font-semibold">Order:</span> {c.examName} · {c.modality} · {c.bodyRegion ?? 'region not recorded'} ·{' '}
-                {c.contrast === 'none' ? 'no contrast' : 'IV iodinated contrast'}
+                <span className="font-semibold">{t('Order')}:</span> {c.examName} · {c.modality} · {c.bodyRegion ?? t('region not recorded')} ·{' '}
+                {c.contrast === 'none' ? t('no contrast') : t('IV iodinated contrast')}
             </p>
             {c.protocol ? (
                 <>
@@ -108,25 +113,26 @@ export default function CasePage() {
                     </p>
                     <p className="text-muted-foreground mt-1 text-sm">{c.protocol.indications}</p>
                     <p className="text-muted-foreground mt-1 text-xs">
-                        {c.protocol.bodyRegion} · Contrast: {c.protocol.contrast === 'none' ? 'none' : 'IV iodinated'} · {c.protocol.notes}
+                        {c.protocol.bodyRegion} · {t('Contrast')}: {c.protocol.contrast === 'none' ? t('none') : t('IV iodinated')} ·{' '}
+                        {c.protocol.notes && t(c.protocol.notes)}
                     </p>
-                    <p className="mt-1 text-xs font-medium text-amber-800 dark:text-amber-300">Demo protocol — synthetic</p>
+                    <p className="mt-1 text-xs font-medium text-amber-800 dark:text-amber-300">{t('Demo protocol — synthetic')}</p>
                 </>
             ) : (
-                <p className="text-muted-foreground mt-1 text-sm">No protocol assigned yet.</p>
+                <p className="text-muted-foreground mt-1 text-sm">{t('No protocol assigned yet.')}</p>
             )}
         </Panel>
     );
     const evidencePanel = (
         <Panel
-            title="Supporting evidence"
+            title={t('Supporting evidence')}
             id="evidence-h"
-            actions={<span className="text-muted-foreground text-xs">Suggested by the rules — not yet reviewed</span>}
+            actions={<span className="text-muted-foreground text-xs">{t('Suggested by the rules, not yet reviewed by you')}</span>}
         >
             <div className="space-y-2">
                 {p.evidence.filter((e) => e.relevant).length === 0 && (
                     <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
-                        <Info className="size-3.5" aria-hidden /> No rule-linked sources for the current findings.
+                        <Info className="size-3.5" aria-hidden /> {t('No rule-linked sources for the current findings.')}
                     </p>
                 )}
                 {p.evidence
@@ -152,9 +158,9 @@ export default function CasePage() {
     );
     const timelinePanel = (
         <Panel
-            title="Timeline (audit)"
+            title={t('Timeline (audit)')}
             id="timeline-h"
-            actions={<span className="text-muted-foreground text-xs">Field names only — no medical payload</span>}
+            actions={<span className="text-muted-foreground text-xs">{t('Field names only — no medical payload')}</span>}
         >
             <Timeline events={p.timeline} />
         </Panel>
@@ -163,45 +169,52 @@ export default function CasePage() {
     return (
         <AppLayout
             breadcrumbs={[
-                { title: 'Worklist', href: '/worklist' },
+                { title: t('Worklist'), href: '/worklist' },
                 { title: `${c.patient.name} · ${c.reference}`, href: `/cases/${c.id}` },
             ]}
         >
             <Head title={`${c.patient.name} — ${c.examName}`} />
             <div className="flex flex-1 flex-col gap-4 p-4 lg:p-6">
                 {/* Case header */}
-                <header className="rounded-xl border bg-white p-4 dark:bg-neutral-900">
+                <header className="bg-card rounded-xl border p-4">
                     <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
                         <div>
                             <div className="flex flex-wrap items-center gap-2">
                                 <h1 className="text-lg font-semibold">{c.examName}</h1>
                                 <StatusPill tone={c.stateTone}>{c.stateLabel}</StatusPill>
-                                {c.isSandbox && <span className="rounded bg-teal-100 px-1.5 py-0.5 text-xs font-medium text-teal-800">sandbox</span>}
+                                {c.isSandbox && (
+                                    <span className="rounded bg-teal-100 px-1.5 py-0.5 text-xs font-medium text-teal-900 dark:bg-teal-900 dark:text-teal-50">
+                                        {t('sandbox')}
+                                    </span>
+                                )}
                             </div>
                             <p className="text-muted-foreground mt-1 text-sm">
                                 <strong className="text-foreground">{c.patient.name}</strong> · {c.patient.ageLabel} ·{' '}
-                                {c.patient.sex === 'F' ? 'female' : c.patient.sex === 'M' ? 'male' : 'clinical sex not recorded'}
-                                {c.patient.administrativeGender && ` (administrative gender: ${c.patient.administrativeGender})`} · MRN{' '}
-                                {c.patient.mrn} {c.patient.synthetic && '(synthetic)'}
-                                {c.patient.external === 'siim_fhir' && ' · imported from SIIM FHIR'}
+                                {c.patient.sex === 'F' ? t('female') : c.patient.sex === 'M' ? t('male') : t('clinical sex not recorded')}
+                                {c.patient.administrativeGender && ` (${t('administrative gender')}: ${c.patient.administrativeGender})`} · MRN{' '}
+                                {c.patient.mrn} {c.patient.synthetic && `(${t('synthetic')})`}
+                                {c.patient.external === 'siim_fhir' && ` · ${t('imported from SIIM FHIR')}`}
                             </p>
                             {c.indication && <p className="text-muted-foreground mt-0.5 text-sm">{c.indication}</p>}
                         </div>
                         <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-xs sm:grid-cols-4 lg:text-right">
                             <div>
-                                <dt className="text-muted-foreground">Case version</dt>
-                                <dd className="font-semibold">v{c.version}</dd>
+                                <dt className="text-muted-foreground">{t('Case version')}</dt>
+                                <dd className="font-semibold">
+                                    {t('v')}
+                                    {c.version}
+                                </dd>
                             </div>
                             <div>
-                                <dt className="text-muted-foreground">Workflow</dt>
+                                <dt className="text-muted-foreground">{t('Workflow')}</dt>
                                 <dd className="font-semibold">{c.presetLabel}</dd>
                             </div>
                             <div>
-                                <dt className="text-muted-foreground">Protocol</dt>
-                                <dd className="font-semibold">{c.protocol ? c.protocol.code : 'Not assigned'}</dd>
+                                <dt className="text-muted-foreground">{t('Protocol')}</dt>
+                                <dd className="font-semibold">{c.protocol ? c.protocol.code : t('Not assigned')}</dd>
                             </div>
                             <div>
-                                <dt className="text-muted-foreground">Scheduled</dt>
+                                <dt className="text-muted-foreground">{t('Scheduled')}</dt>
                                 <dd className="font-semibold">{formatDateTime(c.scheduledAt)}</dd>
                             </div>
                         </dl>
@@ -209,17 +222,20 @@ export default function CasePage() {
                     {p.passport && (
                         <p className="text-muted-foreground mt-2 flex items-center gap-1.5 text-xs">
                             <QrCode className="size-3.5" aria-hidden />
-                            Imaging Passport issued {formatDateTime(p.passport.issuedAt)}
+                            {t('Imaging Passport issued :date', { date: formatDateTime(p.passport.issuedAt) })}
                             {p.passport.redeemedAt
-                                ? ` · redeemed ${formatDateTime(p.passport.redeemedAt)}`
+                                ? ` · ${t('redeemed :date', { date: formatDateTime(p.passport.redeemedAt) })}`
                                 : p.passport.revoked
-                                  ? ' · revoked'
+                                  ? ` · ${t('revoked')}`
                                   : p.passport.expired
-                                    ? ' · expired'
-                                    : ' · not yet redeemed'}
+                                    ? ` · ${t('expired')}`
+                                    : ` · ${t('not yet redeemed')}`}
                         </p>
                     )}
                 </header>
+
+                <CareTimeline data={p.care} />
+                <NextForYou actions={p.actions} blockers={p.blockers} care={p.care} roleLabel={auth.user.roleLabel} />
 
                 {p.urgent.active && (
                     <div
@@ -228,7 +244,7 @@ export default function CasePage() {
                     >
                         <Siren className="mt-0.5 size-5 shrink-0" aria-hidden />
                         <div className="text-sm">
-                            <p className="font-bold">Active urgent alert — routine progression is blocked</p>
+                            <p className="font-bold">{t('Active urgent alert — routine progression is blocked')}</p>
                             {p.urgent.alerts
                                 .filter((a) => a.status === 'OPEN')
                                 .map((a) => (
@@ -239,8 +255,8 @@ export default function CasePage() {
                                 ))}
                             <p className="mt-1">
                                 {role === 'nurse' || role === 'radiologist'
-                                    ? 'Assess the patient now, then document the assessment with “Resolve urgent alert” below.'
-                                    : 'Notify a nurse or radiologist now. Only they can resolve the alert after assessing the patient.'}
+                                    ? t('Assess the patient now, then document the assessment with "Resolve urgent alert" below.')
+                                    : t('Notify a nurse or radiologist now. Only they can resolve the alert after assessing the patient.')}
                             </p>
                         </div>
                     </div>
@@ -252,8 +268,11 @@ export default function CasePage() {
                         className="rounded-lg border-2 border-amber-500 bg-amber-50 p-3 text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-50"
                     >
                         <p className="flex items-center gap-2 font-semibold">
-                            <RefreshCw className="size-4" aria-hidden /> This case changed while you were working (v{baseVersion} → v{c.version}).
-                            Review before acting.
+                            <RefreshCw className="size-4" aria-hidden />{' '}
+                            {t('This case changed while you were working (v:from → v:to). Review before acting.', {
+                                from: baseVersion,
+                                to: c.version,
+                            })}
                         </p>
                         <ul className="mt-1 ml-6 list-disc">
                             {foreign.map((e) => (
@@ -266,37 +285,41 @@ export default function CasePage() {
                             {changedFacts.map((f) => (
                                 <li key={`f${f.id}`}>
                                     {f.label}: {f.previousValue ?? '—'} → <strong>{f.value}</strong>
-                                    {f.changes && f.changes.length > 0 && ` (${f.changes.join(', ')} changed)`}
+                                    {f.changes &&
+                                        f.changes.length > 0 &&
+                                        ` (${t('changed: :what', { what: f.changes.map((x) => t(x)).join(', ') })})`}
                                 </li>
                             ))}
                         </ul>
                         <p className="mt-1 text-xs">
-                            Your actions are paused so a decision is never submitted against information you have not seen.
+                            {t('Your actions are paused so a decision is never submitted against information you have not seen.')}
                         </p>
                         <button
                             type="button"
-                            className="mt-2 rounded-md border border-amber-600 bg-white px-3 py-1 text-xs font-semibold text-amber-950 dark:bg-neutral-900 dark:text-amber-50"
+                            className="bg-card mt-2 rounded-md border border-amber-600 px-3 py-1 text-xs font-semibold text-amber-950 dark:text-amber-50"
                             onClick={() => setBaseVersion(c.version)}
                         >
-                            I have reviewed these changes
+                            {t('I have reviewed these changes')}
                         </button>
                     </div>
                 )}
 
                 {p.blockers.length > 0 && ['technologist', 'radiologist'].includes(role) && (
-                    <div className="rounded-lg border bg-white p-3 text-sm dark:bg-neutral-900" aria-label="Safety gates">
-                        <p className="flex items-center gap-1.5 font-semibold">
-                            <ShieldCheck className="size-4 text-teal-700" aria-hidden /> Safety gates on the path to acquisition{' '}
-                            <span className="text-muted-foreground text-xs font-normal">(rules engine and workflow guard — not AI)</span>
-                        </p>
+                    <section className="bg-card rounded-lg border p-3 text-sm" aria-labelledby="gates-h">
+                        <h2 id="gates-h" className="flex flex-wrap items-center gap-1.5 font-semibold">
+                            <ShieldCheck className="size-4 text-teal-700 dark:text-teal-300" aria-hidden />{' '}
+                            {t('Safety gates on the path to acquisition')}{' '}
+                            <span className="text-muted-foreground text-xs font-normal">({t('rules engine and workflow guard — not AI')})</span>
+                        </h2>
                         <ul className="mt-1 space-y-0.5">
                             {p.blockers.map((b, i) => (
                                 <li key={i} className="flex items-start gap-1.5 text-xs text-red-800 dark:text-red-300">
-                                    <Ban className="mt-0.5 size-3.5 shrink-0" aria-hidden /> {b}
+                                    <Ban className="mt-0.5 size-3.5 shrink-0" aria-hidden /> <span className="sr-only">{t('Blocked')}: </span>
+                                    {b}
                                 </li>
                             ))}
                         </ul>
-                    </div>
+                    </section>
                 )}
 
                 {isRadiologist ? (
@@ -320,7 +343,7 @@ export default function CasePage() {
                             {agentPanel}
                             {timelinePanel}
                         </div>
-                        <aside className="flex min-w-0 flex-col gap-4" aria-label="Case facts">
+                        <aside className="flex min-w-0 flex-col gap-4" aria-label={t('Case facts')}>
                             {factsPanel}
                         </aside>
                     </div>
@@ -335,7 +358,7 @@ export default function CasePage() {
                             {agentPanel}
                             {timelinePanel}
                         </div>
-                        <aside className="flex min-w-0 flex-col gap-4" aria-label="Case context">
+                        <aside className="flex min-w-0 flex-col gap-4" aria-label={t('Case context')}>
                             <ScreeningPanel screening={p.screening} evidence={p.evidence} />
                             {factsPanel}
                             {evidencePanel}
@@ -344,5 +367,58 @@ export default function CasePage() {
                 )}
             </div>
         </AppLayout>
+    );
+}
+
+/**
+ * "What do I do now?": the actions this role can take right now (from the workflow engine), otherwise who acts
+ * next. Blockers come from the deterministic guard. Marie is one click away.
+ */
+function NextForYou({
+    actions,
+    blockers,
+    care,
+    roleLabel,
+}: {
+    actions: WorkflowAction[];
+    blockers: string[];
+    care: CareTimelineData;
+    roleLabel: string;
+}) {
+    const t = useT();
+    const ready = actions.filter((a) => !a.blockedReason);
+    const current = care.stages.find((s) => s.status === 'current' || s.status === 'blocked');
+    return (
+        <section
+            aria-labelledby="next-h"
+            className="bg-card flex flex-col gap-2 rounded-xl border p-3 text-sm sm:flex-row sm:items-center sm:justify-between"
+        >
+            <div className="min-w-0">
+                <h2 id="next-h" className="font-semibold">
+                    {t('What to do now')} <span className="text-muted-foreground font-normal">· {roleLabel}</span>
+                </h2>
+                {ready.length > 0 ? (
+                    <p>
+                        <ArrowRight className="mr-1 inline size-4 text-teal-700 dark:text-teal-300" aria-hidden />
+                        {ready.map((a) => a.label).join(' · ')}
+                    </p>
+                ) : (
+                    <p className="text-muted-foreground">
+                        {current?.owner ? t('Nothing for you right now. Next: :owner.', { owner: current.owner }) : t('Nothing for you right now.')}
+                    </p>
+                )}
+                {blockers.length > 0 && (
+                    <p className="text-xs text-red-800 dark:text-red-300">
+                        {t(':count safety gate(s) open, listed below.', { count: blockers.length })}
+                    </p>
+                )}
+            </div>
+            <a
+                href="#agent-h"
+                className="hover:bg-accent inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium"
+            >
+                <MarieAvatar size={18} /> {t('Ask Marie about this case')}
+            </a>
+        </section>
     );
 }

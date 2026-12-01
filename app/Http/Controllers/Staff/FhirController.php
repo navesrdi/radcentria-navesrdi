@@ -26,6 +26,6 @@ class FhirController extends Controller
         ]);
         $case = $importer->import($data['fhir_id'], $request->user(), $data['source'] ?? null);
 
-        return redirect()->route('cases.show', $case)->with('success', 'Imported into a new case. Provenance is shown on each imported fact.');
+        return redirect()->route('cases.show', $case)->with('success', __('Imported into a new case. Provenance is shown on each imported fact.'));
     }
 }

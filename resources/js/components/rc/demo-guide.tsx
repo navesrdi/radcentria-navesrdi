@@ -1,3 +1,4 @@
+import { useT } from '@/lib/i18n';
 import { router, usePage } from '@inertiajs/react';
 import { Check, ChevronDown, Compass, ExternalLink, FlaskConical, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -25,7 +26,8 @@ interface Guide {
 
 /** Floating guided-demo panel for judges: follows the visitor's own sandbox case with one-click deep links. */
 export function DemoGuide() {
-    const { demoGuide: guide } = usePage<{ demoGuide: Guide | null }>().props;
+    const { demoGuide: guide, auth } = usePage<{ demoGuide: Guide | null; auth: { user: { roleLabel: string; name: string } | null } }>().props;
+    const t = useT();
     const [open, setOpen] = useState(false);
     const [busy, setBusy] = useState(false);
 
@@ -76,24 +78,24 @@ export function DemoGuide() {
                 onClick={() => toggle(true)}
                 className="bg-brand-navy fixed right-4 bottom-4 z-50 flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold text-white shadow-lg hover:opacity-90 focus-visible:ring-2 focus-visible:ring-teal-400 focus-visible:outline-none"
             >
-                <Compass className="size-4 text-teal-300" aria-hidden /> Judge guide
+                <Compass className="size-4 text-teal-300" aria-hidden /> {t('Judge guide')}
             </button>
         );
     }
 
     return (
         <aside
-            aria-label="Guided demo"
-            className="fixed right-4 bottom-4 z-50 flex max-h-[80vh] w-[min(92vw,360px)] flex-col overflow-hidden rounded-xl border bg-white text-sm shadow-2xl dark:bg-neutral-900"
+            aria-label={t('Guided demo')}
+            className="bg-card fixed right-4 bottom-4 z-50 flex max-h-[80vh] w-[min(92vw,360px)] flex-col overflow-hidden rounded-xl border text-sm shadow-2xl"
         >
             <div className="bg-brand-navy flex items-center justify-between px-3 py-2 text-white">
                 <p className="flex items-center gap-1.5 font-semibold">
-                    <Compass className="size-4 text-teal-300" aria-hidden /> Judge guide
+                    <Compass className="size-4 text-teal-300" aria-hidden /> {t('Judge guide')}
                 </p>
                 <button
                     type="button"
                     onClick={() => toggle(false)}
-                    aria-label="Minimize guide (Escape)"
+                    aria-label={t('Minimize guide (Escape)')}
                     className="rounded opacity-80 hover:opacity-100 focus-visible:ring-2 focus-visible:ring-teal-400 focus-visible:outline-none"
                 >
                     <ChevronDown className="size-4" />
@@ -105,10 +107,17 @@ export function DemoGuide() {
                     {guide.caseId ? (
                         <>
                             {' '}
-                            · your case #{guide.caseId}: <span className="text-foreground font-medium">{guide.caseState}</span>
+                            · {t('your case #:id', { id: guide.caseId })}: <span className="text-foreground font-medium">{guide.caseState}</span>
                         </>
-                    ) : null}
+                    ) : (
+                        <> · {t('no sandbox yet: the shared team works on seeded example cases')}</>
+                    )}
                 </p>
+                {auth.user && (
+                    <p className="mt-1 text-xs">
+                        {t('You are now:')} <span className="font-semibold">{auth.user.roleLabel}</span> · {auth.user.name}
+                    </p>
+                )}
                 <ol className="mt-2 space-y-2">
                     {guide.steps.map((s, i) => {
                         const isCurrent = guide.current === i;
@@ -126,11 +135,11 @@ export function DemoGuide() {
                                                 ? 'bg-brand-teal text-white'
                                                 : isCurrent
                                                   ? 'border-brand-teal text-brand-teal border-2'
-                                                  : 'border text-neutral-400'
+                                                  : 'text-muted-foreground border'
                                         }`}
                                     >
                                         {s.done ? <Check className="size-3" aria-hidden /> : i + 1}
-                                        <span className="sr-only">{s.done ? 'done' : isCurrent ? 'current step' : 'upcoming'}</span>
+                                        <span className="sr-only">{s.done ? t('done') : isCurrent ? t('current step') : t('upcoming')}</span>
                                     </span>
                                     <div className="min-w-0 flex-1">
                                         <p className={`leading-snug font-medium ${s.done ? 'text-muted-foreground' : ''}`}>{s.title}</p>
@@ -144,10 +153,10 @@ export function DemoGuide() {
                                             >
                                                 {s.key === 'sandbox' ? (
                                                     <>
-                                                        <FlaskConical className="size-3.5" aria-hidden /> Start sandbox
+                                                        <FlaskConical className="size-3.5" aria-hidden /> {t('Start sandbox')}
                                                     </>
                                                 ) : (
-                                                    <>Open as {s.roleLabel}</>
+                                                    <>{t('Open as :role', { role: s.roleLabel ?? '' })}</>
                                                 )}
                                             </button>
                                         )}
@@ -159,11 +168,11 @@ export function DemoGuide() {
                 </ol>
                 {guide.current === null && guide.caseId && (
                     <p className="mt-2 rounded-md bg-teal-50 p-2 text-xs text-teal-900 dark:bg-teal-950 dark:text-teal-100">
-                        Journey complete. Try the other workflow preset below.
+                        {t('Journey complete. Try the other workflow preset below.')}
                     </p>
                 )}
 
-                <p className="mt-3 text-xs font-semibold tracking-wide text-neutral-500 uppercase">Also try</p>
+                <p className="text-muted-foreground mt-3 text-xs font-semibold tracking-wide uppercase">{t('Also try')}</p>
                 <ul className="mt-1 space-y-1">
                     {guide.extras.map((x) => (
                         <li key={x.key}>
@@ -190,7 +199,9 @@ export function DemoGuide() {
                             >
                                 <FlaskConical className="text-brand-teal mt-0.5 size-3.5 shrink-0" aria-hidden />
                                 <span>
-                                    <span className="font-medium">New sandbox at {guide.otherInstitution.name}</span>{' '}
+                                    <span className="font-medium">
+                                        {t('New sandbox at :institution', { institution: guide.otherInstitution.name })}
+                                    </span>{' '}
                                     <span className="text-muted-foreground">— {guide.otherInstitution.presetLabel}</span>
                                 </span>
                             </button>
@@ -202,7 +213,7 @@ export function DemoGuide() {
                     onClick={() => toggle(false)}
                     className="text-muted-foreground mt-3 flex items-center gap-1 text-xs hover:underline"
                 >
-                    <X className="size-3" aria-hidden /> Hide guide
+                    <X className="size-3" aria-hidden /> {t('Hide guide')}
                 </button>
             </div>
         </aside>
