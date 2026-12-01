@@ -34,6 +34,7 @@ const statusClass: Record<CareStage['status'], string> = {
     blocked: 'border-red-700 bg-red-50 text-red-800 dark:bg-red-950 dark:text-red-200 dark:border-red-400',
     upcoming: 'border-border bg-background text-muted-foreground',
     canceled: 'border-border bg-muted text-muted-foreground',
+    not_applicable: 'border-border bg-muted text-muted-foreground',
 };
 
 /**
