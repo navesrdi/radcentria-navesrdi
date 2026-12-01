@@ -14,6 +14,7 @@ use App\Http\Controllers\Staff\CaseController;
 use App\Http\Controllers\Staff\FhirController;
 use App\Http\Controllers\Staff\LibraryController;
 use App\Http\Controllers\Staff\MriSafetyController;
+use App\Http\Controllers\Staff\OrderController;
 use App\Http\Controllers\Staff\PassportController;
 use App\Http\Controllers\Staff\WorklistController;
 use App\Support\Release;
@@ -72,6 +73,14 @@ Route::middleware(['auth'])->group(function () {
     // Clinical staff.
     Route::middleware('role:nurse,technologist,radiologist')->group(function () {
         Route::get('worklist', WorklistController::class)->name('worklist');
+        // Imaging Order Intelligence + Protocol Intelligence
+        Route::get('orders', [OrderController::class, 'index'])->name('orders.index');
+        Route::post('orders', [OrderController::class, 'store'])->middleware('throttle:30,1')->name('orders.store');
+        Route::post('orders/import-live', [OrderController::class, 'importLive'])->middleware('throttle:6,1')->name('orders.live');
+        Route::get('orders/{order}', [OrderController::class, 'show'])->name('orders.show');
+        Route::post('orders/{order}/amend', [OrderController::class, 'amend'])->name('orders.amend');
+        Route::post('orders/{order}/verify', [OrderController::class, 'verify'])->name('orders.verify');
+        Route::post('orders/{order}/decide', [OrderController::class, 'decide'])->name('orders.decide');
         Route::post('care-tasks/{task}/resolve', [CareTaskController::class, 'resolve'])->middleware('role:nurse,radiologist')->name('care-tasks.resolve');
         Route::get('cases/{case}', [CaseController::class, 'show'])->name('cases.show');
         Route::post('cases/{case}/facts', [CaseController::class, 'facts'])->name('cases.facts');

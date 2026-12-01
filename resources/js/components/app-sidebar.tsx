@@ -5,7 +5,7 @@ import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, Sid
 import { t, useT } from '@/lib/i18n';
 import { type NavItem, type SharedData } from '@/types';
 import { Link, usePage } from '@inertiajs/react';
-import { BookOpenCheck, ClipboardList, DatabaseZap, FileSignature, Folder, Home, QrCode, ScrollText, Settings2 } from 'lucide-react';
+import { BookOpenCheck, ClipboardList, DatabaseZap, FileInput, FileSignature, Folder, Home, QrCode, ScrollText, Settings2 } from 'lucide-react';
 import AppLogo from './app-logo';
 
 const footerNavItems = (): NavItem[] => [{ title: t('Project repository'), url: 'https://github.com/navesrdi/radcentria-navesrdi', icon: Folder }];
@@ -17,7 +17,10 @@ function navFor(role: string, aftersignEnabled: boolean): NavItem[] {
     if (role === 'patient') {
         return [{ title: t('My exam'), url: '/my', icon: Home }];
     }
-    const items: NavItem[] = [{ title: t('Worklist'), url: '/worklist', icon: ClipboardList }];
+    const items: NavItem[] = [
+        { title: t('Worklist'), url: '/worklist', icon: ClipboardList },
+        { title: t('Imaging orders'), url: '/orders', icon: FileInput },
+    ];
     if (role === 'nurse' || role === 'technologist') {
         items.push({ title: t('Scan Imaging Passport'), url: '/passport/scan', icon: QrCode });
     }

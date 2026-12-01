@@ -27,6 +27,8 @@ class EvidenceSeeder extends Seeder
             ->update(['category' => 'guideline', 'modality' => 'CT']);
         EvidenceSource::where('id', 'niddk-egfr-adults')->update(['category' => 'guideline']);
         EvidenceSource::whereIn('id', ['radiologyinfo-contrast', 'radiologyinfo-ct-abdomen'])->update(['category' => 'patient_education']);
+        $acrHead = (require database_path('migrations/2026_12_04_000100_create_imaging_orders.php'))::ACR_HEAD;
+        EvidenceSource::updateOrCreate(['id' => $acrHead['id']], $acrHead + ['accessed_on' => '2026-12-01', 'status' => 'DRAFT', 'reviewer' => null, 'url_status' => 'ok']);
         foreach (json_decode(file_get_contents(database_path('seeders/data/knowledge-sprint5.json')), true, flags: JSON_THROW_ON_ERROR) as $c) {
             EvidenceSource::updateOrCreate(['id' => $c['id']], $c + ['accessed_on' => '2026-12-01', 'status' => 'DRAFT', 'reviewer' => null, 'url_status' => 'ok']);
         }

@@ -3,6 +3,7 @@ import { AfterSignPanel, type AfterSignData } from '@/components/rc/case/aftersi
 import { AgentPanel } from '@/components/rc/case/agent-panel';
 import { ChangesSinceIntake, EscalationsAndDecisions } from '@/components/rc/case/decisions-panel';
 import { FactsPanel } from '@/components/rc/case/facts-panel';
+import { ReadinessPanel, type ReadinessRow } from '@/components/rc/case/readiness-panel';
 import { ScreeningPanel } from '@/components/rc/case/screening-panel';
 import { EvidenceCardView } from '@/components/rc/evidence-card';
 import { Panel } from '@/components/rc/fields';
@@ -50,6 +51,7 @@ interface Props {
     aftersign: AfterSignData | null;
     blockers: string[];
     reviewable: { key: string; ruleId: string; message: string }[];
+    readiness: ReadinessRow[];
     care: CareTimelineData;
     [key: string]: unknown;
 }
@@ -240,6 +242,7 @@ export default function CasePage() {
 
                 <CareTimeline data={p.care} />
                 <NextForYou actions={p.actions} blockers={p.blockers} care={p.care} roleLabel={auth.user.roleLabel} />
+                {p.readiness && <ReadinessPanel rows={p.readiness} />}
 
                 {p.case.modality === 'MR' && (
                     <section aria-labelledby="mri-link-h" className="rounded-xl border-2 border-sky-400 p-4">
