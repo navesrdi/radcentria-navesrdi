@@ -23,6 +23,8 @@ Legend: ✅ done and tested · 🟡 partial · ⏳ not started · ⛔ deferred.
 | 7 | Journey projection (signed ≠ released; follow-up not applicable), worklist (urgent before limit, real owner, no blocked suggestions), AfterSign concurrency, PT/ES offline extraction | ✅ | `Sprint5JourneyTest`, `Sprint5I18nTest` |
 | 8 | About RadCentria, verifiable version (`/version`), smoke with expected SHA | ✅ | `AboutTest`; smoke against the isolated server |
 | 9 | FHIR OperationOutcome / non-Bundle handling, R5 series modality, lint (Node scripts), live-AI script hardening | ✅ | `SiimFhirTest`; `npx eslint .` clean |
+| L | Landing storytelling: hero, original "Center of Care" SVG, five-stage journey tied to what is available / simulated / planned, Meet Marie, adaptable workflows with demo access, core capabilities, evidence & transparency with release id, creators + About | ✅ | E2E, a11y-check 66/66, ui/responsive checks, 3 languages, light/dark |
+| L | Language selector hardened: cookie written client-side first, server redirects to the current page (no Referer dependence, same-site paths only), full reload fallback if a dictionary chunk, the session or the request fails | ✅ | `scripts/lang-check.mjs` (18 checks, 1280 + 320 px, public/patient/staff, reload, role switch); production landing PASS; `Sprint5I18nTest` |
 | — | **Live SIIM FHIR test** (team key, 7 sequential requests per the official skill) | ✅ | 9 demo patients listed; Andy SIIM imported (isolated DB) |
 
 ## Validation (2026-12-01, real runs)

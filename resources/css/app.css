@@ -286,3 +286,18 @@ html.reduce-motion *::after {
 main#main {
     padding-bottom: 6rem;
 }
+
+/* Sprint 5: landing "Center of Care" — one slow, subtle rotation of Marie's ring; none with reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+    .center-ring {
+        animation: center-ring-spin 90s linear infinite;
+    }
+}
+html.reduce-motion .center-ring {
+    animation: none;
+}
+@keyframes center-ring-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}

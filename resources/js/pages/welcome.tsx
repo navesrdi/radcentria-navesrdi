@@ -1,5 +1,6 @@
 import AppLogoIcon from '@/components/app-logo-icon';
 import { DemoBanner } from '@/components/demo-banner';
+import { CenterOfCare } from '@/components/rc/center-of-care';
 import { DemoGuide } from '@/components/rc/demo-guide';
 import { MarieAvatar } from '@/components/rc/marie';
 import { AccessibilityButton, LanguageSelect } from '@/components/rc/preferences';
@@ -8,7 +9,24 @@ import { useT } from '@/lib/i18n';
 import { roleMeta } from '@/lib/roles';
 import { type Role, type SharedData } from '@/types';
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { ArrowRight, ClipboardCheck, FileSignature, FlaskConical, ScanLine, ShieldCheck, Stethoscope } from 'lucide-react';
+import {
+    ArrowDown,
+    ArrowRight,
+    BadgeCheck,
+    BookOpen,
+    ClipboardCheck,
+    FileSignature,
+    FlaskConical,
+    GitBranch,
+    HeartPulse,
+    QrCode,
+    Route,
+    ScanLine,
+    ShieldCheck,
+    Sparkles,
+    Stethoscope,
+    UsersRound,
+} from 'lucide-react';
 import { useState } from 'react';
 
 interface DemoUser {
@@ -43,42 +61,121 @@ interface WelcomeProps {
     institutions: DemoInstitution[];
     sandbox: SandboxInfo | null;
     repositoryUrl: string;
+    release: { version: string; commit: string | null };
     [key: string]: unknown;
 }
 
-/** The five journey stages that are implemented today (nothing here is a roadmap item). */
-const stages = [
+type Avail = 'now' | 'simulated' | 'planned';
+
+/** Five stages, each tied to what is actually available today (no roadmap item is shown as available). */
+const JOURNEY: { icon: typeof Route; title: string; body: string; features: { label: string; avail: Avail }[] }[] = [
     {
         icon: ClipboardCheck,
-        title: 'Patient preparation',
-        body: 'Pre-screening by chat or checklist before arrival, plain-language preparation and an Imaging Passport QR with no personal data.',
+        title: 'Before the exam',
+        body: 'Education, preparation, questions and step-by-step pre-screening at home; an Imaging Passport for arrival.',
+        features: [
+            { label: 'Step-by-step pre-screening', avail: 'now' },
+            { label: 'Marie on demand', avail: 'now' },
+            { label: 'Imaging Passport', avail: 'now' },
+        ],
+    },
+    {
+        icon: UsersRound,
+        title: 'Arrival & screening',
+        body: 'The nurse redeems the passport and verifies every answer with provenance; unknown is never treated as "no".',
+        features: [
+            { label: 'Nursing verification', avail: 'now' },
+            { label: 'Urgent-symptom alert', avail: 'now' },
+            { label: 'In-building wayfinding', avail: 'planned' },
+        ],
     },
     {
         icon: ShieldCheck,
-        title: 'Safety screening',
-        body: 'Deterministic CT iodinated-contrast rules (DRAFT), nursing verification with provenance, and an "I have symptoms now" alert that works without the AI.',
+        title: 'Protocol & safety',
+        body: 'Protocol compatibility, deterministic CT contrast and MRI safety rules, retrieved evidence and radiologist review.',
+        features: [
+            { label: 'Clinical readiness checks', avail: 'now' },
+            { label: 'MRI Safety Navigator', avail: 'now' },
+            { label: 'Evidence with sources', avail: 'now' },
+        ],
     },
     {
         icon: ScanLine,
-        title: 'Protocol intelligence',
-        body: 'Order-to-protocol compatibility checks, an approved protocol library and a central safety guard that blocks unsafe progression.',
-    },
-    {
-        icon: Stethoscope,
-        title: 'Radiologist oversight',
-        body: 'Escalations drafted by Marie and sent by a human; explicit, documented decisions; decisions go stale when new safety facts arrive.',
+        title: 'Imaging acquisition',
+        body: 'The team acts on the same versioned case; acquisition proceeds only after human decisions clear every blocker.',
+        features: [
+            { label: 'Escalations and explicit decisions', avail: 'now' },
+            { label: 'Acquisition step', avail: 'simulated' },
+        ],
     },
     {
         icon: FileSignature,
-        title: 'AfterSign and follow-up',
-        body: 'From the signed report to clinician-approved recommendations, acknowledged communication and tracked follow-up.',
+        title: 'After the report',
+        body: 'Clinician-approved communication of recommendations to the referring physician and the patient, with tracked follow-up.',
+        features: [
+            { label: 'AfterSign', avail: 'now' },
+            { label: 'Post-exam tasks', avail: 'now' },
+        ],
     },
 ];
 
+const CAPABILITIES: { icon: typeof Route; title: string; body: string }[] = [
+    {
+        icon: QrCode,
+        title: 'Imaging Passport',
+        body: 'Single-use handoff from home to the nursing desk, with an accessible code alternative to the QR.',
+    },
+    {
+        icon: Route,
+        title: 'Patient Journey',
+        body: 'Plain-language portal: one next step, step-by-step questions, three languages, accessibility settings.',
+    },
+    {
+        icon: BadgeCheck,
+        title: 'Clinical Readiness',
+        body: 'Every blocking finding is checked on its own; nothing proceeds until an authorized human resolves it.',
+    },
+    {
+        icon: HeartPulse,
+        title: 'CareLoop',
+        body: 'One care timeline, "what to do now" for each role and post-exam tasks keep the whole team on the same state.',
+    },
+    {
+        icon: Sparkles,
+        title: 'Evidence-grounded assistance',
+        body: 'Marie cites only sources retrieved for the answer, shows its origin and can abstain.',
+    },
+    {
+        icon: ScanLine,
+        title: 'MRI Safety Navigator',
+        body: 'Structured documentation and verification of implants and devices; it never assigns an MR status.',
+    },
+    {
+        icon: GitBranch,
+        title: 'Institutional workflows',
+        body: 'Configurable presets and toggles that can never disable safety gates; policy versioned per case.',
+    },
+    {
+        icon: FileSignature,
+        title: 'AfterSign',
+        body: 'From the signed report to approved communications and tracked follow-up, with mandatory human approval.',
+    },
+];
+
+function AvailChip({ avail }: { avail: Avail }) {
+    const t = useT();
+    const map = {
+        now: { text: 'Available', cls: 'bg-teal-50 text-teal-900 ring-teal-400 dark:bg-teal-950 dark:text-teal-100' },
+        simulated: { text: 'Simulated', cls: 'bg-amber-50 text-amber-950 ring-amber-400 dark:bg-amber-950 dark:text-amber-50' },
+        planned: { text: 'Planned', cls: 'bg-neutral-100 text-neutral-800 ring-neutral-300 dark:bg-neutral-800 dark:text-neutral-100' },
+    }[avail];
+    return <span className={`rounded px-1 py-px text-[10px] font-semibold ring-1 ${map.cls}`}>{t(map.text)}</span>;
+}
+
 export default function Welcome() {
     const t = useT();
-    const { auth, name, tagline } = usePage<SharedData>().props;
-    const { demoMode, institutions, sandbox, repositoryUrl } = usePage<WelcomeProps>().props;
+    const { auth, name } = usePage<SharedData>().props;
+    const { demoMode, institutions, sandbox, repositoryUrl, release } = usePage<WelcomeProps>().props;
     const [entering, setEntering] = useState<number | null>(null);
 
     const startSandbox = (institutionId: number, scenario: 'ct' | 'mri' = 'ct') => {
@@ -91,18 +188,26 @@ export default function Welcome() {
         router.post(route('demo.enter', userId), {}, { onFinish: () => setEntering(null) });
     };
 
+    const h2 = 'text-2xl font-semibold tracking-tight';
+
     return (
         <>
             <Head title={t('Intelligence at the Center of Imaging Care')} />
             <DemoBanner />
             <div className="bg-background text-foreground min-h-screen">
                 <header className="bg-brand-navy text-white">
-                    <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-5 sm:px-6">
+                    <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-4 sm:px-6">
                         <div className="flex items-center gap-2.5">
                             <AppLogoIcon className="size-8 text-teal-300" />
                             <span className="text-lg font-semibold tracking-tight">{name}</span>
                         </div>
                         <nav className="flex flex-wrap items-center gap-2 text-sm" aria-label={t('Site')}>
+                            <Link
+                                href={route('about')}
+                                className="hidden rounded-md px-2 py-1.5 text-white/80 hover:bg-white/10 hover:text-white sm:inline-block"
+                            >
+                                {t('About')}
+                            </Link>
                             <LanguageSelect tone="onDark" />
                             <AccessibilityButton tone="onDark" />
                             {auth.user ? (
@@ -117,131 +222,141 @@ export default function Welcome() {
                         </nav>
                     </div>
 
-                    <div className="mx-auto max-w-6xl px-4 pt-8 pb-16 sm:px-6 lg:pt-12 lg:pb-20">
-                        <p className="text-sm font-medium tracking-wide text-teal-300 uppercase">
-                            {t('Patient-centered · Radiologist-led · AI-assisted')}
-                        </p>
-                        <h1 className="mt-3 max-w-3xl text-3xl font-semibold tracking-tight text-balance sm:text-5xl">
-                            <span className="sr-only">{name}: </span>
-                            {t('Intelligence at the Center of Imaging Care')}
-                        </h1>
-                        <p className="mt-4 text-lg font-medium text-white sm:text-xl">{tagline}</p>
-                        <p className="mt-4 max-w-2xl text-base text-white/80">
-                            {t(
-                                'A patient-centered care platform that connects patients, nurses, technologists, radiologists and referring physicians along one shared imaging journey, with Marie, an AI assistant that shows its sources and never decides for a clinician.',
-                            )}
-                        </p>
+                    {/* 1. Hero + 2. Center of Care: the value proposition in one screen */}
+                    <div className="mx-auto grid max-w-6xl items-center gap-8 px-4 pt-6 pb-14 sm:px-6 lg:grid-cols-[1.15fr_1fr] lg:pt-10 lg:pb-16">
+                        <div>
+                            <h1 className="text-3xl font-semibold tracking-tight text-balance sm:text-5xl">
+                                <span className="sr-only">{name}: </span>
+                                {t('Intelligence at the Center of Imaging Care.')}
+                            </h1>
+                            <p className="mt-4 max-w-2xl text-base text-white/85 sm:text-lg">
+                                {t(
+                                    'From preparation to follow-up, connecting patients, healthcare professionals, and evidence-based intelligence throughout the imaging journey.',
+                                )}
+                            </p>
+                            <p className="mt-4 text-lg font-semibold text-teal-300 sm:text-xl">
+                                {t('One patient. One journey. One connected care team.')}
+                            </p>
+                            <div className="mt-6 flex flex-wrap gap-3">
+                                <a
+                                    href="#journey"
+                                    className="bg-brand-teal inline-flex min-h-11 items-center gap-1.5 rounded-md px-4 text-sm font-semibold text-white hover:opacity-90"
+                                >
+                                    {t('Explore the patient journey')} <ArrowDown className="size-4" aria-hidden />
+                                </a>
+                                {demoMode && (
+                                    <a
+                                        href="#demo"
+                                        className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-white/40 px-4 text-sm font-semibold text-white hover:bg-white/10"
+                                    >
+                                        <FlaskConical className="size-4" aria-hidden /> {t('Try the live demo')}
+                                    </a>
+                                )}
+                            </div>
+                        </div>
+                        <section aria-labelledby="center-heading" className="rounded-2xl bg-white/[0.04] p-2 text-white">
+                            <h2 id="center-heading" className="sr-only">
+                                {t('Center of Care')}
+                            </h2>
+                            <CenterOfCare className="mx-auto w-full max-w-[26rem]" />
+                            <p className="mt-1 px-2 pb-2 text-center text-sm text-white/80">
+                                {t(
+                                    'The patient stays at the center of the experience; the radiologist leads clinical decisions; Marie assists every role.',
+                                )}
+                            </p>
+                        </section>
                     </div>
                 </header>
 
-                <main id="main" className="mx-auto max-w-6xl px-4 sm:px-6">
-                    {demoMode && institutions.length > 0 && (
-                        <section aria-labelledby="demo-heading" className="bg-card -mt-8 rounded-xl border p-4 shadow-sm sm:p-6 lg:p-8">
-                            <h2 id="demo-heading" className="text-xl font-semibold">
-                                {t('Try it in 3 minutes: follow one synthetic patient')}
-                            </h2>
-                            <ol className="text-muted-foreground mt-2 grid gap-1 text-sm sm:grid-cols-3">
-                                <li>
-                                    <strong className="text-foreground">1.</strong> {t('Start a fresh sandbox case: you become the patient.')}
-                                </li>
-                                <li>
-                                    <strong className="text-foreground">2.</strong> {t('Open the guide (bottom right) and follow the steps.')}
-                                </li>
-                                <li>
-                                    <strong className="text-foreground">3.</strong> {t('Switch roles in one click; your case comes with you.')}
-                                </li>
-                            </ol>
-                            <p className="text-muted-foreground mt-2 text-sm">
-                                {t('No sign-up. Each role sees only what it is allowed to see; permissions are enforced on the server.')}
-                            </p>
-                            {sandbox && (
-                                <div
-                                    id="sandbox-team"
-                                    className="mt-4 rounded-lg border border-teal-300 bg-teal-50/60 p-4 dark:border-teal-800 dark:bg-teal-950/40"
-                                >
-                                    <p className="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-teal-950 dark:text-teal-50">
-                                        <FlaskConical className="size-4" aria-hidden />{' '}
-                                        {t('Your private sandbox · :institution · case :reference', {
-                                            institution: sandbox.institution,
-                                            reference: sandbox.reference,
-                                        })}
-                                    </p>
-                                    <p className="mt-1 text-sm text-teal-950/80 dark:text-teal-50/80">
-                                        {t(
-                                            'These synthetic identities exist only for you. Other visitors cannot see your case or enter as your team.',
-                                        )}
-                                    </p>
-                                    <ul className="mt-3 grid gap-2 sm:grid-cols-2">
-                                        {sandbox.users.map((u) => {
-                                            const meta = roleMeta[u.role];
-                                            const Icon = meta.icon;
-                                            return (
-                                                <li key={u.id}>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => enter(u.id)}
-                                                        disabled={entering !== null}
-                                                        className="bg-card hover:bg-accent flex w-full items-center gap-2 rounded-md border px-3 py-2 text-left text-sm disabled:opacity-60"
-                                                    >
-                                                        <Icon className="size-4 shrink-0 text-teal-800 dark:text-teal-300" aria-hidden="true" />
-                                                        <span className="min-w-0 flex-1 truncate">
-                                                            <span className="font-medium">{u.roleLabel}</span>{' '}
-                                                            <span className="text-muted-foreground">· {u.name}</span>
-                                                        </span>
-                                                        <span className="text-xs font-medium text-teal-800 dark:text-teal-300">
-                                                            {entering === u.id ? t('Entering…') : t('Enter')}
-                                                        </span>
-                                                    </button>
-                                                </li>
-                                            );
-                                        })}
+                <main id="main" className="mx-auto max-w-6xl space-y-16 px-4 py-12 sm:px-6">
+                    {/* 3. The complete imaging journey */}
+                    <section id="journey" aria-labelledby="journey-heading" className="scroll-mt-6">
+                        <h2 id="journey-heading" className={h2}>
+                            {t('The complete imaging journey')}
+                        </h2>
+                        <ol className="relative mt-6 space-y-5 border-l-2 border-teal-600/40 pl-6 lg:grid lg:grid-cols-5 lg:gap-4 lg:space-y-0 lg:border-t-2 lg:border-l-0 lg:pt-6 lg:pl-0">
+                            {JOURNEY.map((s, i) => (
+                                <li key={s.title} className="relative">
+                                    <span
+                                        aria-hidden
+                                        className="bg-brand-teal absolute top-1 -left-[33px] flex size-4 items-center justify-center rounded-full ring-4 ring-[var(--background)] lg:-top-[33px] lg:left-0"
+                                    />
+                                    <p className="text-muted-foreground text-xs font-semibold">{t('Step :n', { n: i + 1 })}</p>
+                                    <h3 className="mt-1 flex items-center gap-1.5 font-semibold">
+                                        <s.icon className="text-brand-teal size-5 shrink-0 dark:text-teal-300" aria-hidden /> {t(s.title)}
+                                    </h3>
+                                    <p className="text-muted-foreground mt-1 text-sm">{t(s.body)}</p>
+                                    <ul className="mt-2 space-y-1 text-xs">
+                                        {s.features.map((f) => (
+                                            <li key={f.label} className="flex flex-wrap items-center gap-1.5">
+                                                <AvailChip avail={f.avail} /> {t(f.label)}
+                                            </li>
+                                        ))}
                                     </ul>
-                                </div>
-                            )}
+                                </li>
+                            ))}
+                        </ol>
+                    </section>
 
-                            <p className="text-muted-foreground mt-4 text-xs">
+                    {/* 4. Meet Marie */}
+                    <section aria-labelledby="marie-heading" className="bg-card grid gap-6 rounded-2xl border p-6 sm:grid-cols-[auto_1fr] sm:p-8">
+                        <MarieAvatar size={72} />
+                        <div>
+                            <h2 id="marie-heading" className={h2}>
+                                {t('Meet Marie')}
+                            </h2>
+                            <p className="mt-2">
                                 {t(
-                                    'Illustrative, configurable workflow examples, not claims that every institution in either country follows the same process. Both run on the same code.',
+                                    'One AI assistant across the whole journey, adapted to each person: plain guidance for patients, screening support for nurses, protocol context for technologists, evidence for radiologists and follow-up drafts after the report.',
                                 )}
                             </p>
-                            <div className="mt-3 grid gap-6 lg:grid-cols-2">
-                                {institutions.map((inst) => (
-                                    <div key={inst.id} className="min-w-0 rounded-lg border">
-                                        <div className="border-b p-4">
-                                            <div className="flex flex-wrap items-center justify-between gap-2">
-                                                <div className="min-w-0">
-                                                    <h3 className="font-semibold">{inst.name}</h3>
-                                                    <p className="text-muted-foreground text-xs">{inst.exampleLabel}</p>
-                                                </div>
-                                                <span className="bg-accent text-accent-foreground rounded-full px-2.5 py-0.5 text-xs font-medium">
-                                                    {inst.preset === 'physician_first' ? t('Physician-first preset') : t('Standing-protocol preset')}
-                                                </span>
-                                            </div>
-                                            <p className="text-muted-foreground mt-1 text-sm">{inst.presetSummary}</p>
-                                            <button
-                                                type="button"
-                                                onClick={() => startSandbox(inst.id)}
-                                                disabled={entering !== null}
-                                                className="bg-brand-teal mt-3 inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium text-white hover:opacity-90 disabled:opacity-60"
-                                            >
-                                                <FlaskConical className="size-4" aria-hidden />
-                                                {entering === -inst.id ? t('Creating…') : t('Start a fresh sandbox case')}
-                                            </button>{' '}
-                                            <button
-                                                type="button"
-                                                onClick={() => startSandbox(inst.id, 'mri')}
-                                                disabled={entering !== null}
-                                                className="border-brand-teal text-brand-teal mt-3 inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-teal-50 disabled:opacity-60 dark:text-teal-300 dark:hover:bg-teal-950"
-                                            >
-                                                <FlaskConical className="size-4" aria-hidden />
-                                                {entering === -inst.id - 100000 ? t('Creating…') : t('MRI safety sandbox (implant)')}
-                                            </button>
-                                        </div>
-                                        <p className="text-muted-foreground px-4 pt-3 text-xs font-medium">
-                                            {t('Shared team (seeded example cases)')}
+                            <p className="mt-2 font-medium">
+                                {t(
+                                    'Marie never replaces human clinical decisions: she never clears, approves, signs or decides, and every answer shows where it came from.',
+                                )}
+                            </p>
+                            <p className="text-muted-foreground mt-2 text-sm">
+                                {t('Named in tribute to Marie Skłodowska-Curie. Marie is software, not a person or a clinician.')}
+                            </p>
+                        </div>
+                    </section>
+
+                    {/* 5. One platform, adaptable workflows (+ immediate demo access) */}
+                    {demoMode && institutions.length > 0 && (
+                        <section id="demo" aria-labelledby="demo-heading" className="scroll-mt-6">
+                            <h2 id="demo-heading" className={h2}>
+                                {t('One platform, adaptable workflows')}
+                            </h2>
+                            <p className="text-muted-foreground mt-2 max-w-3xl text-sm">
+                                {t(
+                                    'Two example configurations run on the same code: a US-style physician-first workflow and a Brazil-style standing-protocol workflow. They illustrate how institutions differ; they do not represent every practice in either country.',
+                                )}
+                            </p>
+                            <p className="text-muted-foreground mt-1 text-sm">
+                                {t(
+                                    'Try it in 3 minutes: start a private sandbox case (you become the patient) and follow the guide. No sign-up; permissions are enforced on the server.',
+                                )}
+                            </p>
+                            <div className="mt-4">
+                                {sandbox && (
+                                    <div
+                                        id="sandbox-team"
+                                        className="mt-4 rounded-lg border border-teal-300 bg-teal-50/60 p-4 dark:border-teal-800 dark:bg-teal-950/40"
+                                    >
+                                        <p className="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-teal-950 dark:text-teal-50">
+                                            <FlaskConical className="size-4" aria-hidden />{' '}
+                                            {t('Your private sandbox · :institution · case :reference', {
+                                                institution: sandbox.institution,
+                                                reference: sandbox.reference,
+                                            })}
                                         </p>
-                                        <ul className="divide-y">
-                                            {inst.users.map((u) => {
+                                        <p className="mt-1 text-sm text-teal-950/80 dark:text-teal-50/80">
+                                            {t(
+                                                'These synthetic identities exist only for you. Other visitors cannot see your case or enter as your team.',
+                                            )}
+                                        </p>
+                                        <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+                                            {sandbox.users.map((u) => {
                                                 const meta = roleMeta[u.role];
                                                 const Icon = meta.icon;
                                                 return (
@@ -250,24 +365,15 @@ export default function Welcome() {
                                                             type="button"
                                                             onClick={() => enter(u.id)}
                                                             disabled={entering !== null}
-                                                            className="group hover:bg-accent/60 flex w-full items-center gap-3 px-4 py-3 text-left transition-colors disabled:opacity-60"
+                                                            className="bg-card hover:bg-accent flex w-full items-center gap-2 rounded-md border px-3 py-2 text-left text-sm disabled:opacity-60"
                                                         >
-                                                            <span className="bg-brand-navy flex size-9 shrink-0 items-center justify-center rounded-md text-teal-300">
-                                                                <Icon className="size-4.5" aria-hidden="true" />
+                                                            <Icon className="size-4 shrink-0 text-teal-800 dark:text-teal-300" aria-hidden="true" />
+                                                            <span className="min-w-0 flex-1 truncate">
+                                                                <span className="font-medium">{u.roleLabel}</span>{' '}
+                                                                <span className="text-muted-foreground">· {u.name}</span>
                                                             </span>
-                                                            <span className="min-w-0 flex-1">
-                                                                <span className="block text-sm font-medium">
-                                                                    {u.roleLabel}{' '}
-                                                                    <span className="text-muted-foreground font-normal">· {u.name}</span>
-                                                                </span>
-                                                                <span className="text-muted-foreground block text-xs">{t(meta.blurb)}</span>
-                                                            </span>
-                                                            <span className="text-brand-teal flex shrink-0 items-center gap-1 text-xs font-medium dark:text-teal-300">
+                                                            <span className="text-xs font-medium text-teal-800 dark:text-teal-300">
                                                                 {entering === u.id ? t('Entering…') : t('Enter')}
-                                                                <ArrowRight
-                                                                    className="size-3.5 transition-transform group-hover:translate-x-0.5"
-                                                                    aria-hidden="true"
-                                                                />
                                                             </span>
                                                         </button>
                                                     </li>
@@ -275,51 +381,181 @@ export default function Welcome() {
                                             })}
                                         </ul>
                                     </div>
-                                ))}
+                                )}
+                                <div className="mt-3 grid gap-6 lg:grid-cols-2">
+                                    {institutions.map((inst) => (
+                                        <div key={inst.id} className="min-w-0 rounded-lg border">
+                                            <div className="border-b p-4">
+                                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                                    <div className="min-w-0">
+                                                        <h3 className="font-semibold">{inst.name}</h3>
+                                                        <p className="text-muted-foreground text-xs">{inst.exampleLabel}</p>
+                                                    </div>
+                                                    <span className="bg-accent text-accent-foreground rounded-full px-2.5 py-0.5 text-xs font-medium">
+                                                        {inst.preset === 'physician_first'
+                                                            ? t('Physician-first preset')
+                                                            : t('Standing-protocol preset')}
+                                                    </span>
+                                                </div>
+                                                <p className="text-muted-foreground mt-1 text-sm">{inst.presetSummary}</p>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => startSandbox(inst.id)}
+                                                    disabled={entering !== null}
+                                                    className="bg-brand-teal mt-3 inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium text-white hover:opacity-90 disabled:opacity-60"
+                                                >
+                                                    <FlaskConical className="size-4" aria-hidden />
+                                                    {entering === -inst.id ? t('Creating…') : t('Start a fresh sandbox case')}
+                                                </button>{' '}
+                                                <button
+                                                    type="button"
+                                                    onClick={() => startSandbox(inst.id, 'mri')}
+                                                    disabled={entering !== null}
+                                                    className="border-brand-teal text-brand-teal mt-3 inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-teal-50 disabled:opacity-60 dark:text-teal-300 dark:hover:bg-teal-950"
+                                                >
+                                                    <FlaskConical className="size-4" aria-hidden />
+                                                    {entering === -inst.id - 100000 ? t('Creating…') : t('MRI safety sandbox (implant)')}
+                                                </button>
+                                            </div>
+                                            <p className="text-muted-foreground px-4 pt-3 text-xs font-medium">
+                                                {t('Shared team (seeded example cases)')}
+                                            </p>
+                                            <ul className="divide-y">
+                                                {inst.users.map((u) => {
+                                                    const meta = roleMeta[u.role];
+                                                    const Icon = meta.icon;
+                                                    return (
+                                                        <li key={u.id}>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => enter(u.id)}
+                                                                disabled={entering !== null}
+                                                                className="group hover:bg-accent/60 flex w-full items-center gap-3 px-4 py-3 text-left transition-colors disabled:opacity-60"
+                                                            >
+                                                                <span className="bg-brand-navy flex size-9 shrink-0 items-center justify-center rounded-md text-teal-300">
+                                                                    <Icon className="size-4.5" aria-hidden="true" />
+                                                                </span>
+                                                                <span className="min-w-0 flex-1">
+                                                                    <span className="block text-sm font-medium">
+                                                                        {u.roleLabel}{' '}
+                                                                        <span className="text-muted-foreground font-normal">· {u.name}</span>
+                                                                    </span>
+                                                                    <span className="text-muted-foreground block text-xs">{t(meta.blurb)}</span>
+                                                                </span>
+                                                                <span className="text-brand-teal flex shrink-0 items-center gap-1 text-xs font-medium dark:text-teal-300">
+                                                                    {entering === u.id ? t('Entering…') : t('Enter')}
+                                                                    <ArrowRight
+                                                                        className="size-3.5 transition-transform group-hover:translate-x-0.5"
+                                                                        aria-hidden="true"
+                                                                    />
+                                                                </span>
+                                                            </button>
+                                                        </li>
+                                                    );
+                                                })}
+                                            </ul>
+                                        </div>
+                                    ))}
+                                </div>
                             </div>
                         </section>
                     )}
 
-                    <section aria-labelledby="journey-heading" className="py-12">
-                        <h2 id="journey-heading" className="text-xl font-semibold">
-                            {t('One journey, five connected stages, all working today')}
+                    {/* 6. Core capabilities */}
+                    <section aria-labelledby="cap-heading">
+                        <h2 id="cap-heading" className={h2}>
+                            {t('Core capabilities')}
                         </h2>
-                        <ol className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-                            {stages.map((s, i) => (
-                                <li key={s.title} className="bg-card rounded-lg border p-4">
-                                    <p className="text-muted-foreground text-xs font-semibold">{t('Step :n', { n: i + 1 })}</p>
-                                    <s.icon className="text-brand-teal mt-2 size-6 dark:text-teal-300" aria-hidden="true" />
-                                    <h3 className="mt-2 font-semibold">{t(s.title)}</h3>
-                                    <p className="text-muted-foreground mt-1 text-sm">{t(s.body)}</p>
+                        <ul className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                            {CAPABILITIES.map((c) => (
+                                <li key={c.title} className="bg-card rounded-xl border p-4">
+                                    <c.icon className="text-brand-teal size-5 dark:text-teal-300" aria-hidden />
+                                    <h3 className="mt-2 font-semibold">{t(c.title)}</h3>
+                                    <p className="text-muted-foreground mt-1 text-sm">{t(c.body)}</p>
                                 </li>
                             ))}
-                        </ol>
-                        <p className="text-muted-foreground mt-3 text-xs">
-                            {t('Not yet available: MRI safety screening and multimodality technical guidance (planned; see the README).')}
-                        </p>
+                        </ul>
                     </section>
 
-                    <section
-                        aria-labelledby="marie-heading"
-                        className="bg-card mb-12 flex flex-col gap-4 rounded-xl border p-5 sm:flex-row sm:items-start"
-                    >
-                        <MarieAvatar size={56} />
-                        <div>
-                            <h2 id="marie-heading" className="text-lg font-semibold">
-                                {t('Meet Marie')}
+                    {/* 7. Evidence & transparency + 8. Meet the creators */}
+                    <div className="grid gap-6 lg:grid-cols-2">
+                        <section aria-labelledby="ev-heading" className="rounded-2xl border-2 border-amber-400 p-6">
+                            <h2 id="ev-heading" className="flex items-center gap-2 text-xl font-semibold">
+                                <BookOpen className="size-5" aria-hidden /> {t('Evidence & transparency')}
                             </h2>
-                            <p className="text-muted-foreground mt-1 text-sm">
+                            <ul className="mt-3 space-y-2 text-sm">
+                                <li>
+                                    <a
+                                        href={`${repositoryUrl}#test-results-real-runs-2026-12-01-sprint-50`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="text-brand-teal font-medium underline dark:text-teal-300"
+                                    >
+                                        {t('Technical evidence: real test results')}
+                                    </a>
+                                </li>
+                                <li>
+                                    <a
+                                        href={`${repositoryUrl}#known-limitations`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="text-brand-teal font-medium underline dark:text-teal-300"
+                                    >
+                                        {t('Known limitations')}
+                                    </a>
+                                </li>
+                                <li>
+                                    <Link href={route('about')} className="text-brand-teal font-medium underline dark:text-teal-300">
+                                        {t('What is implemented, experimental or planned')}
+                                    </Link>
+                                </li>
+                            </ul>
+                            <p className="text-muted-foreground mt-3 text-xs">
                                 {t(
-                                    "Marie is RadCentria's AI assistant, named in tribute to Marie Skłodowska-Curie's legacy of bringing science and radiology closer to patients. Marie is software, not a person or a clinician.",
+                                    'Research prototype with synthetic data. Not a medical device; not clinically validated. Clinical rules and content are DRAFT until reviewed.',
                                 )}
                             </p>
-                            <p className="text-muted-foreground mt-1 text-sm">
-                                {t(
-                                    "One assistant follows the whole journey and adapts to each role, within that role's permissions. Clinical status comes from deterministic rules and authorized people; Marie explains, cites retrieved sources and drafts. She never clears, approves or decides.",
+                            <p className="text-muted-foreground mt-1 text-xs">
+                                {t('Version')} {release.version}
+                                {release.commit && (
+                                    <>
+                                        {' '}
+                                        · {t('commit')} <code>{release.commit.slice(0, 12)}</code>
+                                    </>
                                 )}
                             </p>
-                        </div>
-                    </section>
+                        </section>
+
+                        <section aria-labelledby="creators-heading" className="bg-card rounded-2xl border p-6">
+                            <h2 id="creators-heading" className="flex items-center gap-2 text-xl font-semibold">
+                                <Stethoscope className="size-5" aria-hidden /> {t('Meet the Creators')}
+                            </h2>
+                            <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+                                {CREATORS.map((c) => (
+                                    <li key={c.name} className="flex items-start gap-3">
+                                        <span
+                                            aria-hidden
+                                            className="bg-brand-navy flex size-11 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-white"
+                                        >
+                                            {c.initials}
+                                        </span>
+                                        <span>
+                                            <span className="block text-sm font-semibold">
+                                                {c.name}, {c.credentials}
+                                            </span>
+                                            <span className="text-muted-foreground block text-xs">{t(c.roles)}</span>
+                                        </span>
+                                    </li>
+                                ))}
+                            </ul>
+                            <Link
+                                href={route('about')}
+                                className="text-brand-teal mt-4 inline-flex items-center gap-1 text-sm font-medium underline dark:text-teal-300"
+                            >
+                                {t('About RadCentria')} <ArrowRight className="size-4" aria-hidden />
+                            </Link>
+                        </section>
+                    </div>
                 </main>
 
                 <footer className="border-t">

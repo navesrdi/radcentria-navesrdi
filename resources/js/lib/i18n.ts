@@ -69,7 +69,39 @@ export function useLocale(): Locale {
 }
 
 /** Switch language: preload the dictionary, persist on the server (cookie / own account), re-render. */
+/**
+ * Switch language robustly (Sprint 5): the per-browser cookie is written first (so even a failed request keeps
+ * the choice), the server redirects back to THIS page (no dependence on the Referer header, which some pages
+ * suppress), and any failure — a dictionary chunk missing after a deploy, an expired session, a network error —
+ * falls back to a full reload, which renders the page server-side in the new language.
+ */
 export async function switchLocale(l: Locale): Promise<void> {
-    await loadLocale(l);
-    router.post(route('locale.update'), { locale: l }, { preserveScroll: true, preserveState: true });
+    if (typeof document !== 'undefined') {
+        const secure = window.location.protocol === 'https:' ? '; secure' : '';
+        document.cookie = `rc_locale=${l}; path=/; max-age=31536000; samesite=lax${secure}`;
+    }
+    try {
+        await loadLocale(l);
+    } catch {
+        window.location.reload();
+        return;
+    }
+    const redirect = window.location.pathname + window.location.search;
+    let confirmed = false;
+    router.post(
+        route('locale.update'),
+        { locale: l, redirect },
+        {
+            preserveScroll: true,
+            preserveState: true,
+            // Confirmed only when the server answered with the new locale; anything else reloads the page.
+            onSuccess: (page) => {
+                confirmed = (page.props as { locale?: string }).locale === l;
+                if (confirmed) setActiveLocale(l);
+            },
+            onFinish: () => {
+                if (!confirmed) window.location.reload();
+            },
+        },
+    );
 }

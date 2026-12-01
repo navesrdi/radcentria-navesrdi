@@ -16,12 +16,21 @@ class LocaleController extends Controller
      */
     public function update(Request $request): RedirectResponse
     {
-        $data = $request->validate(['locale' => ['required', 'string', Rule::in(array_keys(Locale::SUPPORTED))]]);
+        $data = $request->validate([
+            'locale' => ['required', 'string', Rule::in(array_keys(Locale::SUPPORTED))],
+            'redirect' => ['nullable', 'string', 'max:500'],
+        ]);
         $user = $request->user();
         if ($user && ! $user->is_demo) {
             $user->forceFill(['locale' => $data['locale']])->save();
         }
         Cookie::queue(Cookie::make(Locale::COOKIE, $data['locale'], 60 * 24 * 365, httpOnly: false, sameSite: 'lax'));
+
+        // Back to the page the visitor was on (sent by the client), never to another host: only a same-site path.
+        $to = (string) ($data['redirect'] ?? '');
+        if ($to !== '' && str_starts_with($to, '/') && ! str_starts_with($to, '//') && ! str_contains($to, '\\') && ! preg_match('/[\r\n]/', $to)) {
+            return redirect($to);
+        }
 
         return back();
     }

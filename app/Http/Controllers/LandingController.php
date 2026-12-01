@@ -4,8 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Domain\Demo\Sandbox;
 use App\Enums\Role;
-use Illuminate\Http\Request;
 use App\Models\Institution;
+use App\Support\Release;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -64,6 +65,7 @@ class LandingController extends Controller
             'demoMode' => $demoMode,
             'institutions' => $institutions,
             'sandbox' => $sandbox,
+            'release' => Release::info(),
             'repositoryUrl' => config('radcentria.repository_url'),
         ]);
     }

@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\AfterSign\RecommendationExtractor;
+use App\Support\Release;
 
 beforeEach(fn () => seedDemo());
 
@@ -33,4 +34,16 @@ it('shows exam names and the evidence rule messages in the visitor language', fu
         ->assertInertia(fn ($p) => $p->where('case.examName', 'TC de abdome e pelve com contraste intravenoso'));
     $this->withUnencryptedCookie('rc_locale', 'es-419')->actingAs(demoUser('demo-sp', 'radiologist'))->get(route('evidence'))
         ->assertInertia(fn ($p) => $p->where('ruleset.rules', fn ($rules) => collect($rules)->firstWhere('id', 'scope.exam')['message'] === 'Este conjunto de reglas cubre solo TC con contraste yodado IV.'));
+});
+
+it('switches language back to the same page without relying on the Referer, and never redirects off-site', function () {
+    $this->post(route('locale.update'), ['locale' => 'pt-BR', 'redirect' => '/about'])->assertRedirect('/about')->assertCookie('rc_locale', 'pt-BR', false);
+    foreach (['//evil.example/x', 'https://evil.example', '/\evil.example', "/ok\r\nLocation: https://evil.example"] as $bad) {
+        $r = $this->post(route('locale.update'), ['locale' => 'es-419', 'redirect' => $bad]);
+        expect($r->headers->get('Location'))->not->toContain('evil.example');
+    }
+});
+
+it('gives the landing page the release identification and keeps the demo entries', function () {
+    $this->get('/')->assertOk()->assertInertia(fn ($p) => $p->component('welcome')->where('release.version', Release::VERSION)->has('institutions', 2));
 });
