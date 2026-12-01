@@ -1,0 +1,167 @@
+import { router, usePage } from '@inertiajs/react';
+import { Check, ChevronDown, Compass, ExternalLink, FlaskConical, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+
+interface GuideStep {
+    key: string;
+    title: string;
+    detail: string;
+    done?: boolean;
+    role: string | null;
+    roleLabel: string | null;
+    userId: number | null;
+    path: string | null;
+}
+
+interface Guide {
+    institution: { id: number; name: string; presetLabel: string };
+    otherInstitution: { id: number; name: string; presetLabel: string } | null;
+    caseId: number | null;
+    caseState: string | null;
+    steps: GuideStep[];
+    current: number | null;
+    extras: GuideStep[];
+}
+
+/** Floating guided-demo panel for judges: follows the visitor's own sandbox case with one-click deep links. */
+export function DemoGuide() {
+    const { demoGuide: guide } = usePage<{ demoGuide: Guide | null }>().props;
+    const [open, setOpen] = useState(false);
+    const [busy, setBusy] = useState(false);
+
+    useEffect(() => {
+        const stored = localStorage.getItem('demo-guide-open');
+        setOpen(stored === null ? window.innerWidth >= 1024 : stored === 'true');
+    }, []);
+    const toggle = (v: boolean) => {
+        setOpen(v);
+        localStorage.setItem('demo-guide-open', String(v));
+    };
+
+    if (!guide) return null;
+
+    const startSandbox = (institutionId: number) => {
+        setBusy(true);
+        router.post(route('demo.sandbox'), { institution_id: institutionId }, { onFinish: () => setBusy(false) });
+    };
+    const go = (s: GuideStep) => {
+        if (s.key === 'sandbox') {
+            if (!guide.caseId) startSandbox(guide.institution.id);
+            return;
+        }
+        if (!s.userId) return;
+        setBusy(true);
+        router.post(route('demo.enter', s.userId), { case_id: guide.caseId, redirect: s.path }, { onFinish: () => setBusy(false) });
+    };
+
+    if (!open) {
+        return (
+            <button
+                type="button"
+                onClick={() => toggle(true)}
+                className="bg-brand-navy fixed right-4 bottom-4 z-50 flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold text-white shadow-lg hover:opacity-90 focus-visible:ring-2 focus-visible:ring-teal-400 focus-visible:outline-none"
+            >
+                <Compass className="size-4 text-teal-300" aria-hidden /> Judge guide
+            </button>
+        );
+    }
+
+    return (
+        <aside
+            aria-label="Guided demo"
+            className="fixed right-4 bottom-4 z-50 flex max-h-[80vh] w-[min(92vw,360px)] flex-col overflow-hidden rounded-xl border bg-white text-sm shadow-2xl dark:bg-neutral-900"
+        >
+            <div className="bg-brand-navy flex items-center justify-between px-3 py-2 text-white">
+                <p className="flex items-center gap-1.5 font-semibold">
+                    <Compass className="size-4 text-teal-300" aria-hidden /> Judge guide
+                </p>
+                <button type="button" onClick={() => toggle(false)} aria-label="Minimize guide" className="opacity-80 hover:opacity-100">
+                    <ChevronDown className="size-4" />
+                </button>
+            </div>
+            <div className="overflow-auto p-3">
+                <p className="text-muted-foreground text-xs">
+                    {guide.institution.name} · {guide.institution.presetLabel}
+                    {guide.caseId ? (
+                        <>
+                            {' '}
+                            · your case #{guide.caseId}: <span className="text-foreground font-medium">{guide.caseState}</span>
+                        </>
+                    ) : null}
+                </p>
+                <ol className="mt-2 space-y-2">
+                    {guide.steps.map((s, i) => {
+                        const isCurrent = guide.current === i;
+                        const canGo = s.key === 'sandbox' ? !guide.caseId : !!s.userId && !!guide.caseId;
+                        return (
+                            <li
+                                key={s.key}
+                                aria-current={isCurrent ? 'step' : undefined}
+                                className={`rounded-lg border p-2 ${isCurrent ? 'border-teal-500 bg-teal-50/70 dark:bg-teal-950/40' : ''}`}
+                            >
+                                <div className="flex items-start gap-2">
+                                    <span
+                                        className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
+                                            s.done ? 'bg-brand-teal text-white' : isCurrent ? 'border-brand-teal text-brand-teal border-2' : 'border text-neutral-400'
+                                        }`}
+                                    >
+                                        {s.done ? <Check className="size-3" aria-hidden /> : i + 1}
+                                        <span className="sr-only">{s.done ? 'done' : isCurrent ? 'current step' : 'upcoming'}</span>
+                                    </span>
+                                    <div className="min-w-0 flex-1">
+                                        <p className={`leading-snug font-medium ${s.done ? 'text-muted-foreground' : ''}`}>{s.title}</p>
+                                        {isCurrent && <p className="text-muted-foreground mt-0.5 text-xs">{s.detail}</p>}
+                                        {isCurrent && canGo && (
+                                            <button
+                                                type="button"
+                                                disabled={busy}
+                                                onClick={() => go(s)}
+                                                className="bg-brand-teal mt-1.5 inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-60"
+                                            >
+                                                {s.key === 'sandbox' ? (
+                                                    <>
+                                                        <FlaskConical className="size-3.5" aria-hidden /> Start sandbox
+                                                    </>
+                                                ) : (
+                                                    <>Open as {s.roleLabel}</>
+                                                )}
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+                            </li>
+                        );
+                    })}
+                </ol>
+                {guide.current === null && guide.caseId && <p className="mt-2 rounded-md bg-teal-50 p-2 text-xs text-teal-900 dark:bg-teal-950 dark:text-teal-100">Journey complete. Try the other workflow preset below.</p>}
+
+                <p className="mt-3 text-xs font-semibold tracking-wide text-neutral-500 uppercase">Also try</p>
+                <ul className="mt-1 space-y-1">
+                    {guide.extras.map((x) => (
+                        <li key={x.key}>
+                            <button type="button" disabled={busy || !x.userId} onClick={() => go(x)} className="flex w-full items-start gap-1.5 rounded px-1 py-1 text-left text-xs hover:bg-neutral-50 disabled:opacity-50 dark:hover:bg-neutral-800">
+                                <ExternalLink className="text-brand-teal mt-0.5 size-3.5 shrink-0" aria-hidden />
+                                <span>
+                                    <span className="font-medium">{x.title}</span> <span className="text-muted-foreground">— {x.detail}</span>
+                                </span>
+                            </button>
+                        </li>
+                    ))}
+                    {guide.otherInstitution && (
+                        <li>
+                            <button type="button" disabled={busy} onClick={() => startSandbox(guide.otherInstitution!.id)} className="flex w-full items-start gap-1.5 rounded px-1 py-1 text-left text-xs hover:bg-neutral-50 disabled:opacity-50 dark:hover:bg-neutral-800">
+                                <FlaskConical className="text-brand-teal mt-0.5 size-3.5 shrink-0" aria-hidden />
+                                <span>
+                                    <span className="font-medium">New sandbox at {guide.otherInstitution.name}</span> <span className="text-muted-foreground">— {guide.otherInstitution.presetLabel}</span>
+                                </span>
+                            </button>
+                        </li>
+                    )}
+                </ul>
+                <button type="button" onClick={() => toggle(false)} className="text-muted-foreground mt-3 flex items-center gap-1 text-xs hover:underline">
+                    <X className="size-3" aria-hidden /> Hide guide
+                </button>
+            </div>
+        </aside>
+    );
+}

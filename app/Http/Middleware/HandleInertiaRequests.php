@@ -46,6 +46,7 @@ class HandleInertiaRequests extends Middleware
                 'error' => fn () => $request->session()->get('error'),
             ],
             'sandboxCaseId' => fn () => $request->session()->get('sandbox_case_id'),
+            'demoGuide' => fn () => \App\Domain\Demo\DemoGuide::for($request),
             'auth' => [
                 'user' => $request->user() ? [
                     'id' => $request->user()->id,

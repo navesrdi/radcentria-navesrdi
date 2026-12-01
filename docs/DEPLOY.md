@@ -23,6 +23,8 @@ If `git checkout` complains about "untracked working tree files" (e.g. a default
 
 ## 2. Every later deploy
 
+Schema changes always come as **new** migration files, so `deploy.sh` applies them by itself. If a deploy ever needs an extra step, it is listed in the change log at the bottom.
+
 ```
 bash ~/radcentria.navesrdi.com/scripts/deploy.sh
 ```
@@ -73,4 +75,6 @@ Checks HTTPS 200, banner present, no debug output, `/.env` not served, HTTP→HT
 
 | Date (BRT) | Change | Action needed |
 |---|---|---|
-| 2026-11-30 | Initial app (Phases 0–3) | First deploy (§1), then paste `ANTHROPIC_API_KEY` (and `SIIM_API_KEY` when available) and run `deploy.sh` |
+| 2026-11-30 | Initial app (Phases 0–3) — **done by the team at `abdd474`** | — |
+| 2026-11-30 (late) | Live-AI fixes, both-preset E2E, Judge guide, docs (no new migrations, no new `.env` variables) | `bash ~/radcentria.navesrdi.com/scripts/deploy.sh` — nothing else. Optional: Admin → Reset demo for a clean demo state |
+| pending | HTTP→HTTPS redirect still off (smoke test) | cPanel → Domains → `radcentria.navesrdi.com` → enable **Force HTTPS Redirect** |

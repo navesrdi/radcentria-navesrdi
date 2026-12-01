@@ -28,6 +28,40 @@ It combines three of the organizers' suggested project ideas in one workflow: a 
 - **Standing protocol (Brazil-style)**, Demo Hospital São Paulo: intake → nursing → technologist selects a pre-approved protocol → exceptions go to the radiologist → decision returns → acquisition.
 - **Physician-first (US-style)**, Demo Medical Center: intake → nursing → radiologist assigns the protocol → technologist safety check → acquisition.
 
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Browser
+        P[Patient UI<br/>mobile] ---|Inertia| S
+        N[Nurse / Technologist /<br/>Radiologist / Admin UIs] ---|Inertia + polling| S
+        Q[Camera QR scan<br/>@zxing] --> S
+    end
+    subgraph Server["Laravel 12 on PHP shared hosting"]
+        S[Controllers + Policies<br/>tenant · role · assignment] --> W[Workflow engine<br/>presets + toggles,<br/>versioned transitions]
+        S --> F[Facts service<br/>append-only provenance]
+        F --> R[Deterministic screening<br/>ct-iodinated v1 + CKD-EPI 2021]
+        W --> R
+        S --> A[Agent step runner<br/>1 model call / request]
+        A --> T[Tool allowlist<br/>case · rules · protocols · evidence · draft]
+        T --> F
+        T --> R
+        T --> E[Curated evidence catalog]
+        S --> X[Passport service<br/>HMAC tokens]
+        S --> H[SIIM FHIR client<br/>cache + Retry-After]
+        S --> AU[Audit log<br/>metadata only]
+        DB[(SQLite WAL)]
+        W --> DB
+        F --> DB
+    end
+    A -->|official PHP SDK| C[Claude API<br/>Sonnet 5.5 / Haiku 5.5]
+    H -->|apikey header| SI[SIIM Hackathon FHIR R5]
+```
+
+- **Domain modules** (`app/Domain/*`): Workflow, Cases (facts, access, presenters), Screening, Evidence, Agent, Passport, Fhir, Audit, Demo.
+- **Server-enforced authorization:** `ImagingCasePolicy` + `CaseAccess` (tenant + role + assignment scoping; admins get no clinical access) + a `role:` middleware. Permissions are never implemented by hiding buttons.
+- **No long requests:** each assistant step is one HTTP request (measured 3–9 s with live Claude); the browser drives the loop and renders each tool step.
+
 ## Safety design
 
 - **Deterministic rules, separate from the LLM.** The CT iodinated-contrast screening rule set (`app/Domain/Screening/RuleSets/ct_iodinated_v1.php`) runs in code and outputs `SCREENING_COMPLETE` / `INFORMATION_REQUIRED` / `CLINICIAN_REVIEW_REQUIRED` / `OUT_OF_SCOPE` / `URGENT_HANDOFF`. Missing data is never assumed negative. eGFR uses the race-free **CKD-EPI 2021** equation (unit-tested). The rule set and the evidence cards are **DRAFT, pending review by the team radiologist** ([docs/REVIEW.md](docs/REVIEW.md)), and the UI says so.
@@ -48,6 +82,8 @@ It combines three of the organizers' suggested project ideas in one workflow: a 
 Read-only, following the official SIIM docs (`apikey` header, `application/fhir+json`, `_count` paging, `Retry-After`, caching). A nurse lists `Patient?name=SIIM`, imports one synthetic Patient plus their `ImagingStudy` resources as a new case, with provenance **"Imported · SIIM FHIR (live)"**. If the server is unavailable (no key, 403, 429, 5xx), a **Live/Offline badge** shows it, and clearly labeled local fixtures keep the demo running. Fixture data is never presented as live.
 
 ## Try it
+
+A floating **Judge guide** (bottom right, demo mode only) follows your own sandbox case step by step, with one-click "Open as Nurse / Technologist / Radiologist" links. The manual path:
 
 1. Open the live URL. Under a hospital, click **Start a fresh sandbox case**. You become a synthetic patient with your own case, so concurrent visitors don't collide.
 2. Chat ("I had hives after a CT dye years ago") or answer the checklist, confirm what the assistant noted, then submit. A passport QR and code appear.
@@ -72,11 +108,15 @@ npm run build && php artisan serve
 
 Optional: set `ANTHROPIC_API_KEY` and `SIIM_API_KEY` in `.env` for live AI and live FHIR; without them the app runs in the labeled offline modes.
 
-## Tests
+## Test results (real runs, 2026-11-30)
 
-- `./vendor/bin/pest` runs **72 tests** (414 assertions), including the acceptance scenarios: A hero journey, B routine, C missing/stale labs, D stale decision → HOLD, E both presets and toggles, F/L cross-tenant, cross-patient and guessed-ID access and bypass attempts, G passport validity, H SIIM 429/outage, I fabricated references, injected instructions and disallowed tools, J out-of-library abstention, K urgent handoff; plus eGFR unit tests. Claude and SIIM are mocked with `Http::fake`.
-- `npm run e2e` (needs a running app) drives the full hero journey through all four roles in a real browser.
-- `npm run ui-check` renders every role's pages and fails on console errors.
+| Suite | Command | Result |
+|---|---|---|
+| Feature + unit tests (Pest) | `./vendor/bin/pest` | **78 passed, 470 assertions**. Covers acceptance A hero, B routine, C missing/stale labs, D stale decision → HOLD, E both presets + toggles, F/L cross-tenant, cross-patient and guessed-ID access + doctor bypass, G passport expired/revoked/replayed/cross-tenant, H SIIM 429/403/503, I fabricated references, injected instructions and disallowed tools, J out-of-library abstention, K urgent handoff; eGFR reference values; guided-demo deep-link whitelist. Claude and SIIM are mocked with `Http::fake`. |
+| Live AI (real Claude calls) | `node scripts/live-ai-check.mjs` | **6/6 PASS** in live mode: patient chat (proposals, no clearance), technologist clearance question (clinician review + ACR source), hardware question (abstained), escalation draft, radiologist summary. Max 9 s per request. This run found two bugs, now fixed: escalation tools blocked; leaked markup in patient answers. |
+| Browser E2E, both presets | `npm run e2e` | **PASS / PASS** with live Claude: São Paulo (standing protocol: escalation → decision → close) and Demo Medical Center (physician-first: radiologist assigns → safety check → close). |
+| UI check | `npm run ui-check` | **12/12** pages for every role render with no console errors. |
+| Production smoke | `bash scripts/smoke.sh` | **5/6 PASS** on https://radcentria.navesrdi.com: 200, banner, no debug, `/.env` blocked (mod_security 406, no content), `/up` healthy. Pending: HTTP→HTTPS redirect (cPanel "Force HTTPS"). |
 
 ## Known limitations
 
@@ -86,7 +126,10 @@ Optional: set `ANTHROPIC_API_KEY` and `SIIM_API_KEY` in `.env` for live AI and l
 - Demo users enter through one-click demo mode; production authentication and identity proofing are out of scope.
 - Adult CT with IV iodinated contrast only. No MR safety, pediatrics or gadolinium.
 - English UI only.
+- SIIM FHIR has been verified only against mocked responses and the offline path; live reads need a team member's `SIIM_API_KEY` (expires Dec 2, 2026, 18:00 CT).
+- The production HTTP→HTTPS redirect is pending (cPanel setting).
+- With live AI, the patient-chat wording varies between runs; safety behavior is enforced by the deterministic rules and server-side validation, not by the wording.
 
 ## Docs
 
-[Brief](docs/BRIEF.md) · [Decisions](docs/DECISIONS.md) · [Progress](docs/PROGRESS.md) · [Clinical review checklist](docs/REVIEW.md) · [Deploy](docs/DEPLOY.md) · [Environment](docs/ENVIRONMENT.md)
+[Demo script](docs/DEMO.md) · [Brief](docs/BRIEF.md) · [Decisions](docs/DECISIONS.md) · [Progress](docs/PROGRESS.md) · [Clinical review checklist](docs/REVIEW.md) · [Deploy](docs/DEPLOY.md) · [Environment](docs/ENVIRONMENT.md)

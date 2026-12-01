@@ -9,6 +9,14 @@ fs.mkdirSync(out, { recursive: true });
 
 const executablePath = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find((p) => fs.existsSync(p));
 const browser = await chromium.launch({ executablePath, headless: true });
+// Keep the floating judge guide minimized so it never covers the buttons under test.
+const hideGuide = (ctx) => ctx.addInitScript(() => localStorage.setItem('demo-guide-open', 'false'));
+const newContext = browser.newContext.bind(browser);
+browser.newContext = async (opts) => {
+    const c = await newContext(opts);
+    await hideGuide(c);
+    return c;
+};
 let failures = 0;
 
 async function visit(page, path, name) {

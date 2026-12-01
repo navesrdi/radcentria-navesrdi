@@ -1,5 +1,6 @@
 import AppLogoIcon from '@/components/app-logo-icon';
 import { DemoBanner } from '@/components/demo-banner';
+import { DemoGuide } from '@/components/rc/demo-guide';
 import { roleMeta } from '@/lib/roles';
 import { type Role, type SharedData } from '@/types';
 import { Head, Link, router, usePage } from '@inertiajs/react';
@@ -209,6 +210,7 @@ export default function Welcome() {
                     </div>
                 </footer>
             </div>
+            <DemoGuide />
         </>
     );
 }

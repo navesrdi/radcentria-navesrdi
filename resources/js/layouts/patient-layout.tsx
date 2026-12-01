@@ -1,6 +1,7 @@
 import AppLogoIcon from '@/components/app-logo-icon';
 import { DemoBanner } from '@/components/demo-banner';
 import { FlashMessages } from '@/components/rc/flash';
+import { DemoGuide } from '@/components/rc/demo-guide';
 import { type SharedData } from '@/types';
 import { Link, usePage } from '@inertiajs/react';
 import { LogOut } from 'lucide-react';
@@ -29,6 +30,7 @@ export default function PatientLayout({ children }: { children: React.ReactNode 
                 <FlashMessages />
                 {children}
             </main>
+            <DemoGuide />
         </div>
     );
 }

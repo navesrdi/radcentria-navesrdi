@@ -36,6 +36,16 @@ class DemoEntryController extends Controller
         Auth::login($user);
         $request->session()->regenerate();
 
+        // Guided demo deep links: only whitelisted in-app paths.
+        $redirect = (string) $request->input('redirect', '');
+        if ($redirect !== '' && in_array($redirect, \App\Domain\Demo\DemoGuide::ALLOWED_REDIRECTS, true)) {
+            if ($sandboxCaseId) {
+                $request->session()->put('sandbox_case_id', $sandboxCaseId);
+            }
+
+            return redirect($redirect);
+        }
+
         // Keep the visitor's sandbox case so staff roles can jump straight to it.
         $caseId = $request->integer('case_id') ?: $sandboxCaseId;
         if ($sandboxCaseId) {

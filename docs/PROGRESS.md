@@ -1,27 +1,27 @@
 # Progress
 
-_Last updated: 2026-11-30 ~21:45 BRT_
+_Last updated: 2026-11-30 ~22:45 BRT_
 
 > Plan change (team, Mon ~17:30): build Phases 1–3 locally without waiting for deploys or checkpoints. Deploy steps live in [DEPLOY.md](DEPLOY.md); clinical review is batched in [REVIEW.md](REVIEW.md).
 
 ## Done
-- **Phase 0**: scaffold, roles/institutions, demo entry, landing, banner, deploy scripts (server install simulated on a clean clone: OK).
-- **Phase 1**: domain model (cases, append-only facts with provenance, screening results, escalations, immutable decisions, passports, audit); server-side state machine for both presets plus admin toggles, with optimistic versioning; patient intake (mobile), nurse validation (confirm/correct/supplement, originals preserved), Imaging Passport QR + manual code + camera scan, technologist protocol selection/safety check/escalation, radiologist decision with rationale and sources, stale decision → HOLD, audit timeline, worklists with polling, admin settings/audit/reset, sandbox cases.
-- **Phase 2**: deterministic DRAFT rule set + CKD-EPI 2021 eGFR; curated evidence catalog (8 DRAFT cards, URLs checked); agent step runner (official Anthropic PHP SDK, one model call per request, tool allowlist per role, `respond` schema validation, unverified references removed, budget guard, deterministic urgent handoff) with labeled offline mode; conversational patient intake (drafts confirmed by the patient), technical chat, escalation drafting.
-- **Phase 3**: SIIM FHIR read/import with Live/Offline badge and labeled fixtures; camera QR; admin toggles; journey tracker; sandbox cases; offline AI mode; error/flash states; README for judges.
-- Tests: **72 passed** (Pest) — acceptance A, B, C, D, E, F/L, G, H, I, J, K + eGFR unit tests.
-- Browser E2E (`npm run e2e`, headless Chrome): **full hero journey PASS** (sandbox patient → chat + checklist → passport → nurse redeem/validate → technologist escalation drafted by the assistant → radiologist decision → technologist acknowledge/acquire/close).
-- UI check (`npm run ui-check`): 12/12 pages render with no console errors.
+- Phases 0–3 (see git history and README): full app, both presets, agent, passport, FHIR (offline-verified), sandbox, tests.
+- **Deployed by the team** at `abdd474` (Mon night), with `ANTHROPIC_API_KEY` set; database recreated with `migrate:fresh --seed`.
+- **Phase 4 (in progress, Mon night):**
+  - Live AI tested locally (patient / technologist / radiologist): **6/6 PASS**; fixed 2 bugs found (escalation tools blocked; leaked markup in patient answers).
+  - Production smoke: **5/6 PASS**. Pending: HTTP→HTTPS redirect (team: cPanel → Domains → Force HTTPS Redirect).
+  - E2E now covers both presets: **PASS / PASS** with live Claude.
+  - Judge guide panel (P1), `docs/DEMO.md` 2–3 min script, README with architecture, safety design, limitations and real results.
+  - Tests: **78 passed** (470 assertions).
 
 ## In progress
-- Nothing blocking. Remaining polish is optional (P1).
+- Waiting on the team: deploy the latest `main` (`deploy.sh` only — no new migrations), enable Force HTTPS, optional `SIIM_API_KEY`, clinical review (REVIEW.md), backup recording.
 
 ## Blockers
-- None blocking. Live AI not exercised end to end: there is no `ANTHROPIC_API_KEY` in the local `.env`, so live calls are covered by `Http::fake` tests and the app runs in offline mode.
-- No `SIIM_API_KEY` yet (C4) → FHIR will run on labeled offline fixtures.
+- None.
 
 ## Next
-- Phase 3 items; then the team deploys (DEPLOY.md) and reviews REVIEW.md.
+- Wed 08:00 feature freeze → bug fixes only, rehearsal with DEMO.md, C5 review, submit by 14:00 BRT.
 
 ## Timeline (BRIEF §16, replanned after a ~4 h late start)
 
