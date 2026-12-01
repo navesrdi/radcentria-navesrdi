@@ -30,7 +30,7 @@ class SandboxController extends Controller
         abort_unless(config('radcentria.demo_mode'), 404);
         $data = $request->validate(['institution_id' => ['required', 'integer', 'exists:institutions,id']]);
 
-        if (ImagingCase::where('is_sandbox', true)->count() >= self::MAX_SANDBOX_CASES) {
+        if (ImagingCase::where('is_sandbox', true)->whereNull('quarantined_at')->count() >= self::MAX_SANDBOX_CASES) {
             return back()->with('error', __('Sandbox limit reached. Please use the shared demo identities, or ask the team to restore the demo.'));
         }
 

@@ -23,7 +23,7 @@ class WorkflowPolicy
     ];
 
     /** Rules that fire on "unknown" answers, and the outcomes an institution may choose for them. */
-    public const UNKNOWN_RULES = ['allergy.prior_reaction_unknown', 'allergy.details_incomplete', 'renal.unknown_history', 'pregnancy.unknown'];
+    public const UNKNOWN_RULES = ['allergy.prior_reaction_unknown', 'allergy.details_incomplete', 'renal.unknown_history', 'pregnancy.unknown', 'required.unknown_answer'];
 
     public const UNKNOWN_OUTCOME_OPTIONS = ['INFORMATION_REQUIRED', 'CLINICIAN_REVIEW_REQUIRED'];
 
@@ -59,9 +59,45 @@ class WorkflowPolicy
         return new self($institution->preset, $settings);
     }
 
+    /**
+     * The policy pinned to this case (Sprint 5): a toggle change never silently rewrites an active case's policy;
+     * PolicyVersioning applies it explicitly (new version, audit, revalidation). Legacy cases without a snapshot
+     * fall back to the live institution policy until a change is applied to them.
+     */
     public static function for(ImagingCase $case): self
     {
+        $snap = $case->policy_snapshot;
+        if (is_array($snap) && isset($snap['settings'], $snap['preset'])) {
+            return new self(WorkflowPreset::from($snap['preset']), array_merge(self::defaults(WorkflowPreset::from($snap['preset'])), $snap['settings']));
+        }
+
         return self::forInstitution($case->institution, $case->sandbox_key);
+    }
+
+    /** Serializable snapshot pinned on a case. */
+    public function snapshot(): array
+    {
+        return ['preset' => $this->preset->value, 'settings' => $this->settings, 'fingerprint' => $this->fingerprint()];
+    }
+
+    public function fingerprint(): string
+    {
+        $norm = function ($v) use (&$norm) {
+            if (! is_array($v)) {
+                return $v;
+            }
+            if (array_is_list($v)) {
+                $v = array_map($norm, $v);
+                sort($v);
+
+                return $v;
+            }
+            ksort($v);
+
+            return array_map($norm, $v);
+        };
+
+        return hash('sha256', json_encode(['preset' => $this->preset->value, 'settings' => $norm($this->settings)]));
     }
 
     public static function forUser(User $user): self
@@ -108,17 +144,29 @@ class WorkflowPolicy
      */
     public function requiresPhysicianReview(array $findings): bool
     {
-        $reviewFindings = array_filter($findings, fn ($f) => $f['outcome'] === 'CLINICIAN_REVIEW_REQUIRED');
-        if ($reviewFindings === []) {
-            return false;
-        }
-        // Unknown answers routed to review always need the physician, whatever the specific-flag list says.
-        if ($this->settings['physician_review_trigger'] === 'any_flag' || array_filter($reviewFindings, fn ($f) => $f['fromUnknown'] ?? false)) {
+        return (bool) array_filter($findings, fn ($f) => $this->findingNeedsResolution($f));
+    }
+
+    /**
+     * Does this ONE finding need an explicit, authorized resolution before acquisition? Evaluated per finding, so a
+     * favorable aggregate status can never hide a blocking finding. Essential safety invariants cannot be waived by
+     * toggles: urgent, out of scope, information required, unknown answers, conflicts and every rule marked
+     * mandatoryReview always need resolution. Only non-mandatory review rules follow the "specific flags" toggle.
+     */
+    public function findingNeedsResolution(array $f): bool
+    {
+        $outcome = $f['outcome'] ?? null;
+        if (in_array($outcome, ['URGENT_HANDOFF', 'OUT_OF_SCOPE', 'INFORMATION_REQUIRED'], true)) {
             return true;
         }
-        $flags = $this->settings['review_flags'] ?? [];
+        if ($outcome !== 'CLINICIAN_REVIEW_REQUIRED') {
+            return false;
+        }
+        if (($f['mandatoryReview'] ?? false) || ($f['fromUnknown'] ?? false) || $this->settings['physician_review_trigger'] === 'any_flag') {
+            return true;
+        }
 
-        return (bool) array_filter($reviewFindings, fn ($f) => in_array($f['ruleId'], $flags, true));
+        return in_array($f['ruleId'] ?? '', $this->settings['review_flags'] ?? [], true);
     }
 
     public function toArray(): array

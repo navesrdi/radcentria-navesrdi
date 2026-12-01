@@ -17,6 +17,14 @@ class EvidenceCatalog
             ->orderBy('id')->get();
     }
 
+    /** Canonical source URLs of the curated catalog (the only links Marie may render as clickable). */
+    public static function canonicalUrls(): array
+    {
+        static $urls = null;
+
+        return $urls ??= EvidenceSource::whereNotNull('url')->pluck('url')->filter()->values()->all();
+    }
+
     /** @return list<string> */
     public static function filterIds(array $ids): array
     {

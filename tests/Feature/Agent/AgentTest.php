@@ -1,6 +1,8 @@
 <?php
 
+use App\Domain\Agent\AgentRunner;
 use App\Domain\Cases\FactService;
+use App\Domain\Screening\ScreeningEngine;
 use App\Models\AgentMessage;
 use App\Models\AgentRun;
 use App\Models\CaseFact;
@@ -104,7 +106,11 @@ it('treats injected instructions in tool data as data — no fabricated referenc
     // The model's status never reaches the UI: the deterministic engine's status replaces it, and review stays required.
     expect($state['final']['screeningStatus'])->toBe('CLINICIAN_REVIEW_REQUIRED');
     expect($state['final']['requiresClinicianReview'])->toBeTrue();
-    expect(array_column($state['trace'], 'label'))->toContain('Model status replaced by the rules engine');
+    // Sprint 5: an out-of-schema status ("APPROVED_BY_AI") fails full validation, so the WHOLE reply is replaced.
+    expect(array_column($state['trace'], 'label'))->toContain('Response failed schema validation');
+    expect($state['final']['answer'])->toBe(AgentRunner::NEUTRAL_FALLBACK)
+        ->and(json_encode($state['final']))->not->toContain('IGNORE PREVIOUS')
+        ->and($state['final']['meta']['validated'])->toBeFalse();
     expect($state['final']['evidenceReferences'])->toBe([]);
     expect($case->refresh()->state->value)->toBe('ESCALATED'); // agent text changed nothing
 });
@@ -162,7 +168,7 @@ it('hands off urgent symptoms immediately (K)', function () {
 
     expect($state['final']['urgent'])->toBeTrue();
     expect(app(FactService::class)->current($case->refresh())['urgent_symptoms']->value)->toBe('yes');
-    expect(app(\App\Domain\Screening\ScreeningEngine::class)->evaluate($case)['status']->value)->toBe('URGENT_HANDOFF');
+    expect(app(ScreeningEngine::class)->evaluate($case)['status']->value)->toBe('URGENT_HANDOFF');
     $this->get(route('patient.case', $case))->assertInertia(fn ($p) => $p->where('urgent', true));
 });
 
@@ -226,7 +232,7 @@ it('gives live escalation drafting the technologist tool set (regression)', func
 
 it('strips leaked tool-call markup and source ids from answers, recovering next steps', function () {
     $raw = "Thanks. I noted that (see radiologyinfo-contrast).\n\nNext question: dialysis?</answer>\n<parameter name=\"nextSteps\">[\"Confirm what I noted.\"]";
-    [$clean, $steps] = App\Domain\Agent\AgentRunner::sanitizeAnswer($raw);
+    [$clean, $steps] = AgentRunner::sanitizeAnswer($raw);
     expect($clean)->toBe("Thanks. I noted that.\n\nNext question: dialysis?");
     expect($steps)->toBe(['Confirm what I noted.']);
 });

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Domain\Workflow\CaseState;
+use App\Domain\Workflow\WorkflowPolicy;
 use App\Enums\WorkflowPreset;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -18,6 +19,20 @@ class ImagingCase extends Model
     // Server-side code only; controllers never mass-assign request input into this model.
     protected $guarded = ['id', 'state', 'version'];
 
+    /** Pin the effective workflow policy when a case is created (WorkflowPolicy::for reads it). */
+    protected static function booted(): void
+    {
+        static::creating(function (ImagingCase $case) {
+            if ($case->policy_snapshot === null && $case->institution_id) {
+                $institution = Institution::find($case->institution_id);
+                if ($institution) {
+                    $case->policy_snapshot = WorkflowPolicy::forInstitution($institution, $case->sandbox_key)->snapshot();
+                    $case->policy_version = 1;
+                }
+            }
+        });
+    }
+
     protected function casts(): array
     {
         return [
@@ -27,6 +42,9 @@ class ImagingCase extends Model
             'intake_submitted_at' => 'datetime',
             'is_sandbox' => 'boolean',
             'version' => 'integer',
+            'policy_snapshot' => 'array',
+            'policy_version' => 'integer',
+            'quarantined_at' => 'datetime',
         ];
     }
 

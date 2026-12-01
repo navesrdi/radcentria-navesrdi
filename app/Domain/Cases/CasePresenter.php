@@ -5,9 +5,9 @@ namespace App\Domain\Cases;
 use App\Domain\Evidence\EvidenceCatalog;
 use App\Domain\Protocols\ExamCatalog;
 use App\Domain\Safety\UrgencyService;
-use App\Domain\Workflow\ClinicalGuard;
 use App\Domain\Screening\ScreeningEngine;
 use App\Domain\Workflow\CaseState;
+use App\Domain\Workflow\ClinicalGuard;
 use App\Domain\Workflow\WorkflowEngine;
 use App\Domain\Workflow\WorkflowPolicy;
 use App\Enums\Role;
@@ -15,8 +15,10 @@ use App\Enums\WorkflowPreset;
 use App\Models\AuditEvent;
 use App\Models\CaseFact;
 use App\Models\EvidenceSource;
+use App\Models\FollowupItem;
 use App\Models\ImagingCase;
 use App\Models\Protocol;
+use App\Models\ReportVersion;
 use App\Models\User;
 
 /**
@@ -124,7 +126,7 @@ class CasePresenter
                 'options' => $def['options'] ?? null,
                 'unit' => $def['unit'] ?? null,
                 'safety' => $def['safety'],
-                'required' => in_array($key, FactCatalog::requiredKeys($case->patient), true),
+                'required' => in_array($key, FactCatalog::requiredKeysFor($case), true),
                 'current' => isset($current[$key]) ? $this->fact($current[$key]) : null,
                 'history' => $history->map(fn ($f) => $this->fact($f))->all(),
             ];
@@ -329,9 +331,9 @@ class CasePresenter
         $protocolStates = [CaseState::ProtocolReview, CaseState::ProtocolAssigned, CaseState::Escalated, CaseState::Hold, CaseState::DecisionRecorded];
         $acquired = $at(CaseState::AcquisitionComplete, CaseState::Complete);
 
-        $signed = \App\Models\ReportVersion::where('imaging_case_id', $case->id)->whereIn('status', ['final', 'amended'])->exists();
-        $released = \App\Models\ReportVersion::where('imaging_case_id', $case->id)->whereNotNull('released_at')->exists();
-        $items = \App\Models\FollowupItem::where('imaging_case_id', $case->id)->pluck('status');
+        $signed = ReportVersion::where('imaging_case_id', $case->id)->whereIn('status', ['final', 'amended'])->exists();
+        $released = ReportVersion::where('imaging_case_id', $case->id)->whereNotNull('released_at')->exists();
+        $items = FollowupItem::where('imaging_case_id', $case->id)->pluck('status');
         $itemsClosed = $items->isNotEmpty() && $items->every(fn ($st) => in_array($st, ['RESOLVED', 'REJECTED', 'SUPERSEDED'], true))
             && $items->contains('RESOLVED');
 
@@ -422,7 +424,7 @@ class CasePresenter
         $case->loadMissing('patient', 'institution');
         $current = $this->facts->current($case);
         $questions = [];
-        foreach (FactCatalog::patientQuestions($case->patient) as $key => $def) {
+        foreach (FactCatalog::patientQuestionsFor($case) as $key => $def) {
             $f = $current[$key] ?? null;
             $questions[] = [
                 'key' => $key,

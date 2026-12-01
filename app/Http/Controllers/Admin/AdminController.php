@@ -6,6 +6,7 @@ use App\Domain\Audit\AuditLogger;
 use App\Domain\Cases\CasePresenter;
 use App\Domain\Evidence\EvidenceCatalog;
 use App\Domain\Screening\ScreeningEngine;
+use App\Domain\Workflow\PolicyVersioning;
 use App\Domain\Workflow\WorkflowPolicy;
 use App\Http\Controllers\Controller;
 use App\Models\AuditEvent;
@@ -55,18 +56,18 @@ class AdminController extends Controller
             'audit' => AuditEvent::with('actor')->where('institution_id', $institution->id)
                 ->when($key === null, fn ($q) => $q->whereNull('sandbox_key'), fn ($q) => $q->where('sandbox_key', $key))
                 ->latest('id')->limit(100)->get()->map(fn ($e) => [
-                'id' => $e->id,
-                'type' => $e->event_type,
-                'label' => CasePresenter::eventLabel($e->event_type),
-                'actor' => $e->actor?->name ?? __('System'),
-                'role' => $e->actor_role,
-                'caseId' => $e->imaging_case_id,
-                'fields' => $e->changed_fields ?? [],
-                'from' => $e->from_state,
-                'to' => $e->to_state,
-                'version' => $e->case_version,
-                'at' => $e->created_at?->toIso8601String(),
-            ]),
+                    'id' => $e->id,
+                    'type' => $e->event_type,
+                    'label' => CasePresenter::eventLabel($e->event_type),
+                    'actor' => $e->actor?->name ?? __('System'),
+                    'role' => $e->actor_role,
+                    'caseId' => $e->imaging_case_id,
+                    'fields' => $e->changed_fields ?? [],
+                    'from' => $e->from_state,
+                    'to' => $e->to_state,
+                    'version' => $e->case_version,
+                    'at' => $e->created_at?->toIso8601String(),
+                ]),
             'protocols' => Protocol::where('institution_id', $institution->id)->orderBy('code')->get(['id', 'code', 'name', 'status', 'standing_eligible']),
             'evidence' => EvidenceCatalog::all()->map(fn ($s) => ['id' => $s->id, 'title' => $s->title, 'status' => $s->status, 'urlStatus' => $s->url_status]),
             'ruleset' => collect(ScreeningEngine::describe())->only(['id', 'version', 'status', 'title']),
@@ -105,9 +106,12 @@ class AdminController extends Controller
             $institution->save();
         }
         AuditLogger::record('admin.settings_updated', $user, null, array_keys($data), institutionId: $institution->id);
+        // Explicitly apply the new policy to active cases: new version, audit, revalidation (HOLD when needed).
+        $r = app(PolicyVersioning::class)->applyToActiveCases($institution->refresh(), $user->sandbox_key, $user);
 
-        return back()->with('success', $user->sandbox_key !== null
+        return back()->with('success', ($user->sandbox_key !== null
             ? __('Workflow settings saved for your sandbox only. Safety gates (missing data, urgent, out-of-scope) cannot be disabled.')
-            : __('Workflow settings saved. Safety gates (missing data, urgent, out-of-scope) cannot be disabled.'));
+            : __('Workflow settings saved. Safety gates (missing data, urgent, out-of-scope) cannot be disabled.'))
+            .' '.__('Policy applied to :applied active case(s); :held put on hold for re-review.', ['applied' => $r['applied'], 'held' => $r['held']]));
     }
 }

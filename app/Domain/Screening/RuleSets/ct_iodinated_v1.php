@@ -11,6 +11,10 @@
  * Rules tagged unknownRule fire on "unknown" answers; their outcome is set by institution policy
  * (INFORMATION_REQUIRED or CLINICIAN_REVIEW_REQUIRED — never clearance). eGFR thresholds compare full precision.
  *
+ * Sprint 5: every CLINICIAN_REVIEW rule is mandatoryReview (an admin toggle cannot waive it); an explicit "unknown"
+ * on ANY safety item produces a finding (never treated as negative); conflicting answers from different sources
+ * produce a finding until staff confirm one value.
+ *
  * Each rule: id, version, inputs, condition (callable on the evaluation context), outcome, message,
  * sources [sourceId, section], status, approvedBy, approvedAt.
  */
@@ -70,9 +74,23 @@ return [
             'sources' => [],
         ] + $draft,
         [
+            'id' => 'facts.conflicting', 'inputs' => ['any safety item'],
+            'condition' => fn ($c) => $c['conflicts'] !== [],
+            'outcome' => S::InformationRequired,
+            'message' => 'Conflicting answers from different sources (staff must confirm one value): :conflicts.',
+            'sources' => [],
+        ] + $draft,
+        [
+            'id' => 'required.unknown_answer', 'unknownRule' => true, 'inputs' => ['any safety item answered "unknown"'],
+            'condition' => fn ($c) => $c['unknowns'] !== [],
+            'outcome' => S::InformationRequired,
+            'message' => 'Answered "unknown" (never treated as negative): :unknowns.',
+            'sources' => [],
+        ] + $draft,
+        [
             'id' => 'allergy.prior_reaction', 'inputs' => ['prior_contrast_reaction'],
             'condition' => fn ($c) => $c['v']('prior_contrast_reaction') === 'yes',
-            'outcome' => S::ClinicianReviewRequired,
+            'outcome' => S::ClinicianReviewRequired, 'mandatoryReview' => true,
             'message' => 'Prior reaction to contrast reported. A prior allergic-like reaction to iodinated contrast is the strongest risk factor for another; premedication or alternatives are a physician decision.',
             'sources' => [$sources['allergic'], $sources['premed']],
         ] + $draft,
@@ -94,14 +112,14 @@ return [
         [
             'id' => 'renal.dialysis', 'inputs' => ['dialysis'],
             'condition' => fn ($c) => $c['v']('dialysis') === 'yes',
-            'outcome' => S::ClinicianReviewRequired,
+            'outcome' => S::ClinicianReviewRequired, 'mandatoryReview' => true,
             'message' => 'Patient on dialysis — needs clinician review.',
             'sources' => [$sources['pcaki']],
         ] + $draft,
         [
             'id' => 'renal.aki', 'inputs' => ['recent_aki'],
             'condition' => fn ($c) => $c['v']('recent_aki') === 'yes',
-            'outcome' => S::ClinicianReviewRequired,
+            'outcome' => S::ClinicianReviewRequired, 'mandatoryReview' => true,
             'message' => 'Acute kidney injury suspected or recent — eGFR is unreliable in AKI; needs clinician review.',
             'sources' => [$sources['pcaki']],
         ] + $draft,
@@ -122,7 +140,7 @@ return [
         [
             'id' => 'renal.egfr_below_threshold', 'inputs' => ['serum_creatinine', 'patient.age', 'patient.sex'],
             'condition' => fn ($c) => $c['egfr']['status'] === 'ok' && $c['egfr']['exact'] < $c['t']['egfr_review_below'],
-            'outcome' => S::ClinicianReviewRequired,
+            'outcome' => S::ClinicianReviewRequired, 'mandatoryReview' => true,
             'message' => 'eGFR :egfr mL/min/1.73 m² is below 30 — needs clinician review.',
             'sources' => [$sources['pcaki'], $sources['egfr']],
         ] + $draft,
@@ -130,14 +148,14 @@ return [
             'id' => 'medication.metformin_renal', 'inputs' => ['metformin', 'recent_aki', 'serum_creatinine'],
             'condition' => fn ($c) => $c['v']('metformin') === 'yes'
                 && ($c['v']('recent_aki') === 'yes' || ($c['egfr']['status'] === 'ok' && $c['egfr']['exact'] < $c['t']['egfr_review_below'])),
-            'outcome' => S::ClinicianReviewRequired,
+            'outcome' => S::ClinicianReviewRequired, 'mandatoryReview' => true,
             'message' => 'Metformin with AKI or eGFR < 30 — clinician must review per ACR guidance. The system gives no medication advice.',
             'sources' => [$sources['metformin']],
         ] + $draft,
         [
             'id' => 'pregnancy.possible', 'inputs' => ['pregnancy'],
             'condition' => fn ($c) => $c['patient']['sex'] !== 'M' && $c['v']('pregnancy') === 'yes',
-            'outcome' => S::ClinicianReviewRequired,
+            'outcome' => S::ClinicianReviewRequired, 'mandatoryReview' => true,
             'message' => 'Possible pregnancy — needs clinician review.',
             'sources' => [$sources['pregnancy']],
         ] + $draft,

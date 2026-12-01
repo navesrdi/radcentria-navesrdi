@@ -4,8 +4,10 @@ namespace App\Domain\Agent;
 
 use App\Domain\Cases\FactCatalog;
 use App\Domain\Cases\FactService;
+use App\Domain\Screening\ScreeningStatus;
 use App\Domain\Workflow\CaseState;
 use App\Models\AgentRun;
+use App\Models\CaseFact;
 use App\Models\ImagingCase;
 use App\Models\User;
 
@@ -107,7 +109,7 @@ class OfflineAgent
             'OUT_OF_SCOPE' => 'Out of scope for this rule set — route to the radiologist.',
             default => 'Proceed per the workflow preset. "Screening complete" is not a permission to inject.',
         });
-        $answer = __('Screening status: :status.', ['status' => \App\Domain\Screening\ScreeningStatus::from($status)->label()]).' '.($messages ? implode(' ', array_slice($messages, 0, 4)) : __('No flags among the evaluated rules.'));
+        $answer = __('Screening status: :status.', ['status' => ScreeningStatus::from($status)->label()]).' '.($messages ? implode(' ', array_slice($messages, 0, 4)) : __('No flags among the evaluated rules.'));
 
         return $runner->finalize($run, $case, $user, [
             'answer' => $answer,
@@ -124,8 +126,8 @@ class OfflineAgent
     private function patient(AgentRun $run, ImagingCase $case, User $user, string $message, AgentRunner $runner): array
     {
         $current = $this->facts->current($case);
-        $questions = FactCatalog::patientQuestions($case->patient);
-        $awaiting = \App\Models\CaseFact::where('imaging_case_id', $case->id)->where('status', 'draft')->pluck('key')->all();
+        $questions = FactCatalog::patientQuestionsFor($case);
+        $awaiting = CaseFact::where('imaging_case_id', $case->id)->where('status', 'draft')->pluck('key')->all();
         $pending = array_values(array_filter(array_keys($questions), fn ($k) => ! isset($current[$k]) && ! in_array($k, $awaiting, true)));
         $runner->trace($run, 'tool', 'Read pending checklist', count($pending).' unanswered', 'get_pending_screening');
 

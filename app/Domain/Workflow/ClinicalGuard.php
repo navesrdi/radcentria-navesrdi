@@ -2,21 +2,27 @@
 
 namespace App\Domain\Workflow;
 
+use App\Domain\Cases\FactCatalog;
+use App\Domain\Cases\FactService;
 use App\Domain\Protocols\ExamCatalog;
 use App\Domain\Safety\UrgencyService;
 use App\Domain\Screening\ScreeningEngine;
-use App\Domain\Screening\ScreeningStatus;
 use App\Models\ClinicianDecision;
 use App\Models\ImagingCase;
+use App\Models\MriImplant;
 use App\Models\Protocol;
 
 /**
  * Centralized, server-side clinical guard. Every permissive transition (protocol selection, decision
- * acknowledgment, safety check, acquisition, closing) asks this class first. It blocks progression when:
- *  - an urgent alert is active (resolved only by authorized staff, never by a routine action);
- *  - a clinical exception (review flags, missing information, out of scope) lacks an explicit, non-stale
- *    radiologist decision (approve / modify protocol) — a routine protocol assignment never resolves one;
- *  - the case's protocol is incompatible with the order (modality, anatomical region, contrast).
+ * acknowledgment, safety check, acquisition, closing) asks this class first.
+ *
+ * Sprint 5: findings are evaluated ONE BY ONE. A favorable aggregate status never hides a blocking finding.
+ * A finding is resolved only by an explicit radiologist decision (approve / modify protocol) that:
+ *  - is the latest decision and is not stale;
+ *  - explicitly reviewed THAT finding (rule id recorded on the decision);
+ *  - was made against the same safety facts (fingerprint) and the same pinned policy version.
+ * A routine protocol assignment never resolves a finding. Urgent findings and findings marked
+ * resolution = "verification" (e.g. MR implant verification) are never resolved by a decision.
  */
 class ClinicalGuard
 {
@@ -29,7 +35,7 @@ class ClinicalGuard
             : null;
     }
 
-    /** The decision that explicitly resolves a clinical exception, if any (latest, non-stale, approve/modify). */
+    /** The latest decision if it is an explicit, non-stale exception decision (approve / modify). */
     public function resolvingDecision(ImagingCase $case): ?ClinicianDecision
     {
         $d = $case->decisions()->latest('id')->first();
@@ -37,21 +43,90 @@ class ClinicalGuard
         return $d && ! $d->is_stale && $d->decision->resolvesException() ? $d : null;
     }
 
-    /** Reason when the screening shows an exception without an explicit authorized resolution. */
-    public function exceptionBlocker(ImagingCase $case, ?array $result = null): ?string
+    /** Fingerprint of the current safety facts (values, units, lab dates). Any change invalidates bound decisions. */
+    public static function factsFingerprint(ImagingCase $case): string
+    {
+        $facts = collect(app(FactService::class)->current($case))
+            ->filter(fn ($f) => FactCatalog::isSafety($f->key))
+            ->map(fn ($f) => [$f->value, $f->unit, $f->observed_on?->toDateString()])
+            ->sortKeys()->all();
+        // MRI: implant records (each revision and verification) are safety facts too.
+        $implants = MriImplant::where('imaging_case_id', $case->id)->where('status', 'active')->orderBy('record_no')
+            ->get(['record_no', 'revision', 'verification', 'recorded_status'])->toArray();
+
+        return hash('sha256', json_encode([$facts, $implants]));
+    }
+
+    /** Does this decision explicitly cover this finding under the current facts and pinned policy? */
+    public function decisionCovers(?ClinicianDecision $d, array $finding, ImagingCase $case): bool
+    {
+        if (! $d || ($finding['resolution'] ?? 'decision') !== 'decision' || ($finding['outcome'] ?? null) === 'URGENT_HANDOFF') {
+            return false;
+        }
+        // Legacy decisions (before Sprint 5) carry no binding: they cover nothing new, so a re-review is required.
+        $reviewed = $d->reviewed_findings;
+        if (! is_array($reviewed) || ! in_array($finding['key'] ?? $finding['ruleId'], $reviewed, true)) {
+            return false;
+        }
+        if ($d->facts_fingerprint !== null && $d->facts_fingerprint !== self::factsFingerprint($case)) {
+            return false;
+        }
+        if ($d->policy_version !== null && (int) $d->policy_version !== (int) $case->policy_version) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Every blocking finding that is not explicitly resolved, each evaluated on its own.
+     *
+     * @return list<array> findings (as produced by the screening engine)
+     */
+    public function unresolvedFindings(ImagingCase $case, ?array $result = null): array
     {
         $result ??= $this->screening->evaluate($case);
-        $status = $result['status'];
         $policy = WorkflowPolicy::for($case);
-        $resolved = $this->resolvingDecision($case) !== null;
+        $decision = $this->resolvingDecision($case);
 
-        return match (true) {
-            $status === ScreeningStatus::UrgentHandoff => __('Screening status is URGENT_HANDOFF: hand off to staff; the routine path cannot continue.'),
-            $status === ScreeningStatus::OutOfScope && ! $resolved => __('This order is outside the screening rule set: a radiologist must record an explicit decision.'),
-            $status === ScreeningStatus::InformationRequired && ! $resolved => __('Information is still required (missing or unknown data is never assumed negative). Supplement it, or escalate for an explicit radiologist decision.'),
-            $policy->requiresPhysicianReview($result['findings']) && ! $resolved => __('Screening flags require an explicit radiologist decision (approve or modify protocol). A routine protocol assignment does not resolve a clinical exception.'),
-            default => null,
-        };
+        return array_values(array_filter(
+            $result['findings'],
+            fn ($f) => $policy->findingNeedsResolution($f) && ! $this->decisionCovers($decision, $f, $case),
+        ));
+    }
+
+    /** Rule ids a radiologist decision would review now (every finding that needs resolution by a decision). */
+    public function reviewableFindingIds(ImagingCase $case, ?array $result = null): array
+    {
+        $result ??= $this->screening->evaluate($case);
+        $policy = WorkflowPolicy::for($case);
+
+        return array_values(array_map(fn ($f) => $f['key'] ?? $f['ruleId'], array_filter(
+            $result['findings'],
+            fn ($f) => $policy->findingNeedsResolution($f) && ($f['resolution'] ?? 'decision') === 'decision' && $f['outcome'] !== 'URGENT_HANDOFF',
+        )));
+    }
+
+    /** One reason per unresolved finding (empty = no clinical exception left). */
+    public function exceptionBlockers(ImagingCase $case, ?array $result = null): array
+    {
+        return array_map(function ($f) {
+            $prefix = match (true) {
+                $f['outcome'] === 'URGENT_HANDOFF' => __('Urgent handoff: the routine path cannot continue.'),
+                ($f['resolution'] ?? 'decision') === 'verification' => __('Needs documented verification by authorized staff (a decision alone does not resolve it):'),
+                $f['outcome'] === 'OUT_OF_SCOPE' => __('Outside the rule set: a radiologist must record an explicit decision:'),
+                $f['outcome'] === 'INFORMATION_REQUIRED' => __('Information required (unknown or missing data is never assumed negative):'),
+                default => __('Needs an explicit radiologist decision (a routine protocol assignment does not resolve it):'),
+            };
+
+            return trim($prefix.' '.$f['message']).' ['.$f['ruleId'].']';
+        }, $this->unresolvedFindings($case, $result));
+    }
+
+    /** Backward-compatible single string (first unresolved finding), or null. */
+    public function exceptionBlocker(ImagingCase $case, ?array $result = null): ?string
+    {
+        return $this->exceptionBlockers($case, $result)[0] ?? null;
     }
 
     /** Reason when the case's protocol is missing, inactive or incompatible with the order. */
@@ -73,7 +148,7 @@ class ClinicalGuard
     {
         return array_values(array_filter([
             $this->urgentBlocker($case),
-            $this->exceptionBlocker($case, $result),
+            ...$this->exceptionBlockers($case, $result),
             $this->protocolBlocker($case),
         ]));
     }

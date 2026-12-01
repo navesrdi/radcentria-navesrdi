@@ -219,7 +219,7 @@ class AgentTools
             'scheduledAt' => $case->scheduled_at?->toDateTimeString(),
             'step' => $case->state->label(),
             'facts' => $facts,
-            'notAnswered' => array_values(array_map(fn ($k) => FactCatalog::get($k)['label'], array_filter(FactCatalog::requiredKeys($case->patient), fn ($k) => ! isset($current[$k])))),
+            'notAnswered' => array_values(array_map(fn ($k) => FactCatalog::get($k)['label'], array_filter(FactCatalog::requiredKeysFor($case), fn ($k) => ! isset($current[$k])))),
         ];
         if ($channel !== 'patient') {
             $result += [
@@ -238,7 +238,7 @@ class AgentTools
     {
         $current = $this->facts->current($case);
         $pending = [];
-        foreach (FactCatalog::patientQuestions($case->patient) as $key => $def) {
+        foreach (FactCatalog::patientQuestionsFor($case) as $key => $def) {
             if (! isset($current[$key])) {
                 $pending[] = ['key' => $key, 'question' => $def['question'], 'required' => $def['required'], 'answerType' => $def['type'] === 'tri' ? 'yes | no | unknown' : 'free text'];
             }
@@ -252,7 +252,7 @@ class AgentTools
         if ($case->state !== CaseState::Draft) {
             return [['error' => 'Pre-screening already submitted; tell the patient to inform the staff of any change.'], 'Proposal refused', 'intake already submitted'];
         }
-        $allowed = array_keys(FactCatalog::patientQuestions($case->patient));
+        $allowed = array_keys(FactCatalog::patientQuestionsFor($case));
         $created = [];
         $rejected = [];
         foreach (array_slice((array) ($input['items'] ?? []), 0, 10) as $item) {

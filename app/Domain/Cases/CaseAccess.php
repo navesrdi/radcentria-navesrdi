@@ -20,6 +20,10 @@ class CaseAccess
 
     public static function canView(User $user, ImagingCase $case): bool
     {
+        // Quarantined legacy rows (sandbox cases created before per-visitor isolation) belong to nobody.
+        if ($case->quarantined_at !== null) {
+            return false;
+        }
         if ($user->role === Role::Patient) {
             return $case->patient()->where('user_id', $user->id)->exists();
         }
@@ -40,6 +44,7 @@ class CaseAccess
 
     public static function scopeVisible(Builder $query, User $user): Builder
     {
+        $query->whereNull('quarantined_at');
         if ($user->role === Role::Patient) {
             return $query->whereHas('patient', fn ($q) => $q->where('user_id', $user->id));
         }

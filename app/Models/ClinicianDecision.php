@@ -21,6 +21,7 @@ class ClinicianDecision extends Model
         return [
             'decision' => DecisionType::class,
             'evidence_ids' => 'array',
+            'reviewed_findings' => 'array',
             'is_stale' => 'boolean',
             'stale_at' => 'datetime',
             'created_at' => 'datetime',

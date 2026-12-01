@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Patient;
 
+use App\Domain\AfterSign\AfterSignPresenter;
 use App\Domain\Cases\CasePresenter;
 use App\Domain\Cases\FactCatalog;
 use App\Domain\Cases\FactService;
@@ -48,7 +49,7 @@ class PatientCaseController extends Controller
         }
 
         return Inertia::render('patient/case', $presenter->patientView($case) + [
-            'aftersign' => app(\App\Domain\AfterSign\AfterSignPresenter::class)->forPatient($case),
+            'aftersign' => app(AfterSignPresenter::class)->forPatient($case),
             'passport' => $case->state === CaseState::Draft ? null : [
                 'status' => $active['status'] ?? 'none',
                 'code' => $active['code'] ?? null,
@@ -71,7 +72,7 @@ class PatientCaseController extends Controller
         if ($case->state !== CaseState::Draft) {
             throw new WorkflowException(__('Your pre-screening was already submitted. Please tell the staff about any changes.'));
         }
-        $allowed = array_keys(FactCatalog::patientQuestions($case->patient));
+        $allowed = array_keys(FactCatalog::patientQuestionsFor($case));
         foreach ($data['items'] as $item) {
             abort_unless(in_array($item['key'], $allowed, true), 422);
         }

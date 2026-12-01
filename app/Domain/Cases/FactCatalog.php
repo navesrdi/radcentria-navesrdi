@@ -2,6 +2,7 @@
 
 namespace App\Domain\Cases;
 
+use App\Models\ImagingCase;
 use App\Models\Patient;
 
 /**
@@ -68,6 +69,30 @@ class FactCatalog
                 'label' => 'Possible pregnancy',
                 'question' => 'Is there any chance you could be pregnant?',
                 'type' => 'tri', 'patient' => true, 'safety' => true, 'required' => true, 'femaleOnly' => true, 'group' => 'Pregnancy',
+                'modalities' => ['CT', 'MR'],
+            ],
+            // ---- MRI safety (Sprint 5, DRAFT; ACR Manual on MR Safety). The patient's words are never a classification.
+            'mr_implant' => [
+                'label' => 'Implant, device or metal in the body',
+                'question' => 'Do you have any implant, device or metal in your body (for example a pacemaker, defibrillator, stent, clip, pump, nerve stimulator, cochlear implant, joint replacement, piercing that cannot be removed, or metal fragments)?',
+                'type' => 'tri', 'patient' => true, 'safety' => true, 'required' => true, 'group' => 'MRI safety', 'modalities' => ['MR'],
+                'why' => 'Some implants and devices can heat up, move or stop working near the MRI magnet. The team checks each one with its official documentation.',
+            ],
+            'mr_implant_description' => [
+                'label' => 'What the patient knows about the implant',
+                'question' => 'If yes or not sure: what do you know about it (what it is, where it is, when it was placed, and whether you have an implant card or documents)? It is fine to say you do not know.',
+                'type' => 'text', 'patient' => true, 'safety' => true, 'required' => false, 'group' => 'MRI safety', 'modalities' => ['MR'],
+            ],
+            'mr_metal_fragments' => [
+                'label' => 'Possible metal fragments (injury or metalwork)',
+                'question' => 'Have you ever had an injury with metal (especially to the eyes), or worked with metal grinding, cutting or welding?',
+                'type' => 'tri', 'patient' => true, 'safety' => true, 'required' => true, 'group' => 'MRI safety', 'modalities' => ['MR'],
+                'why' => 'Small metal pieces can move in the magnetic field. The team decides, following local policy, whether more checks are needed.',
+            ],
+            'gbca_prior_reaction' => [
+                'label' => 'Prior reaction to MRI contrast (gadolinium)',
+                'question' => 'Have you ever had a reaction after receiving contrast for an MRI?',
+                'type' => 'tri', 'patient' => true, 'safety' => true, 'required' => true, 'group' => 'MRI contrast', 'modalities' => ['MR'], 'contrastOnly' => 'iv_gadolinium',
             ],
             'clinical_sex' => [
                 'label' => 'Sex for clinical calculations (staff)',
@@ -113,23 +138,43 @@ class FactCatalog
         return (bool) (self::all()[$key]['safety'] ?? false);
     }
 
-    /** Patient-facing questions applicable to this patient, in order. */
-    public static function patientQuestions(Patient $patient): array
+    /** Does this item apply to the exam? Items without "modalities" belong to the CT iodinated checklist. */
+    public static function appliesTo(array $def, string $modality, ?string $contrast = null): bool
+    {
+        if (! in_array($modality, $def['modalities'] ?? ['CT'], true)) {
+            return false;
+        }
+
+        return ! isset($def['contrastOnly']) || $def['contrastOnly'] === $contrast;
+    }
+
+    /** Patient-facing questions applicable to this patient and exam, in order. */
+    public static function patientQuestions(Patient $patient, string $modality = 'CT', ?string $contrast = null): array
     {
         return collect(self::all())
-            ->filter(fn ($d) => $d['patient'])
+            ->filter(fn ($d) => $d['patient'] && self::appliesTo($d, $modality, $contrast))
             ->reject(fn ($d) => ($d['femaleOnly'] ?? false) && $patient->sex === 'M')
             ->all();
     }
 
-    /** Required keys for this patient (unknown is an acceptable answer; missing is not). */
-    public static function requiredKeys(Patient $patient): array
+    /** Required keys for this patient and exam (unknown is an acceptable answer; missing is not). */
+    public static function requiredKeys(Patient $patient, string $modality = 'CT', ?string $contrast = null): array
     {
         return collect(self::all())
-            ->filter(fn ($d) => $d['required'])
+            ->filter(fn ($d) => $d['required'] && self::appliesTo($d, $modality, $contrast))
             ->reject(fn ($d) => ($d['femaleOnly'] ?? false) && $patient->sex === 'M')
             ->keys()
             ->all();
+    }
+
+    public static function patientQuestionsFor(ImagingCase $case): array
+    {
+        return self::patientQuestions($case->patient, $case->modality, $case->contrast);
+    }
+
+    public static function requiredKeysFor(ImagingCase $case): array
+    {
+        return self::requiredKeys($case->patient, $case->modality, $case->contrast);
     }
 
     /** Validate and normalize a value for a key. Returns null if invalid. */

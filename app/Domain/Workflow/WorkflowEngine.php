@@ -6,13 +6,14 @@ use App\Domain\Audit\AuditLogger;
 use App\Domain\Cases\CaseAccess;
 use App\Domain\Cases\FactCatalog;
 use App\Domain\Cases\FactService;
+use App\Domain\Cases\FactSource;
 use App\Domain\Evidence\EvidenceCatalog;
 use App\Domain\Passport\PassportService;
 use App\Domain\Protocols\ExamCatalog;
 use App\Domain\Safety\UrgencyService;
 use App\Domain\Screening\ScreeningEngine;
-use App\Domain\Screening\ScreeningStatus;
 use App\Enums\Role;
+use App\Models\AgentRun;
 use App\Models\ClinicianDecision;
 use App\Models\Escalation;
 use App\Models\ImagingCase;
@@ -168,7 +169,7 @@ class WorkflowEngine
             case 'submit_intake':
                 // Never blocked by urgency: submitting gets the information to the care team sooner.
                 $current = $this->facts->current($case);
-                $missing = array_filter(FactCatalog::requiredKeys($case->patient), fn ($k) => ! isset($current[$k]));
+                $missing = array_filter(FactCatalog::requiredKeysFor($case), fn ($k) => ! isset($current[$k]));
                 if ($missing) {
                     return __('Please answer every question (choose "I don\'t know" if unsure): :items.', ['items' => implode(', ', array_map(fn ($k) => __(FactCatalog::get($k)['label']), $missing))]);
                 }
@@ -196,8 +197,8 @@ class WorkflowEngine
                 }
                 // Physician-first: a routine assignment must not stand in for an exception decision.
                 if ($policy->protocolActor() === Role::Radiologist) {
-                    $result = $this->screening->evaluate($case);
-                    if ($result['status'] === ScreeningStatus::OutOfScope || $policy->requiresPhysicianReview($result['findings'])) {
+                    // Per-finding check: any unresolved finding (even under a favorable aggregate) needs a decision.
+                    if ($this->clinical->unresolvedFindings($case) !== []) {
                         return __('Screening shows a clinical exception: use "Record decision" (approve or modify protocol, with a rationale) instead of a routine assignment.');
                     }
                 }
@@ -314,7 +315,7 @@ class WorkflowEngine
                         'protocol_id' => (int) $input['protocol_id'],
                         'evidence_ids' => EvidenceCatalog::filterIds($input['evidence_ids'] ?? []),
                         'reviewer_id' => $user->id,
-                    ]);
+                    ] + $this->decisionBinding($case));
                 }
 
                 return CaseState::ProtocolAssigned;
@@ -331,8 +332,9 @@ class WorkflowEngine
                     'assigned_to' => $case->assigned_radiologist_id,
                     'reason' => $reason,
                     'question' => trim((string) ($input['question'] ?? '')) ?: $reason,
-                    'snapshot' => $snapshot,
-                    'agent_run_id' => $input['agent_run_id'] ?? null,
+                    'snapshot' => $snapshot + ['agentProvenance' => $this->agentProvenance($case, $input['agent_run_id'] ?? null)],
+                    // Only a run of THIS case can be linked (provenance must never point at another case's run).
+                    'agent_run_id' => $this->agentProvenance($case, $input['agent_run_id'] ?? null)['runId'] ?? null,
                     'status' => 'OPEN',
                     'case_version' => $case->version,
                 ]);
@@ -353,7 +355,7 @@ class WorkflowEngine
                     'protocol_id' => in_array($decision, [DecisionType::Approve, DecisionType::ModifyProtocol], true) ? $protocolId : null,
                     'evidence_ids' => EvidenceCatalog::filterIds($input['evidence_ids'] ?? []),
                     'reviewer_id' => $user->id,
-                ]);
+                ] + $this->decisionBinding($case));
 
                 if (in_array($decision, [DecisionType::Approve, DecisionType::ModifyProtocol], true) && $protocolId) {
                     $case->forceFill(['protocol_id' => $protocolId])->saveQuietly();
@@ -372,7 +374,7 @@ class WorkflowEngine
 
             case 'record_acquisition':
                 if ($note = trim((string) ($input['note'] ?? ''))) {
-                    $this->facts->record($case, $user, \App\Domain\Cases\FactSource::StaffConfirmed, [[
+                    $this->facts->record($case, $user, FactSource::StaffConfirmed, [[
                         'key' => 'staff_note', 'value' => 'Simulated acquisition: '.$note,
                     ]], $case->version);
                     $case->refresh();
@@ -390,6 +392,40 @@ class WorkflowEngine
         }
 
         throw new WorkflowException(__('Unknown action.'));
+    }
+
+    /**
+     * What a decision is bound to: the findings the radiologist reviewed now (each by rule id), the safety-fact
+     * fingerprint and the pinned policy version. Any later change makes the decision stop covering those findings.
+     */
+    public function decisionBinding(ImagingCase $case): array
+    {
+        return [
+            'reviewed_findings' => $this->clinical->reviewableFindingIds($case),
+            'facts_fingerprint' => ClinicalGuard::factsFingerprint($case),
+            'policy_version' => (int) $case->policy_version,
+        ];
+    }
+
+    /** Provenance of an assistant draft attached to a handoff: origin, model (if live), audit run id, versions. */
+    private function agentProvenance(ImagingCase $case, mixed $runId): ?array
+    {
+        $run = $runId ? AgentRun::where('id', (int) $runId)->where('imaging_case_id', $case->id)->first() : null;
+        if (! $run) {
+            return null;
+        }
+        $meta = $run->final['meta'] ?? [];
+
+        return [
+            'runId' => $run->id,
+            'kind' => $meta['kind'] ?? ($run->mode === 'live' ? 'live_ai' : 'offline_scripted'),
+            'model' => ($meta['kind'] ?? null) === 'live_ai' ? $run->model : null,
+            'validated' => (bool) ($meta['validated'] ?? false),
+            'locale' => $run->locale,
+            'rulesetVersion' => $run->ruleset_version,
+            'policyVersion' => $run->policy_version,
+            'humanReviewed' => true, // the sender reviewed and sent it; the assistant never sends
+        ];
     }
 
     /** Snapshot of the case for an escalation: facts (with provenance), screening, protocol. */

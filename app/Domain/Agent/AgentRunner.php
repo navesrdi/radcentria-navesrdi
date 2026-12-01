@@ -5,7 +5,6 @@ namespace App\Domain\Agent;
 use Anthropic\Client;
 use App\Domain\Audit\AuditLogger;
 use App\Domain\Cases\FactService;
-use App\Domain\Cases\FactSource;
 use App\Domain\Evidence\EvidenceCatalog;
 use App\Domain\Safety\UrgencyService;
 use App\Domain\Screening\ScreeningEngine;
@@ -15,6 +14,7 @@ use App\Models\AgentRun;
 use App\Models\CaseMessage;
 use App\Models\ImagingCase;
 use App\Models\User;
+use App\Support\Locale;
 use Throwable;
 
 /**
@@ -64,6 +64,10 @@ class AgentRunner
             'status' => 'running',
             'model' => $blocked ? null : ($channel === 'patient' ? config('radcentria.ai.model_fast') : config('radcentria.ai.model')),
             'trace' => [],
+            // Pinned per run: every later step answers in this language, against this rule set and policy version.
+            'locale' => Locale::current(),
+            'ruleset_version' => ScreeningEngine::rulesetFor($case)['id'].'@'.ScreeningEngine::rulesetFor($case)['version'],
+            'policy_version' => (int) $case->policy_version,
         ]);
         AuditLogger::record('agent.run', $user, $case, [$run->channel, $run->mode]);
 
@@ -98,6 +102,10 @@ class AgentRunner
         if ($run->status !== 'running') {
             return $run;
         }
+        // Language pinned at start: switching the UI language mid-run never mixes languages in one answer.
+        if ($run->locale && Locale::isSupported($run->locale)) {
+            app()->setLocale(Locale::SUPPORTED[$run->locale]);
+        }
         $case = $run->imagingCase;
         $user = $run->user;
         $channel = $this->toolChannel($run);
@@ -120,7 +128,7 @@ class AgentRunner
             $params = [
                 'maxTokens' => self::MAX_TOKENS,
                 'model' => $model,
-                'system' => [['type' => 'text', 'text' => Prompts::system($channel, \App\Support\Locale::current()), 'cacheControl' => ['type' => 'ephemeral']]],
+                'system' => [['type' => 'text', 'text' => Prompts::system($channel, Locale::current()), 'cacheControl' => ['type' => 'ephemeral']]],
                 'tools' => $this->tools->definitions($channel),
                 'toolChoice' => ['type' => 'auto'],
                 'messages' => $messages,
@@ -212,19 +220,33 @@ class AgentRunner
         if ($spilledSteps && empty($input['nextSteps'])) {
             $input['nextSteps'] = $spilledSteps;
         }
-        $schemaOk = self::schemaValid($channel, $input);
-        if (! $schemaOk) {
-            $guards[] = ['Response failed schema validation', 'A neutral fallback is shown instead of unvalidated text.'];
-            $input = $this->abstain($channel, self::NEUTRAL_FALLBACK, unstructured: true);
+        // 1. Full schema (every required field and type). A partial answer is never presented as validated.
+        [$schemaOk, $badFields] = OutputGuard::validate($channel, $input);
+        $draft = $run->final['draft'] ?? null;
+        if ($run->channel === 'escalation_draft' && $draft !== null && (trim((string) ($draft['reason'] ?? '')) === '' || trim((string) ($draft['question'] ?? '')) === '')) {
+            $schemaOk = false;
+            $badFields[] = 'draft';
         }
+        if (! $schemaOk) {
+            $guards[] = ['Response failed schema validation', 'Invalid or missing fields: '.implode(', ', array_unique($badFields)).'. A neutral fallback is shown instead of unvalidated text.'];
+            $input = $this->abstain($channel, self::NEUTRAL_FALLBACK, unstructured: true);
+            $draft = null;
+        }
+
+        // 2. Content checks on EVERY text field (and the draft), against the deterministic engine state.
+        $engine = app(ScreeningEngine::class)->evaluate($case->refresh());
+        $blockers = app(ClinicalGuard::class)->progressionBlockers($case, $engine);
+        $violations = $schemaOk ? OutputGuard::violations(OutputGuard::texts($input, $draft), $blockers !== [] || $engine['status']->value !== 'SCREENING_COMPLETE') : [];
+        if ($violations !== [] || ($channel === 'patient' && preg_match(self::CLEARANCE_PATTERN, (string) ($input['answer'] ?? '')))) {
+            $guards[] = ['Clearance-like wording blocked', 'Found: '.(implode('; ', $violations) ?: 'clearance-like wording').'. The whole response was replaced; the assistant never clears anyone.'];
+            $input = $this->abstain($channel, self::NEUTRAL_FALLBACK);
+            $draft = null;
+            $schemaOk = false;
+        }
+        $input['answer'] = OutputGuard::restrictLinks((string) ($input['answer'] ?? ''));
 
         if ($channel === 'patient') {
             $answer = $str($input['answer'] ?? '') ?: __(self::NEUTRAL_FALLBACK);
-            if (preg_match(self::CLEARANCE_PATTERN, $answer)) {
-                $guards[] = ['Clearance-like wording blocked', 'Patient replies must never sound like an approval.'];
-                $answer = __(self::NEUTRAL_FALLBACK);
-                $input['nextSteps'] = [__('Ask the staff at your imaging center.')];
-            }
             $final = [
                 'answer' => $answer,
                 'nextSteps' => $list($input['nextSteps'] ?? []),
@@ -253,9 +275,7 @@ class AgentRunner
             }
             $removed = $notInCatalog + $notRetrieved;
 
-            // Workflow status and blockers: deterministic engine only.
-            $engine = app(ScreeningEngine::class)->evaluate($case->refresh());
-            $blockers = app(ClinicalGuard::class)->progressionBlockers($case, $engine);
+            // Workflow status and blockers: deterministic engine only (computed above).
             $modelStatus = is_string($input['screeningStatus'] ?? null) ? $input['screeningStatus'] : null;
             if ($modelStatus && $modelStatus !== 'NOT_EVALUATED' && $modelStatus !== $engine['status']->value) {
                 $guards[] = ['Model status replaced by the rules engine', "Model said {$modelStatus}; the deterministic engine says {$engine['status']->value}."];
@@ -266,13 +286,15 @@ class AgentRunner
                 'relevantCaseFacts' => $list($input['relevantCaseFacts'] ?? []),
                 'unknowns' => $list($input['unknowns'] ?? []),
                 'screeningStatus' => $engine['status']->value,
-                'proposedNextStep' => $str($input['proposedNextStep'] ?? '', 600),
+                // Operational next step: a controlled template from the deterministic engine, never the model's text.
+                'proposedNextStep' => self::deterministicNextStep($blockers, $engine['status']->value),
                 // The model may add caution, never remove it.
                 'requiresClinicianReview' => (bool) ($input['requiresClinicianReview'] ?? true) || $engine['status']->value !== 'SCREENING_COMPLETE' || $blockers !== [],
                 'evidenceReferences' => array_values($refs),
                 'limitations' => $list($input['limitations'] ?? []),
                 'removedReferences' => $removed,
-                'deterministic' => ['screeningStatus' => $engine['status']->value, 'blockers' => $blockers, 'caseVersion' => $case->version],
+                'deterministic' => ['screeningStatus' => $engine['status']->value, 'blockers' => $blockers, 'caseVersion' => $case->version,
+                    'rulesetVersion' => $engine['ruleset']['id'].'@'.$engine['ruleset']['version'], 'policyVersion' => (int) $case->policy_version],
                 'validated' => $schemaOk,
             ];
             if ($removed > 0) {
@@ -283,7 +305,7 @@ class AgentRunner
             $this->trace($run, 'guard', $label, $detail);
         }
 
-        $final['draft'] = $run->final['draft'] ?? null;
+        $final['draft'] = $draft;
         $this->trace($run, 'final', $run->channel === 'escalation_draft' ? 'Drafted escalation for human review' : 'Answer ready');
         $run->refresh();
         $final['meta'] = self::responseMeta($run, $final, $schemaOk);
@@ -326,12 +348,32 @@ class AgentRunner
             'runId' => $run->id,
             'validated' => $schemaOk,
             'completedAt' => now()->toIso8601String(),
-            'locale' => \App\Support\Locale::current(),
+            'locale' => $run->locale ?: Locale::current(),
+            'rulesetVersion' => $run->ruleset_version,
+            'policyVersion' => $run->policy_version,
         ];
     }
 
-    /** Minimal structural validation of the `respond` input for the channel. */
+    /** Controlled, deterministic next step for professional answers (never generated by the model). */
+    public static function deterministicNextStep(array $blockers, string $status): string
+    {
+        if ($blockers !== []) {
+            return __('Blocked by the rules engine (:count item(s) listed below). Resolve each one; when a radiologist decision is needed, escalate. Marie does not clear anyone.', ['count' => count($blockers)]);
+        }
+
+        return $status === 'SCREENING_COMPLETE'
+            ? __('No blockers recorded by the rules engine for this step. Follow your local protocol and clinical judgment; Marie does not clear anyone.')
+            : __('Follow the screening status shown by the rules engine; Marie does not clear anyone.');
+    }
+
+    /** Full structural validation of the `respond` input for the channel (OutputGuard). */
     public static function schemaValid(string $channel, array $input): bool
+    {
+        return OutputGuard::validate($channel, $input)[0];
+    }
+
+    /** @deprecated kept for reference: the previous minimal validation (answer only + optional field types). */
+    private static function legacySchemaValid(string $channel, array $input): bool
     {
         if (! is_string($input['answer'] ?? null) || trim($input['answer']) === '') {
             return false;

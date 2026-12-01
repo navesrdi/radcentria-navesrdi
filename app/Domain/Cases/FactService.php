@@ -24,6 +24,31 @@ class FactService
         return $this->currentCollection($case)->all();
     }
 
+    /**
+     * Safety items whose current value conflicts with a value from a DIFFERENT source (e.g. imported record says
+     * "yes", patient says "no") and that no staff member has confirmed since. Staff confirmation resolves it.
+     *
+     * @return list<string> fact keys
+     */
+    public function conflicts(ImagingCase $case): array
+    {
+        $all = CaseFact::where('imaging_case_id', $case->id)->where('status', 'active')->orderBy('id')->get()->groupBy('key');
+        $out = [];
+        foreach ($this->current($case) as $key => $cur) {
+            $def = FactCatalog::get($key);
+            if (! ($def['safety'] ?? false) || $def['type'] !== 'tri' || $cur->source_type === FactSource::StaffConfirmed || ! in_array($cur->value, ['yes', 'no'], true)) {
+                continue;
+            }
+            $conflict = ($all[$key] ?? collect())->contains(fn ($f) => $f->id !== $cur->id && $f->source_type !== $cur->source_type
+                && in_array($f->value, ['yes', 'no'], true) && $f->value !== $cur->value);
+            if ($conflict) {
+                $out[] = $key;
+            }
+        }
+
+        return $out;
+    }
+
     public function currentCollection(ImagingCase $case): Collection
     {
         $facts = CaseFact::where('imaging_case_id', $case->id)->where('status', 'active')->orderBy('id')->get();
@@ -173,7 +198,7 @@ class FactService
     /**
      * Invariant: if a safety-relevant fact is added after a decision, mark it stale and move the case to HOLD.
      */
-    private function invalidateDecisionsIfNeeded(ImagingCase $case, ?User $author): void
+    public function invalidateDecisionsIfNeeded(ImagingCase $case, ?User $author): void
     {
         $decision = $case->decisions()->where('is_stale', false)->latest('id')->first();
         $hasValidDecision = $decision && $decision->decision->permitsAcquisition();

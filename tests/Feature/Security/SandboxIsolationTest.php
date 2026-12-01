@@ -1,6 +1,8 @@
 <?php
 
+use App\Domain\Demo\ScenarioFactory;
 use App\Domain\Passport\PassportService;
+use App\Domain\Workflow\WorkflowPolicy;
 use App\Models\AgentRun;
 use App\Models\ImagingCase;
 use App\Models\Institution;
@@ -156,10 +158,13 @@ it('keeps sandbox admin toggles private to that sandbox', function () {
 
     // The institution row and visitor B are untouched; only A's sandbox policy changes.
     expect($institution->refresh()->settings)->toBe($before);
-    expect(\App\Domain\Workflow\WorkflowPolicy::for($a['case'])->nursingRequired())->toBeFalse()
-        ->and(\App\Domain\Workflow\WorkflowPolicy::for($a['case'])->protocolActor()->value)->toBe('radiologist')
-        ->and(\App\Domain\Workflow\WorkflowPolicy::for($b['case'])->nursingRequired())->toBeTrue()
-        ->and(\App\Domain\Workflow\WorkflowPolicy::for(scenarioCase('demo-sp', 'hero'))->nursingRequired())->toBeTrue();
+    // Sprint 5: the change is applied explicitly to A's active case (new pinned policy version), never to B's.
+    expect(WorkflowPolicy::for($a['case']->refresh())->nursingRequired())->toBeFalse()
+        ->and(WorkflowPolicy::for($a['case'])->protocolActor()->value)->toBe('radiologist')
+        ->and($a['case']->policy_version)->toBe(2)
+        ->and($b['case']->refresh()->policy_version)->toBe(1)
+        ->and(WorkflowPolicy::for($b['case'])->nursingRequired())->toBeTrue()
+        ->and(WorkflowPolicy::for(scenarioCase('demo-sp', 'hero'))->nursingRequired())->toBeTrue();
 
     // B's admin sees B's own (default) policy, not A's.
     $this->actingAs($b['users']['admin'])->get(route('admin.index'))->assertInertia(fn ($p) => $p
@@ -167,11 +172,11 @@ it('keeps sandbox admin toggles private to that sandbox', function () {
 
     // Routing really follows the sandbox policy: A's submitted intake skips nursing, B's does not.
     $patientA = $a['users']['patient'];
-    patientAnswers($patientA, $a['case'], \App\Domain\Demo\ScenarioFactory::heroAnswers($a['case']->patient->sex))->assertSessionMissing('error');
+    patientAnswers($patientA, $a['case'], ScenarioFactory::heroAnswers($a['case']->patient->sex))->assertSessionMissing('error');
     act($patientA, $a['case'], 'submit_intake')->assertSessionMissing('error');
     expect($a['case']->refresh()->state->value)->toBe('PROTOCOL_REVIEW');
     $patientB = $b['users']['patient'];
-    patientAnswers($patientB, $b['case'], \App\Domain\Demo\ScenarioFactory::heroAnswers($b['case']->patient->sex))->assertSessionMissing('error');
+    patientAnswers($patientB, $b['case'], ScenarioFactory::heroAnswers($b['case']->patient->sex))->assertSessionMissing('error');
     act($patientB, $b['case'], 'submit_intake')->assertSessionMissing('error');
     expect($b['case']->refresh()->state->value)->toBe('INTAKE_SUBMITTED');
 });
