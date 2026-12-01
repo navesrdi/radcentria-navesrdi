@@ -7,18 +7,7 @@ import { Camera, CameraOff, KeyRound } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { t } from '@/lib/i18n';
-/** Extract the opaque token from a scanned passport URL; only accepts this site's /p/{token} links. */
-function tokenFromScan(text: string): string | null {
-    try {
-        const url = new URL(text, window.location.origin);
-        if (url.origin !== window.location.origin) return null;
-        const m = url.pathname.match(/^\/p\/([A-Za-z0-9_-]{20,100})$/);
-        return m ? m[1] : null;
-    } catch {
-        return null;
-    }
-}
-
+import { tokenFromScan } from '@/lib/passport-token';
 export default function PassportScan() {
     const [code, setCode] = useState('');
     const [busy, setBusy] = useState(false);
@@ -50,7 +39,7 @@ export default function PassportScan() {
             setScanning(true);
             controlsRef.current = await reader.decodeFromVideoDevice(undefined, videoRef.current!, (result) => {
                 if (!result) return;
-                const token = tokenFromScan(result.getText());
+                const token = tokenFromScan(result.getText(), window.location.origin);
                 stop();
                 if (token) redeem({ token });
                 else setCamError(t('That QR code is not a RadCentria Imaging Passport for this site.'));

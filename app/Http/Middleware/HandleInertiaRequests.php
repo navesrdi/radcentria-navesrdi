@@ -2,6 +2,9 @@
 
 namespace App\Http\Middleware;
 
+use App\Domain\Demo\DemoGuide;
+use App\Domain\Demo\Sandbox;
+use App\Support\Locale;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -38,17 +41,21 @@ class HandleInertiaRequests extends Middleware
         return array_merge(parent::share($request), [
             ...parent::share($request),
             'name' => config('app.name'),
-            'locale' => \App\Support\Locale::current(),
+            'locale' => Locale::current(),
             'tagline' => __((string) config('radcentria.tagline')),
             'banner' => __((string) config('radcentria.banner')),
             'demoMode' => (bool) config('radcentria.demo_mode'),
             'aftersignEnabled' => (bool) config('radcentria.aftersign.enabled'),
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
-                'error' => fn () => $request->session()->get('error'),
+                // ?notice=role-switched: set by the 403 recovery for one specific tab (a session flash would be consumed
+                // by another open tab of the same browser session).
+                'error' => fn () => $request->query('notice') === 'role-switched' && $request->user()
+                    ? __('That page belongs to another role or sandbox. You are now in the demo as :role (role switches apply to the whole browser).', ['role' => $request->user()->role->label()])
+                    : $request->session()->get('error'),
             ],
-            'sandboxCaseId' => fn () => \App\Domain\Demo\Sandbox::case($request)?->id,
-            'demoGuide' => fn () => \App\Domain\Demo\DemoGuide::for($request),
+            'sandboxCaseId' => fn () => Sandbox::case($request)?->id,
+            'demoGuide' => fn () => DemoGuide::for($request),
             'auth' => [
                 'user' => $request->user() ? [
                     'id' => $request->user()->id,
