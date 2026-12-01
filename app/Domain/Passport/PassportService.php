@@ -129,6 +129,61 @@ class PassportService
         })();
     }
 
+    /**
+     * Judge demo handoff (P0): the sandbox nurse imports the active passport of THEIR sandbox case without a camera
+     * or a copied code. Same atomic conditional UPDATE and audit as a scan; validated on the server: demo mode, a
+     * demo nurse of this very sandbox session, the sandbox's own case, CaseAccess, not expired / revoked / redeemed.
+     *
+     * @return array{case: ?ImagingCase, reason: ?string}
+     */
+    public function demoHandoff(User $staff, ?string $sessionSandboxKey, ?ImagingCase $sandboxCase): array
+    {
+        if (! config('radcentria.demo_mode') || ! $staff->is_demo || $staff->role !== Role::Nurse
+            || $staff->sandbox_key === null || $sessionSandboxKey === null || ! hash_equals($staff->sandbox_key, $sessionSandboxKey)
+            || ! $sandboxCase || $sandboxCase->sandbox_key !== $staff->sandbox_key || ! CaseAccess::canView($staff, $sandboxCase)) {
+            return ['case' => null, 'reason' => 'not_allowed'];
+        }
+        $qr = $sandboxCase->qrTokens()->latest('id')->first();
+        if (! $qr) {
+            return ['case' => null, 'reason' => 'none'];
+        }
+        if ($qr->redeemed_at) {
+            return ['case' => null, 'reason' => 'redeemed'];
+        }
+        if ($qr->revoked_at || $qr->expires_at->isPast()) {
+            return ['case' => null, 'reason' => 'expired'];
+        }
+        $affected = QrToken::where('id', $qr->id)->whereNull('redeemed_at')->whereNull('revoked_at')
+            ->where('expires_at', '>', now())->where('institution_id', $staff->institution_id)
+            ->update(['redeemed_at' => now(), 'redeemed_by' => $staff->id, 'updated_at' => now()]);
+        if ($affected !== 1) {
+            AuditLogger::record('passport.redeem_denied', $staff, null, ['race_or_revoked'], institutionId: $staff->institution_id);
+
+            return ['case' => null, 'reason' => 'redeemed'];
+        }
+        AuditLogger::record('passport.redeemed', $staff, $sandboxCase, ['demo_handoff']);
+
+        return ['case' => $sandboxCase->refresh(), 'reason' => null];
+    }
+
+    /** Status of the sandbox case's passport for the nurse's handoff card (no token is ever exposed). */
+    public function demoHandoffStatus(User $staff, ?string $sessionSandboxKey, ?ImagingCase $sandboxCase): ?array
+    {
+        if (! config('radcentria.demo_mode') || ! $staff->is_demo || $staff->role !== Role::Nurse || ! $sandboxCase
+            || $staff->sandbox_key === null || $sessionSandboxKey !== $staff->sandbox_key || $sandboxCase->sandbox_key !== $staff->sandbox_key) {
+            return null;
+        }
+        $qr = $sandboxCase->qrTokens()->latest('id')->first();
+        $status = match (true) {
+            ! $qr => 'none',
+            $qr->redeemed_at !== null => 'redeemed',
+            $qr->revoked_at !== null || $qr->expires_at->isPast() => 'expired',
+            default => 'active',
+        };
+
+        return ['status' => $status, 'caseId' => $sandboxCase->id, 'reference' => $sandboxCase->reference, 'patient' => $sandboxCase->patient->name];
+    }
+
     public static function hash(string $value): string
     {
         return hash_hmac('sha256', $value, (string) config('app.key'));

@@ -2,10 +2,13 @@
 
 namespace App\Domain\Demo;
 
+use App\Domain\AfterSign\AfterSignService;
 use App\Domain\Workflow\CaseState;
 use App\Enums\Role;
 use App\Enums\WorkflowPreset;
+use App\Models\FollowupItem;
 use App\Models\Institution;
+use App\Models\ReportVersion;
 use App\Models\User;
 use Illuminate\Http\Request;
 
@@ -59,7 +62,7 @@ class DemoGuide
         $steps = [
             ['key' => 'sandbox', 'title' => __('Start a fresh sandbox case'), 'detail' => __('You become a synthetic patient with your own case — concurrent judges don\'t collide.'), 'done' => (bool) $case] + $go(null, '/'),
             ['key' => 'patient', 'title' => __('Patient: pre-screening by chat or checklist, then submit'), 'detail' => __('Mention a prior reaction (e.g. "I had hives after CT dye"). Confirm what the assistant noted. A passport QR appears.'), 'done' => $past()] + $go('patient'),
-            ['key' => 'nurse', 'title' => __('Nurse: redeem the Imaging Passport and validate facts'), 'detail' => __('Scan Imaging Passport → enter the code. Confirm each answer (originals preserved), add a creatinine, complete the review.'), 'done' => $past(CaseState::IntakeSubmitted, CaseState::NursingReview)] + $go('nurse', '/passport/scan'),
+            ['key' => 'nurse', 'title' => __('Nurse: import the Imaging Passport and validate facts'), 'detail' => __('Press "Import patient\'s Imaging Passport" (no camera or code needed in the guided demo; scanning still works). Confirm each answer (originals preserved), add a creatinine, complete the review.'), 'done' => $past(CaseState::IntakeSubmitted, CaseState::NursingReview)] + $go('nurse', '/passport/scan'),
         ];
         if ($physicianFirst) {
             $steps[] = ['key' => 'rad-assign', 'title' => __('Radiologist: record an explicit decision (approve or modify) with a rationale'), 'detail' => __('Physician-first: the radiologist protocols first. With screening flags, a routine assignment is blocked: only an explicit, documented decision resolves the exception.'), 'done' => $reached(CaseState::ProtocolAssigned, ...$late)] + $go('radiologist');
@@ -71,9 +74,9 @@ class DemoGuide
         }
 
         // The same case continues to the report and the follow-up loop (AfterSign), so the journey ends where care continues.
-        if (\App\Domain\AfterSign\AfterSignService::enabled()) {
-            $signed = $case && \App\Models\ReportVersion::where('imaging_case_id', $case->id)->whereIn('status', ['final', 'amended'])->exists();
-            $communicated = $case && \App\Models\FollowupItem::where('imaging_case_id', $case->id)
+        if (AfterSignService::enabled()) {
+            $signed = $case && ReportVersion::where('imaging_case_id', $case->id)->whereIn('status', ['final', 'amended'])->exists();
+            $communicated = $case && FollowupItem::where('imaging_case_id', $case->id)
                 ->whereIn('status', ['COMMUNICATED', 'ACKNOWLEDGED', 'FOLLOW_UP_PENDING', 'RESOLVED'])->exists();
             $steps[] = ['key' => 'report', 'title' => __('Radiologist: sign the report; Marie drafts the follow-up'), 'detail' => __('On your case: Insert synthetic demo report → Sign final report. Recommendations are drafted only from explicit report text, quoted verbatim.'), 'done' => $signed] + $go('radiologist');
             $steps[] = ['key' => 'followup', 'title' => __('AfterSign: approve, send and acknowledge the follow-up'), 'detail' => __('Review & approve → Send → acknowledge in the labeled demo inbox (simulated referring physician). Nothing leaves the platform.'), 'done' => $communicated] + $go('radiologist', '/aftersign');
@@ -88,7 +91,7 @@ class DemoGuide
         }
 
         $extras = array_values(array_filter([
-            \App\Domain\AfterSign\AfterSignService::enabled()
+            AfterSignService::enabled()
                 ? ['key' => 'aftersign', 'title' => __('AfterSign shortcut: pre-loaded example case'), 'detail' => __('Seeded before your visit (already signed): approve the drafted recommendation, send it, acknowledge it in the demo inbox.')] + $go('radiologist', '/aftersign')
                 : null,
         ]));

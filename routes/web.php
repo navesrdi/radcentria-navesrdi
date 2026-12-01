@@ -82,6 +82,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('cases/{case}/mri-safety/implants/{implant}/verify', [MriSafetyController::class, 'verify'])->name('mri.verify');
         Route::get('passport/scan', [PassportController::class, 'scan'])->name('passport.scan');
         Route::post('passport/redeem', [PassportController::class, 'redeem'])->middleware('throttle:20,1')->name('passport.redeem');
+        Route::post('passport/demo-handoff', [PassportController::class, 'handoff'])->middleware('throttle:20,1')->name('passport.handoff');
         Route::get('protocols', [LibraryController::class, 'protocols'])->name('protocols');
         Route::get('evidence', [LibraryController::class, 'evidence'])->name('evidence');
     });

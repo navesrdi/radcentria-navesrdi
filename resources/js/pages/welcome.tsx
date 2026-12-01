@@ -270,6 +270,56 @@ export default function Welcome() {
 
                 <main id="main" className="mx-auto max-w-6xl space-y-16 px-4 py-12 sm:px-6">
                     {/* 3. The complete imaging journey */}
+                    {demoMode && institutions.length > 0 && (
+                        <section
+                            aria-labelledby="judge-heading"
+                            className="border-brand-teal -mt-4 rounded-2xl border-2 bg-teal-50/60 p-5 sm:p-6 dark:bg-teal-950/40"
+                        >
+                            <h2 id="judge-heading" className="text-xl font-semibold">
+                                {t('Are you a hackathon judge?')}
+                            </h2>
+                            <p className="mt-1 text-sm">
+                                {t(
+                                    'Explore RadCentria through a complete, interactive patient journey. No account setup or additional device required.',
+                                )}
+                            </p>
+                            <p className="text-muted-foreground mt-1 text-sm">
+                                {t(
+                                    'You follow one synthetic patient through the patient, nursing, technologist and radiologist views, with a Judge Guide at every step. Pick a workflow example:',
+                                )}
+                            </p>
+                            <div className="mt-3 flex flex-wrap gap-2">
+                                {[...institutions]
+                                    .sort((a, b) => (a.preset === 'physician_first' ? -1 : 1) - (b.preset === 'physician_first' ? -1 : 1))
+                                    .map((inst) => (
+                                        <button
+                                            key={inst.id}
+                                            type="button"
+                                            disabled={entering !== null}
+                                            onClick={() => {
+                                                localStorage.setItem('demo-guide-open', 'true');
+                                                startSandbox(inst.id);
+                                            }}
+                                            className="bg-brand-teal inline-flex min-h-11 items-center gap-1.5 rounded-md px-4 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60"
+                                        >
+                                            <FlaskConical className="size-4" aria-hidden />
+                                            {entering === -inst.id
+                                                ? t('Creating…')
+                                                : t('Start guided judge experience · :example', { example: inst.exampleLabel })}
+                                        </button>
+                                    ))}
+                                <a href="#demo" className="inline-flex min-h-11 items-center gap-1.5 rounded-md border px-4 text-sm font-semibold">
+                                    {t('Explore on your own')}
+                                </a>
+                            </div>
+                            <p className="text-muted-foreground mt-2 text-xs">
+                                {t(
+                                    'This is a public demo with synthetic data: it does not identify or authenticate judges and grants no special privileges.',
+                                )}
+                            </p>
+                        </section>
+                    )}
+
                     <section id="journey" aria-labelledby="journey-heading" className="scroll-mt-6">
                         <h2 id="journey-heading" className={h2}>
                             {t('The complete imaging journey')}

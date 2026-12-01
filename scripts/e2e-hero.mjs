@@ -132,14 +132,16 @@ try {
     await shot('patient-passport');
     step(`pre-screening submitted; passport code ${code}`);
 
-    // 2. Nurse redeems the passport (manual code) and validates.
+    // 2. Nurse: the judge's one-device path — the guide's "Open as Nurse", then "Import patient's Imaging Passport"
+    //    (no camera, no copied code). The manual code / QR path is covered by scripts/qr-check.mjs.
     await page.setViewportSize({ width: 1400, height: 1000 });
-    await enter('Nurse');
-    await page.goto(base + '/passport/scan', { waitUntil: 'networkidle' });
-    await page.getByLabel('Passport code shown under the QR').fill(code);
-    await Promise.all([page.waitForURL(new RegExp(`/cases/${caseId}$`)), page.getByRole('button', { name: 'Redeem' }).click()]);
+    await page.getByRole('button', { name: /Judge guide/ }).click(); // open the minimized guide like a judge would
+    await Promise.all([page.waitForURL(/\/passport\/scan/), page.getByRole('button', { name: /Open as Nurse/ }).click()]);
+    await page.getByRole('button', { name: /Minimize guide/ }).click();
+    await Promise.all([page.waitForURL(new RegExp(`/cases/${caseId}$`)), page.getByRole('button', { name: "Import patient's Imaging Passport" }).click()]);
+    await page.reload({ waitUntil: 'networkidle' });
     await settle();
-    step('nurse redeemed passport → nursing review');
+    step(`nurse imported the Imaging Passport in one click (code ${code} not needed) → nursing review`);
     let guard = 0;
     while ((await page.getByRole('button', { name: 'Confirm', exact: true }).count()) && guard++ < 15) {
         await clickAndWait(page.getByRole('button', { name: 'Confirm', exact: true }), '/facts');
@@ -171,6 +173,7 @@ try {
         await page.getByRole('radio', { name: 'Modify protocol' }).click();
         await page.locator('#act-record_decision-p').selectOption({ label: 'CT-AP-NC — CT abdomen and pelvis without contrast' });
         await page.locator('#act-record_decision-r').fill('Simulated: unclear prior reaction details; proceed without IV contrast.');
+        for (const box of await page.locator('input[id^="act-record_decision-f-"]').all()) await box.check(); // R03: each finding reviewed explicitly
         await shot('radiologist-decision');
         await clickAction('Record decision');
         step('radiologist recorded decision with rationale and sources');
@@ -217,6 +220,7 @@ try {
         await page.getByRole('radio', { name: 'Approve' }).click();
         await page.locator('#act-record_decision-p').selectOption({ label: 'CT-AP-IV — CT abdomen and pelvis with IV contrast (portal venous phase)' });
         await page.locator('#act-record_decision-r').fill('Simulated: prior mild reaction history reviewed; proceed with CT-AP-IV per local policy.');
+        for (const box of await page.locator('input[id^="act-record_decision-f-"]').all()) await box.check(); // R03
         await shot('radiologist-decision');
         await clickAction('Record decision');
         step('radiologist recorded an explicit decision with rationale');

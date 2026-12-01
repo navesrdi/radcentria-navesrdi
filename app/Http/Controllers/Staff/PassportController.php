@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Staff;
 
+use App\Domain\Demo\Sandbox;
 use App\Domain\Passport\PassportException;
 use App\Domain\Passport\PassportService;
 use App\Domain\Workflow\WorkflowEngine;
@@ -16,9 +17,35 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 class PassportController extends Controller
 {
-    public function scan(): Response
+    public function scan(Request $request, PassportService $passports): Response
     {
-        return Inertia::render('staff/passport-scan');
+        return Inertia::render('staff/passport-scan', [
+            'handoff' => $passports->demoHandoffStatus($request->user(), Sandbox::key($request), Sandbox::case($request)),
+        ]);
+    }
+
+    /** Judge demo: import the patient's Imaging Passport of this sandbox in one click (server-validated). */
+    public function handoff(Request $request, PassportService $passports, WorkflowEngine $engine): RedirectResponse
+    {
+        $r = $passports->demoHandoff($request->user(), Sandbox::key($request), Sandbox::case($request));
+        if (! $r['case']) {
+            return redirect()->route('passport.scan')->with('error', match ($r['reason']) {
+                'none' => __('There is no Imaging Passport yet: the patient issues it by submitting the pre-screening. Switch to the patient to finish it.'),
+                'redeemed' => __('This passport was already used. Open the case from the worklist.'),
+                'expired' => __('This passport expired or was replaced. The patient can issue a new one from the portal.'),
+                default => __('The guided handoff is only available to the nurse of your own demo sandbox. Scan the QR or type the code instead.'),
+            });
+        }
+        $case = $r['case'];
+        try {
+            if (PassportService::shouldStartNursing($case, $request->user())) {
+                $engine->perform($case, 'start_nursing_review', $request->user(), [], $case->version);
+            }
+        } catch (WorkflowException) {
+            return redirect()->route('cases.show', $case)->with('success', __('Passport redeemed. Start the nursing review from this page.'));
+        }
+
+        return redirect()->route('cases.show', $case)->with('success', __('Imaging Passport imported for this sandbox case: nursing review started. Verify each answer.'));
     }
 
     /** Manual code entry (fallback) or token from the camera scanner. */

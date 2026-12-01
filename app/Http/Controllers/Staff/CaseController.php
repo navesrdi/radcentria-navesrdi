@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Staff;
 
+use App\Domain\AfterSign\AfterSignPresenter;
 use App\Domain\Cases\CasePresenter;
 use App\Domain\Cases\FactService;
 use App\Domain\Cases\FactSource;
@@ -27,7 +28,7 @@ class CaseController extends Controller
 
         return Inertia::render('staff/case', $presenter->staffView($case, $request->user()) + [
             'ruleset' => ScreeningEngine::describe(),
-            'aftersign' => app(\App\Domain\AfterSign\AfterSignPresenter::class)->forCase($case, $request->user()),
+            'aftersign' => app(AfterSignPresenter::class)->forCase($case, $request->user()),
         ]);
     }
 
@@ -44,6 +45,8 @@ class CaseController extends Controller
             'decision' => ['nullable', 'string', 'max:40'],
             'evidence_ids' => ['nullable', 'array', 'max:12'],
             'evidence_ids.*' => ['string', 'max:80'],
+            'reviewed_findings' => ['nullable', 'array', 'max:40'],
+            'reviewed_findings.*' => ['string', 'max:120'],
             'agent_run_id' => ['nullable', 'integer'],
         ]);
 
@@ -54,7 +57,7 @@ class CaseController extends Controller
         $engine->perform($case, $action, $request->user(), $data, (int) $data['version']);
 
         // The action's own (translated) label, e.g. "Done: Confirm safety check."
-        $label = app(\App\Domain\Workflow\WorkflowEngine::class)->actionLabel($case, $action) ?? str_replace('_', ' ', $action);
+        $label = app(WorkflowEngine::class)->actionLabel($case, $action) ?? str_replace('_', ' ', $action);
 
         return back()->with('success', __('Done: :action.', ['action' => $label]));
     }

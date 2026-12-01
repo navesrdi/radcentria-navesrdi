@@ -185,3 +185,18 @@ it('does not change the policy of a case when nothing relevant changed', functio
     $r = s5SetInstitutionPolicy($case, []);
     expect($r['applied'])->toBe(0)->and($case->refresh()->policy_version)->toBe(1)->and($case->state)->toBe(CaseState::ReadyForAcquisition);
 });
+
+it('requires the radiologist to tick every blocking finding explicitly (R03): none, partial or unknown ticks are refused', function () {
+    $case = scenarioCase('demo-sp', 'worked_example'); // ESCALATED, several findings
+    $rad = demoUser('demo-sp', 'radiologist');
+    $open = app(ClinicalGuard::class)->reviewableFindingIds($case);
+    expect(count($open))->toBeGreaterThan(1);
+    $base = ['decision' => 'approve', 'protocol_id' => s5Protocol($case)->id, 'reason' => 'Reviewed (simulated).'];
+    act($rad, $case, 'record_decision', $base + ['reviewed_findings' => []])->assertSessionHas('error', fn ($e) => str_contains($e, 'Review each blocking finding'));
+    act($rad, $case, 'record_decision', $base + ['reviewed_findings' => [$open[0]]])->assertSessionHas('error', fn ($e) => str_contains($e, $open[1]));
+    act($rad, $case, 'record_decision', $base + ['reviewed_findings' => [...$open, 'invented.rule']])->assertSessionHas('error', fn ($e) => str_contains($e, 'invented.rule'));
+    expect($case->refresh()->state)->toBe(CaseState::Escalated);
+    act($rad, $case, 'record_decision', $base + ['reviewed_findings' => $open])->assertSessionMissing('error');
+    expect(ClinicianDecision::where('imaging_case_id', $case->id)->latest('id')->first()->reviewed_findings)->toBe($open);
+    // "Request information" needs no ticks (it resolves nothing).
+});

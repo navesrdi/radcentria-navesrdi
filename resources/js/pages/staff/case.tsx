@@ -49,6 +49,7 @@ interface Props {
     urgent: { active: boolean; alerts: UrgentAlertItem[] };
     aftersign: AfterSignData | null;
     blockers: string[];
+    reviewable: { key: string; ruleId: string; message: string }[];
     care: CareTimelineData;
     [key: string]: unknown;
 }
@@ -94,6 +95,7 @@ export default function CasePage() {
             protocols={p.protocols}
             currentProtocolId={c.protocol?.id ?? null}
             evidence={p.evidence}
+            reviewable={p.reviewable}
             role={role}
             escalationDraft={draft}
             drafting={drafting}

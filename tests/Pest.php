@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Workflow\ClinicalGuard;
 use App\Models\ImagingCase;
 use App\Models\Institution;
 use App\Models\User;
@@ -86,6 +87,11 @@ function scenarioCase(string $slug, string $scenario): ImagingCase
 function act(User $user, ImagingCase $case, string $action, array $data = [])
 {
     $case->refresh();
+    // A radiologist decision must tick every open finding explicitly (R03). Tests that do not exercise that rule
+    // simulate the radiologist ticking all of them; RoleSwitch/Sprint5 tests cover missing / partial / unknown ticks.
+    if ($action === 'record_decision' && ! array_key_exists('reviewed_findings', $data)) {
+        $data['reviewed_findings'] = app(ClinicalGuard::class)->reviewableFindingIds($case);
+    }
 
     return test()->actingAs($user)->post(route('cases.action', [$case, $action]), $data + ['version' => $case->version]);
 }

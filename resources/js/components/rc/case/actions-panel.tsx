@@ -17,6 +17,7 @@ interface Props {
     protocols: Protocol[];
     currentProtocolId: number | null;
     evidence: EvidenceCard[];
+    reviewable?: { key: string; ruleId: string; message: string }[];
     role: string;
     escalationDraft?: { reason: string; question: string; agentRunId: number | null } | null;
     onRequestDraft?: () => void;
@@ -56,6 +57,8 @@ function EvidencePicker({ evidence, value, onChange }: { evidence: EvidenceCard[
 
 function ActionForm({ a, props }: { a: WorkflowAction; props: Props }) {
     const { caseId, version, protocols, currentProtocolId, evidence, role, escalationDraft, onRequestDraft, drafting, locked } = props;
+    const reviewable = props.reviewable ?? [];
+    const [reviewed, setReviewed] = useState<string[]>([]);
     const [busyState, setBusy] = useState(false);
     // A locked panel behaves like a busy one: nothing can be submitted against unseen changes.
     const busy = busyState || !!locked;
@@ -149,6 +152,8 @@ function ActionForm({ a, props }: { a: WorkflowAction; props: Props }) {
 
     if (a.name === 'record_decision') {
         const needsProtocol = decision === 'modify_protocol' || (decision === 'approve' && !currentProtocolId);
+        const resolves = decision === 'approve' || decision === 'modify_protocol';
+        const allReviewed = reviewable.every((f) => reviewed.includes(f.key));
         return (
             <div className="space-y-2 rounded-lg border p-3">
                 <p className="text-sm font-semibold">{a.label}</p>
@@ -196,16 +201,44 @@ function ActionForm({ a, props }: { a: WorkflowAction; props: Props }) {
                     onChange={(e) => setReason(e.target.value)}
                     placeholder={t('Your clinical reasoning (simulated decision).')}
                 />
+                {resolves && reviewable.length > 0 && (
+                    <fieldset className="rounded-md border p-2">
+                        <legend className="px-1 text-xs font-semibold">{t('Review each blocking finding (required, none pre-selected)')}</legend>
+                        <ul className="space-y-1.5">
+                            {reviewable.map((f) => (
+                                <li key={f.key} className="flex items-start gap-2 text-sm">
+                                    <input
+                                        id={`${id}-f-${f.key}`}
+                                        type="checkbox"
+                                        className="mt-0.5 size-5 shrink-0"
+                                        checked={reviewed.includes(f.key)}
+                                        onChange={(e) => setReviewed(e.target.checked ? [...reviewed, f.key] : reviewed.filter((k) => k !== f.key))}
+                                    />
+                                    <label htmlFor={`${id}-f-${f.key}`}>
+                                        {f.message} <code className="text-muted-foreground font-mono text-[11px]">{f.ruleId}</code>
+                                    </label>
+                                </li>
+                            ))}
+                        </ul>
+                    </fieldset>
+                )}
                 <EvidencePicker evidence={evidence} value={evidenceIds} onChange={setEvidenceIds} />
                 <p className="text-muted-foreground text-xs">{t('Simulated decision for a research prototype. The AI does not decide or sign.')}</p>
                 <Button
                     size="sm"
-                    disabled={busy || !decision || !reason.trim() || (needsProtocol && !protocolId)}
+                    disabled={busy || !decision || !reason.trim() || (needsProtocol && !protocolId) || (resolves && !allReviewed)}
                     onClick={() =>
                         post(
                             caseId,
                             a.name,
-                            { version, decision, reason, protocol_id: protocolId ? Number(protocolId) : null, evidence_ids: evidenceIds },
+                            {
+                                version,
+                                decision,
+                                reason,
+                                protocol_id: protocolId ? Number(protocolId) : null,
+                                evidence_ids: evidenceIds,
+                                reviewed_findings: resolves ? reviewed : [],
+                            },
                             setBusy,
                         )
                     }

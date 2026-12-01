@@ -238,6 +238,18 @@ class WorkflowEngine
                 if ($decision->resolvesException() && ($blocked = $this->clinical->urgentBlocker($case))) {
                     return $blocked;
                 }
+                // R03: every blocking finding a decision would resolve must be reviewed EXPLICITLY (one tick each);
+                // nothing is marked as reviewed on the radiologist's behalf.
+                if ($decision->resolvesException()) {
+                    $required = $this->clinical->reviewableFindingIds($case);
+                    $given = array_values(array_unique(array_filter((array) ($input['reviewed_findings'] ?? []), 'is_string')));
+                    if ($unknown = array_diff($given, $required)) {
+                        return __('These items are not open findings of this case (reload the case): :items.', ['items' => implode(', ', $unknown)]);
+                    }
+                    if ($missing = array_diff($required, $given)) {
+                        return __('Review each blocking finding explicitly before deciding. Not yet reviewed: :items.', ['items' => implode(', ', $missing)]);
+                    }
+                }
                 if ($decision === DecisionType::ModifyProtocol) {
                     return $this->protocolGuard($case, $input['protocol_id'] ?? null, standing: false, allowContrastChange: true);
                 }
@@ -373,7 +385,7 @@ class WorkflowEngine
                     'protocol_id' => in_array($decision, [DecisionType::Approve, DecisionType::ModifyProtocol], true) ? $protocolId : null,
                     'evidence_ids' => EvidenceCatalog::filterIds($input['evidence_ids'] ?? []),
                     'reviewer_id' => $user->id,
-                ] + $this->decisionBinding($case));
+                ] + $this->decisionBinding($case, $decision->resolvesException() ? (array) ($input['reviewed_findings'] ?? []) : []));
 
                 if (in_array($decision, [DecisionType::Approve, DecisionType::ModifyProtocol], true) && $protocolId) {
                     $case->forceFill(['protocol_id' => $protocolId])->saveQuietly();
@@ -432,10 +444,13 @@ class WorkflowEngine
      * What a decision is bound to: the findings the radiologist reviewed now (each by rule id), the safety-fact
      * fingerprint and the pinned policy version. Any later change makes the decision stop covering those findings.
      */
-    public function decisionBinding(ImagingCase $case): array
+    public function decisionBinding(ImagingCase $case, ?array $reviewed = null): array
     {
+        $open = $this->clinical->reviewableFindingIds($case);
+
         return [
-            'reviewed_findings' => $this->clinical->reviewableFindingIds($case),
+            // Only what the radiologist explicitly ticked (R03); a routine assignment records nothing as reviewed.
+            'reviewed_findings' => array_values(array_intersect($open, array_filter((array) $reviewed, 'is_string'))),
             'facts_fingerprint' => ClinicalGuard::factsFingerprint($case),
             'policy_version' => (int) $case->policy_version,
         ];

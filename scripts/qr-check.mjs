@@ -50,15 +50,25 @@ const decoded = await page.evaluate(async () => {
     const img = new Image();
     img.src = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(xml)));
     await img.decode();
-    const c = document.createElement('canvas');
-    c.width = c.height = 480;
-    const g = c.getContext('2d');
-    g.fillStyle = '#fff';
-    g.fillRect(0, 0, 480, 480);
-    g.drawImage(img, 40, 40, 400, 400);
     const ZX = window.ZXing;
-    const bmp = new ZX.BinaryBitmap(new ZX.HybridBinarizer(new ZX.HTMLCanvasElementLuminanceSource(c)));
-    return new ZX.QRCodeReader().decode(bmp).getText();
+    const hints = new Map([[ZX.DecodeHintType.TRY_HARDER, true]]);
+    for (const size of [240, 320, 400, 480, 560]) {
+        const pad = 32;
+        const c = document.createElement('canvas');
+        c.width = c.height = size + pad * 2;
+        const g = c.getContext('2d');
+        g.imageSmoothingEnabled = false;
+        g.fillStyle = '#fff';
+        g.fillRect(0, 0, c.width, c.height);
+        g.drawImage(img, pad, pad, size, size);
+        try {
+            const bmp = new ZX.BinaryBitmap(new ZX.HybridBinarizer(new ZX.HTMLCanvasElementLuminanceSource(c)));
+            return new ZX.QRCodeReader().decode(bmp, hints).getText();
+        } catch {
+            // try the next scale
+        }
+    }
+    throw new Error('QR not decodable at any scale');
 });
 const token = tokenFromScan(decoded, origin);
 check(!!token && decoded.includes('/p#t='), `QR decodes to a fragment link and the scanner parser extracts the token (${decoded.replace(/t=.*/, 't=…')})`);

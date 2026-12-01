@@ -113,11 +113,25 @@ export function DemoGuide() {
                         <> · {t('no sandbox yet: the shared team works on seeded example cases')}</>
                     )}
                 </p>
+                <p className="mt-1 text-xs">
+                    {t('Follow one synthetic patient through every role. The guide never advances clinical steps for you.')}
+                </p>
+                {guide.caseId && guide.current !== null && (
+                    <p className="mt-1 text-xs font-semibold">{t('Step :n of :total', { n: guide.current + 1, total: guide.steps.length })}</p>
+                )}
                 {auth.user && (
                     <p className="mt-1 text-xs">
                         {t('You are now:')} <span className="font-semibold">{auth.user.roleLabel}</span> · {auth.user.name}
                     </p>
                 )}
+                <p className="mt-1 flex flex-wrap gap-3 text-xs">
+                    <a href="/" className="text-brand-teal underline dark:text-teal-300">
+                        {t('Demo home')}
+                    </a>
+                    <a href="/dashboard" className="text-brand-teal underline dark:text-teal-300">
+                        {t('Something went wrong? Go to my current view')}
+                    </a>
+                </p>
                 <ol className="mt-2 space-y-2">
                     {guide.steps.map((s, i) => {
                         const isCurrent = guide.current === i;

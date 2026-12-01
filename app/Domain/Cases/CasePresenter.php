@@ -209,6 +209,10 @@ class CasePresenter
                 CaseState::ReadyForAcquisition, CaseState::Hold, CaseState::InformationRequired, CaseState::AcquisitionComplete], true)
                 ? $this->clinical->progressionBlockers($case) : [],
             'policy' => $policy->toArray(),
+            // R03: the findings a radiologist decision must review one by one (key + message), never pre-ticked.
+            'reviewable' => collect(app(ScreeningEngine::class)->evaluate($case)['findings'])
+                ->filter(fn ($f) => in_array($f['key'] ?? $f['ruleId'], $this->clinical->reviewableFindingIds($case), true))
+                ->map(fn ($f) => ['key' => $f['key'] ?? $f['ruleId'], 'ruleId' => $f['ruleId'], 'message' => $f['message']])->values()->all(),
             'actions' => $this->engine->availableActions($case, $user),
             'facts' => $this->staffFacts($case),
             'drafts' => CaseFact::where('imaging_case_id', $case->id)->where('status', 'draft')->get()->map(fn ($f) => $this->fact($f)),
