@@ -8,6 +8,8 @@ use App\Domain\Cases\FactCatalog;
 use App\Domain\Cases\FactService;
 use App\Domain\Evidence\EvidenceCatalog;
 use App\Domain\Passport\PassportService;
+use App\Domain\Protocols\ExamCatalog;
+use App\Domain\Safety\UrgencyService;
 use App\Domain\Screening\ScreeningEngine;
 use App\Domain\Screening\ScreeningStatus;
 use App\Enums\Role;
@@ -27,6 +29,8 @@ class WorkflowEngine
     public function __construct(
         private readonly FactService $facts,
         private readonly ScreeningEngine $screening,
+        private readonly ClinicalGuard $clinical,
+        private readonly UrgencyService $urgency,
     ) {}
 
     /**
@@ -53,10 +57,21 @@ class WorkflowEngine
                 'from' => $S(CaseState::ProtocolReview, CaseState::ProtocolAssigned, CaseState::ReadyForAcquisition, CaseState::Hold),
                 'roles' => ['technologist'], 'reason' => true,
             ],
-            'record_decision' => ['label' => 'Record decision (simulated)', 'from' => $S(CaseState::Escalated, CaseState::Hold), 'roles' => ['radiologist'], 'reason' => true],
+            // Physician-first: the radiologist can resolve an exception directly at protocol review (explicit decision).
+            'record_decision' => [
+                'label' => 'Record decision (simulated)',
+                'from' => $protocolActor === 'radiologist' ? $S(CaseState::Escalated, CaseState::Hold, CaseState::ProtocolReview) : $S(CaseState::Escalated, CaseState::Hold),
+                'roles' => ['radiologist'], 'reason' => true,
+            ],
             'acknowledge_decision' => ['label' => 'Acknowledge returned decision', 'from' => $S(CaseState::DecisionRecorded), 'roles' => ['technologist'], 'reason' => false],
             'record_acquisition' => ['label' => 'Record acquisition (simulated)', 'from' => $S(CaseState::ReadyForAcquisition), 'roles' => ['technologist'], 'reason' => false],
             'close_case' => ['label' => 'Close case', 'from' => $S(CaseState::AcquisitionComplete), 'roles' => ['technologist'], 'reason' => false],
+            // Not a state change: authorized staff document their assessment of an urgent alert. Offered only while one is active.
+            'resolve_urgent_alert' => [
+                'label' => 'Resolve urgent alert after assessment',
+                'from' => array_values(array_map(fn ($x) => $x->value, array_filter(CaseState::cases(), fn ($x) => ! $x->isTerminal()))),
+                'roles' => array_map(fn ($r) => $r->value, UrgencyService::RESOLVER_ROLES), 'reason' => true, 'onlyWhenUrgent' => true,
+            ],
         ];
     }
 
@@ -76,7 +91,9 @@ class WorkflowEngine
             if (! in_array($case->state->value, $def['from'], true) || ! in_array($user->role->value, $def['roles'], true)) {
                 continue;
             }
-            // Protocol selection in the standing preset is offered only while the case can be protocolled.
+            if (($def['onlyWhenUrgent'] ?? false) && ! $this->urgency->isActive($case)) {
+                continue;
+            }
             $out[] = [
                 'name' => $name,
                 'label' => $def['label'],
@@ -138,11 +155,12 @@ class WorkflowEngine
         });
     }
 
-    /** Guards: returns a human-readable reason when blocked, otherwise null. */
+    /** Guards: returns a human-readable reason when blocked, otherwise null. Clinical checks go through ClinicalGuard. */
     public function guard(ImagingCase $case, string $action, WorkflowPolicy $policy, array $input): ?string
     {
         switch ($action) {
             case 'submit_intake':
+                // Never blocked by urgency: submitting gets the information to the care team sooner.
                 $current = $this->facts->current($case);
                 $missing = array_filter(FactCatalog::requiredKeys($case->patient), fn ($k) => ! isset($current[$k]));
                 if ($missing) {
@@ -154,6 +172,9 @@ class WorkflowEngine
 
             case 'complete_nursing_review':
             case 'information_supplied':
+                if ($blocked = $this->clinical->urgentBlocker($case)) {
+                    return $blocked;
+                }
                 $current = $this->facts->current($case);
                 $unverified = collect($current)
                     ->filter(fn ($f) => FactCatalog::isSafety($f->key) && $f->source_type->value === 'patient_reported')
@@ -166,30 +187,27 @@ class WorkflowEngine
                 return null;
 
             case 'select_protocol':
+                if ($blocked = $this->clinical->urgentBlocker($case)) {
+                    return $blocked;
+                }
+                // Physician-first: a routine assignment must not stand in for an exception decision.
+                if ($policy->protocolActor() === Role::Radiologist) {
+                    $result = $this->screening->evaluate($case);
+                    if ($result['status'] === ScreeningStatus::OutOfScope || $policy->requiresPhysicianReview($result['findings'])) {
+                        return 'Screening shows a clinical exception: use "Record decision" (approve or modify protocol, with a rationale) instead of a routine assignment.';
+                    }
+                }
                 if (! array_key_exists('protocol_id', $input)) {
                     return null; // availability check only
                 }
 
-                return $this->protocolGuard($case, $input['protocol_id'] ?? null, $policy, standing: $policy->protocolActor() === Role::Technologist);
+                return $this->protocolGuard($case, $input['protocol_id'] ?? null, standing: $policy->protocolActor() === Role::Technologist, allowContrastChange: false);
 
             case 'confirm_safety_check':
-                if (! $case->protocol_id || ! Protocol::where('id', $case->protocol_id)->where('institution_id', $case->institution_id)->where('status', 'APPROVED')->exists()) {
-                    return 'An active approved protocol is required.';
-                }
-                $result = $this->screening->evaluate($case);
-                $status = $result['status'];
-                if (in_array($status, [ScreeningStatus::UrgentHandoff, ScreeningStatus::OutOfScope], true)) {
-                    return 'Screening status is '.$status->value.' — escalate; acquisition cannot proceed from the routine path.';
-                }
-                $validDecision = $this->validPermittingDecision($case);
-                if ($status === ScreeningStatus::InformationRequired && ! $validDecision) {
-                    return 'Information is still required (missing data is never assumed negative). Escalate or have nursing supplement it.';
-                }
-                if ($policy->requiresPhysicianReview($result['findings']) && ! $validDecision) {
-                    return 'Screening flags require radiologist review before acquisition. Escalate the exception.';
-                }
+            case 'record_acquisition':
+                $blockers = $this->clinical->progressionBlockers($case);
 
-                return null;
+                return $blockers ? implode(' ', $blockers) : null;
 
             case 'record_decision':
                 if (! array_key_exists('decision', $input)) {
@@ -199,31 +217,43 @@ class WorkflowEngine
                 if (! $decision || $decision === DecisionType::AssignProtocol) {
                     return 'Choose a valid decision.';
                 }
+                if ($decision->resolvesException() && ($blocked = $this->clinical->urgentBlocker($case))) {
+                    return $blocked;
+                }
                 if ($decision === DecisionType::ModifyProtocol) {
-                    return $this->protocolGuard($case, $input['protocol_id'] ?? null, $policy, standing: false);
+                    return $this->protocolGuard($case, $input['protocol_id'] ?? null, standing: false, allowContrastChange: true);
                 }
-                if ($decision === DecisionType::Approve && ! $case->protocol_id && empty($input['protocol_id'])) {
-                    return 'Select the protocol being approved.';
-                }
-                if ($decision === DecisionType::Approve && ! empty($input['protocol_id'])) {
-                    return $this->protocolGuard($case, $input['protocol_id'], $policy, standing: false);
+                if ($decision === DecisionType::Approve) {
+                    $protocolId = ! empty($input['protocol_id']) ? $input['protocol_id'] : $case->protocol_id;
+                    if (! $protocolId) {
+                        return 'Select the protocol being approved.';
+                    }
+
+                    return $this->protocolGuard($case, $protocolId, standing: false, allowContrastChange: false);
                 }
 
                 return null;
 
             case 'acknowledge_decision':
                 $d = $case->decisions()->latest('id')->first();
-                if (! $d || $d->is_stale || ! $d->decision->permitsAcquisition()) {
+                if (! $d || $d->is_stale || ! $d->decision->resolvesException()) {
                     return 'No valid (non-stale) radiologist decision to acknowledge.';
                 }
+                $blockers = $this->clinical->progressionBlockers($case);
 
-                return null;
+                return $blockers ? implode(' ', $blockers) : null;
+
+            case 'close_case':
+                return $this->clinical->urgentBlocker($case);
+
+            case 'resolve_urgent_alert':
+                return $this->urgency->isActive($case) ? null : 'There is no active urgent alert.';
         }
 
         return null;
     }
 
-    private function protocolGuard(ImagingCase $case, mixed $protocolId, WorkflowPolicy $policy, bool $standing): ?string
+    private function protocolGuard(ImagingCase $case, mixed $protocolId, bool $standing, bool $allowContrastChange): ?string
     {
         $p = $protocolId ? Protocol::where('id', (int) $protocolId)->where('institution_id', $case->institution_id)->first() : null;
         if (! $p) {
@@ -232,21 +262,14 @@ class WorkflowEngine
         if (! $p->isActive()) {
             return 'This protocol is not active/approved.';
         }
-        if ($p->modality !== $case->modality) {
-            return 'Protocol modality does not match the ordered exam.';
+        if ($reason = ExamCatalog::incompatibility($case, $p, $allowContrastChange)) {
+            return $reason;
         }
         if ($standing && ! $p->standing_eligible) {
             return 'This protocol is not eligible for standing-order selection.';
         }
 
         return null;
-    }
-
-    private function validPermittingDecision(ImagingCase $case): ?ClinicianDecision
-    {
-        $d = $case->decisions()->latest('id')->first();
-
-        return $d && ! $d->is_stale && $d->decision->permitsAcquisition() ? $d : null;
     }
 
     private function execute(ImagingCase $case, string $action, User $user, array $input, WorkflowPolicy $policy, string $reason): CaseState
@@ -352,6 +375,11 @@ class WorkflowEngine
 
             case 'close_case':
                 return CaseState::Complete;
+
+            case 'resolve_urgent_alert':
+                $this->urgency->resolve($case, $user, $reason);
+
+                return $case->refresh()->state;
         }
 
         throw new WorkflowException('Unknown action.');

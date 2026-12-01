@@ -59,7 +59,10 @@ class ScreeningEngine
         $v = fn (string $key) => $facts[$key]->value ?? null;
 
         $patient = $case->patient;
-        $age = $patient->ageOn();
+        // Partial birth dates (FHIR YYYY / YYYY-MM) give an age range: each rule uses the conservative bound.
+        [$ageMin, $ageMax] = $patient->ageBounds();
+        $age = $ageMin;
+        $sex = self::clinicalSex($patient->sex, $v('clinical_sex'));
         $policy = WorkflowPolicy::for($case);
 
         $missing = array_values(array_filter(
@@ -67,10 +70,10 @@ class ScreeningEngine
             fn ($k) => $v($k) === null,
         ));
 
-        $egfr = $this->egfrContext($facts, $age, $patient->sex, $policy->labMaxAgeDays(), $v);
+        $egfr = $this->egfrContext($facts, $ageMin, $ageMax, $sex, $policy->labMaxAgeDays(), $v, (float) $set['thresholds']['egfr_review_below']);
 
         $risks = [];
-        if ($age > $set['thresholds']['renal_screening_age_over']) {
+        if ($ageMax > $set['thresholds']['renal_screening_age_over']) {
             $risks[] = 'age > '.$set['thresholds']['renal_screening_age_over'];
         }
         foreach (['kidney_disease' => 'kidney disease history', 'diabetes' => 'diabetes', 'metformin' => 'metformin', 'hypertension_treated' => 'treated hypertension'] as $k => $label) {
@@ -81,7 +84,7 @@ class ScreeningEngine
 
         $ctx = [
             'exam' => ['modality' => $case->modality, 'contrast' => $case->contrast],
-            'patient' => ['age' => $age, 'sex' => $patient->sex],
+            'patient' => ['age' => $ageMin, 'ageMax' => $ageMax, 'sex' => $sex],
             'v' => $v,
             'missing' => $missing,
             'egfr' => $egfr,
@@ -92,15 +95,22 @@ class ScreeningEngine
         $findings = [];
         $status = ScreeningStatus::Complete;
 
+        $unknownOutcomes = $policy->unknownOutcomes();
         foreach ($set['rules'] as $rule) {
             if (! ($rule['condition'])($ctx)) {
                 continue;
             }
+            // Unknown answers: the institution chooses "information required" or "clinician review" — never clearance.
+            $fromUnknown = (bool) ($rule['unknownRule'] ?? false);
+            $outcome = $fromUnknown && isset($unknownOutcomes[$rule['id']])
+                ? ScreeningStatus::from($unknownOutcomes[$rule['id']])
+                : $rule['outcome'];
             $findings[] = [
                 'ruleId' => $rule['id'],
                 'ruleVersion' => $rule['version'],
                 'ruleStatus' => $rule['status'],
-                'outcome' => $rule['outcome']->value,
+                'outcome' => $outcome->value,
+                'fromUnknown' => $fromUnknown,
                 'message' => strtr($rule['message'], [
                     ':missing' => implode(', ', array_map(fn ($k) => FactCatalog::get($k)['label'], $missing)),
                     ':risks' => implode(', ', $risks),
@@ -109,8 +119,8 @@ class ScreeningEngine
                 ]),
                 'sources' => $rule['sources'],
             ];
-            if ($rule['outcome']->severity() > $status->severity()) {
-                $status = $rule['outcome'];
+            if ($outcome->severity() > $status->severity()) {
+                $status = $outcome;
             }
             // Out-of-scope stops evaluation: other rules do not apply.
             if ($rule['outcome'] === ScreeningStatus::OutOfScope) {
@@ -146,22 +156,40 @@ class ScreeningEngine
         ]);
     }
 
-    private function egfrContext(array $facts, int $age, string $sex, int $maxAgeDays, callable $v): array
+    /** Sex used by sex-specific equations: the patient's recorded clinical sex, else a staff-confirmed clinical_sex fact. */
+    public static function clinicalSex(?string $recorded, ?string $fact): string
     {
-        $base = ['equation' => 'CKD-EPI 2021 (race-free)', 'value' => null, 'creatinine' => null, 'observedOn' => null, 'maxAgeDays' => $maxAgeDays];
+        if (in_array($recorded, ['F', 'M'], true)) {
+            return $recorded;
+        }
 
-        if ($age < 18) {
-            return $base + ['status' => 'not_applicable', 'reason' => 'pediatric patient'];
+        return match ($fact) {
+            'female' => 'F',
+            'male' => 'M',
+            default => 'U',
+        };
+    }
+
+    private function egfrContext(array $facts, int $ageMin, int $ageMax, string $sex, int $maxAgeDays, callable $v, float $threshold): array
+    {
+        $base = ['equation' => 'CKD-EPI 2021 (race-free)', 'value' => null, 'exact' => null, 'creatinine' => null, 'enteredAs' => null, 'observedOn' => null, 'maxAgeDays' => $maxAgeDays];
+
+        if ($ageMin < 18) {
+            return $base + ['status' => 'not_applicable', 'reason' => $ageMin === $ageMax ? 'pediatric patient' : 'age range includes under 18 (partial birth date)'];
+        }
+        if ($ageMin !== $ageMax) {
+            return $base + ['status' => 'not_applicable', 'reason' => "exact age unknown (partial birth date: {$ageMin}–{$ageMax} y) — eGFR not computed"];
         }
         if (! in_array($sex, ['F', 'M'], true)) {
-            return $base + ['status' => 'not_applicable', 'reason' => 'sex not recorded — CKD-EPI 2021 cannot be computed'];
+            return $base + ['status' => 'not_applicable', 'reason' => 'clinical sex not recorded — CKD-EPI 2021 cannot be computed'];
         }
         $scr = $facts['serum_creatinine'] ?? null;
         if (! $scr) {
             return $base + ['status' => 'missing', 'reason' => 'no serum creatinine on file'];
         }
         $observed = $scr->observed_on ? CarbonImmutable::parse($scr->observed_on) : null;
-        $base['creatinine'] = (float) $scr->value;
+        $base['creatinine'] = round((float) $scr->value, 2);
+        $base['enteredAs'] = $scr->entered_unit ? trim($scr->entered_value.' '.$scr->entered_unit) : null;
         $base['observedOn'] = $observed?->toDateString();
 
         if (! $observed) {
@@ -173,13 +201,14 @@ class ScreeningEngine
         if ($observed->diffInDays(now()) > $maxAgeDays) {
             return $base + ['status' => 'stale', 'reason' => "older than {$maxAgeDays} days"];
         }
-        if ($v('recent_aki') === 'yes' || $v('dialysis') === 'yes') {
-            $base['value'] = Egfr::ckdEpi2021((float) $scr->value, $age, $sex);
+        // Full precision for every comparison; the displayed value never contradicts it.
+        $exact = Egfr::exact((float) $scr->value, $ageMin, $sex);
+        $base['exact'] = $exact;
+        $base['value'] = Egfr::displayValue($exact, $threshold);
 
+        if ($v('recent_aki') === 'yes' || $v('dialysis') === 'yes') {
             return array_merge($base, ['status' => 'unreliable', 'reason' => 'AKI or dialysis — eGFR not interpretable']);
         }
-
-        $base['value'] = Egfr::ckdEpi2021((float) $scr->value, $age, $sex);
 
         return $base + ['status' => 'ok', 'reason' => null];
     }

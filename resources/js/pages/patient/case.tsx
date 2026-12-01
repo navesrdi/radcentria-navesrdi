@@ -8,7 +8,7 @@ import PatientLayout from '@/layouts/patient-layout';
 import { runAgent } from '@/lib/agent';
 import { type AgentRunState, type ChatMessage, type EvidenceCard, type TraceStep } from '@/types/case';
 import { Head, router, usePage, usePoll } from '@inertiajs/react';
-import { Bot, CalendarClock, CheckCircle2, QrCode, RefreshCw, Send, Sparkles } from 'lucide-react';
+import { Bot, CalendarClock, CheckCircle2, QrCode, RefreshCw, Send, Siren, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 
 interface Question {
@@ -29,7 +29,9 @@ interface Props {
     drafts: { id: number; key: string; label: string; value: string }[];
     journey: { steps: string[]; current: number; note: string | null; canceled: boolean };
     urgent: boolean;
+    urgentAlert: { raisedAt: string | null; source: string } | null;
     prep: EvidenceCard[];
+    prepAllReviewed: boolean;
     messages: ChatMessage[];
     passport: { status: string; code: string | null; expiresAt: string | null; qrSvg: string | null } | null;
     [key: string]: unknown;
@@ -118,11 +120,11 @@ export default function PatientCase() {
     const p = usePage<Props>().props;
     const c = p.case;
     const [saving, setSaving] = useState<string | null>(null);
-    usePoll(10000, { only: ['case', 'journey', 'passport', 'urgent'] });
+    usePoll(10000, { only: ['case', 'journey', 'passport', 'urgent', 'urgentAlert'] });
 
     const answered = p.questions.filter((q) => q.required && q.value !== null).length;
     const required = p.questions.filter((q) => q.required).length;
-    const reload = () => router.reload({ only: ['messages', 'questions', 'drafts', 'urgent', 'case'] });
+    const reload = () => router.reload({ only: ['messages', 'questions', 'drafts', 'urgent', 'urgentAlert', 'case'] });
 
     const confirmDraft = (id: number, accept: boolean) => {
         setSaving(`draft-${id}`);
@@ -138,6 +140,7 @@ export default function PatientCase() {
         <PatientLayout>
             <Head title="My exam" />
 
+            <UrgentButton caseId={c.id} active={p.urgent} raisedAt={p.urgentAlert?.raisedAt ?? null} />
             {p.urgent && <UrgentBanner />}
 
             <section className="rounded-xl border bg-white p-4 dark:bg-neutral-900" aria-labelledby="exam-h">
@@ -294,12 +297,15 @@ export default function PatientCase() {
 
             <section aria-labelledby="prep-h" className="space-y-2">
                 <h2 id="prep-h" className="text-base font-semibold">
-                    How to prepare (approved information)
+                    {p.prepAllReviewed ? 'How to prepare (reviewed general information)' : 'General preparation information — draft, not yet clinically reviewed'}
                 </h2>
+                <p className="text-muted-foreground text-sm">
+                    This is general background, not instructions for you personally.
+                    {!p.prepAllReviewed && ' It has not been reviewed by a clinician yet.'} Always follow the instructions your imaging center gives you.
+                </p>
                 {p.prep.map((e) => (
                     <EvidenceCardView key={e.id} card={e} />
                 ))}
-                <p className="text-muted-foreground text-xs">Follow your imaging center's own instructions if they differ.</p>
             </section>
         </PatientLayout>
     );
@@ -313,6 +319,36 @@ function TextAnswer({ q, onSave, disabled }: { q: Question; onSave: (v: string) 
             <Button size="sm" variant="outline" disabled={disabled || !v.trim() || v === q.value} onClick={() => onSave(v)}>
                 Save answer
             </Button>
+        </div>
+    );
+}
+
+/** Always-visible urgent button: works without the chat, the AI or any message limit. */
+function UrgentButton({ caseId, active, raisedAt }: { caseId: number; active: boolean; raisedAt: string | null }) {
+    const [busy, setBusy] = useState(false);
+    const raise = () => {
+        if (!window.confirm('Send an urgent alert to your care team now? If you are in danger, call your local emergency number first.')) return;
+        setBusy(true);
+        router.post(route('patient.urgent', caseId), {}, { preserveScroll: true, onFinish: () => setBusy(false) });
+    };
+    return (
+        <div className="sticky top-0 z-30 -mx-1 rounded-lg border border-red-300 bg-white/95 p-2 shadow-sm backdrop-blur dark:border-red-800 dark:bg-neutral-900/95">
+            <div className="flex flex-wrap items-center gap-2">
+                <button
+                    type="button"
+                    onClick={raise}
+                    disabled={busy}
+                    className="inline-flex items-center gap-1.5 rounded-md bg-red-700 px-3 py-2 text-sm font-bold text-white hover:bg-red-800 focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 focus-visible:outline-none disabled:opacity-60"
+                >
+                    <Siren className="size-4" aria-hidden /> {busy ? 'Sending…' : 'I have symptoms now'}
+                </button>
+                <p className="min-w-0 flex-1 text-xs text-neutral-700 dark:text-neutral-300">
+                    {active
+                        ? `Urgent alert active${raisedAt ? ` since ${formatDateTime(raisedAt)}` : ''}: your care team has been notified.`
+                        : 'Trouble breathing, chest pain, swelling or feeling faint? Press to alert your care team.'}{' '}
+                    This app does not replace emergency services: in an emergency call your local emergency number (for example 911 in the US, 192 in Brazil).
+                </p>
+            </div>
         </div>
     );
 }

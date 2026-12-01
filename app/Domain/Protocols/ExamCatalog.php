@@ -1,0 +1,51 @@
+<?php
+
+namespace App\Domain\Protocols;
+
+use App\Models\ImagingCase;
+use App\Models\Protocol;
+
+/**
+ * Orderable demo exams (synthetic) and the protocol compatibility rule.
+ * A protocol must match the order's modality and anatomical region. Its contrast must match the order,
+ * except when a radiologist explicitly modifies the protocol (a documented clinical decision).
+ */
+class ExamCatalog
+{
+    public const EXAMS = [
+        'CT-AP-IV' => ['name' => 'CT abdomen and pelvis with IV contrast', 'modality' => 'CT', 'contrast' => 'iv_iodinated', 'region' => 'Abdomen/Pelvis', 'indication' => 'Synthetic indication: follow-up of abdominal pain.'],
+        'CT-HEAD-NC' => ['name' => 'CT head without contrast', 'modality' => 'CT', 'contrast' => 'none', 'region' => 'Head', 'indication' => 'Synthetic indication: headache evaluation.'],
+    ];
+
+    public static function get(string $code): ?array
+    {
+        return self::EXAMS[$code] ?? null;
+    }
+
+    public static function regionFor(ImagingCase $case): ?string
+    {
+        return $case->body_region ?: (self::EXAMS[$case->exam_code]['region'] ?? null);
+    }
+
+    /** Human-readable reason when the protocol is not compatible with the order; null when compatible. */
+    public static function incompatibility(ImagingCase $case, Protocol $protocol, bool $allowContrastChange = false): ?string
+    {
+        if ($protocol->modality !== $case->modality) {
+            return "Protocol {$protocol->code} is {$protocol->modality}; the order is {$case->modality}.";
+        }
+        $region = self::regionFor($case);
+        if ($region === null) {
+            return 'The order has no anatomical region on record; a compatible protocol cannot be confirmed.';
+        }
+        if (strcasecmp($protocol->body_region, $region) !== 0) {
+            return "Protocol {$protocol->code} covers {$protocol->body_region}; the order is for {$region}.";
+        }
+        if (! $allowContrastChange && $protocol->contrast !== $case->contrast) {
+            $label = fn ($c) => $c === 'none' ? 'no contrast' : 'IV iodinated contrast';
+
+            return "Protocol {$protocol->code} uses {$label($protocol->contrast)}; the order specifies {$label($case->contrast)}. Only a radiologist's documented protocol modification may change contrast.";
+        }
+
+        return null;
+    }
+}

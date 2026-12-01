@@ -7,6 +7,7 @@ use App\Domain\Cases\FactCatalog;
 use App\Domain\Cases\FactService;
 use App\Domain\Cases\FactSource;
 use App\Domain\Passport\PassportService;
+use App\Domain\Safety\UrgencyService;
 use App\Domain\Workflow\CaseState;
 use App\Domain\Workflow\WorkflowException;
 use App\Http\Controllers\Controller;
@@ -95,6 +96,16 @@ class PatientCaseController extends Controller
         }
 
         return back();
+    }
+
+    /** "I have symptoms now": raises an urgent alert for the care team. Works without the assistant or AI. */
+    public function raiseUrgent(Request $request, ImagingCase $case, UrgencyService $urgency): RedirectResponse
+    {
+        Gate::authorize('answerIntake', $case);
+        $data = $request->validate(['note' => ['nullable', 'string', 'max:500']]);
+        $urgency->raise($case, $request->user(), 'patient_button', $data['note'] ?? 'Patient pressed "I have symptoms now"');
+
+        return back()->with('success', 'Urgent alert sent to your care team. If you feel in danger, call your local emergency number now: this app does not replace emergency services.');
     }
 
     public function issuePassport(Request $request, ImagingCase $case, PassportService $passports): RedirectResponse

@@ -31,6 +31,9 @@ class AdminController extends Controller
             'defaults' => WorkflowPolicy::defaults($institution->preset),
             'reviewFlagOptions' => collect(ScreeningEngine::describe()['rules'])
                 ->where('outcome', 'CLINICIAN_REVIEW_REQUIRED')->pluck('id')->values(),
+            'unknownRules' => collect(ScreeningEngine::describe()['rules'])->whereIn('id', WorkflowPolicy::UNKNOWN_RULES)
+                ->map(fn ($r) => ['id' => $r['id'], 'message' => $r['message']])->values(),
+            'unknownOutcomeOptions' => WorkflowPolicy::UNKNOWN_OUTCOME_OPTIONS,
             'audit' => AuditEvent::with('actor')->where('institution_id', $institution->id)->latest('id')->limit(100)->get()->map(fn ($e) => [
                 'id' => $e->id,
                 'type' => $e->event_type,
@@ -61,7 +64,13 @@ class AdminController extends Controller
             'physician_review_trigger' => ['required', Rule::in(['any_flag', 'specific_flags'])],
             'review_flags' => ['array'],
             'review_flags.*' => ['string', Rule::in($flags)],
+            // Unknown answers: "information required" or "clinician review" — clearance is not an option.
+            'unknown_outcomes' => ['sometimes', 'array'],
+            'unknown_outcomes.*' => ['string', Rule::in(WorkflowPolicy::UNKNOWN_OUTCOME_OPTIONS)],
         ]);
+        if (isset($data['unknown_outcomes'])) {
+            $data['unknown_outcomes'] = array_intersect_key($data['unknown_outcomes'], array_flip(WorkflowPolicy::UNKNOWN_RULES));
+        }
         $institution->settings = array_merge($institution->settings ?? [], $data);
         $institution->save();
         AuditLogger::record('admin.settings_updated', $request->user(), null, array_keys($data), institutionId: $institution->id);

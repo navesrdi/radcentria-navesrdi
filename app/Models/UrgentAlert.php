@@ -1,0 +1,44 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+/**
+ * An explicit urgent alert for the care team. Open until authorized staff resolve it with a note.
+ */
+class UrgentAlert extends Model
+{
+    protected $guarded = ['id'];
+
+    protected function casts(): array
+    {
+        return ['resolved_at' => 'datetime'];
+    }
+
+    public function imagingCase(): BelongsTo
+    {
+        return $this->belongsTo(ImagingCase::class);
+    }
+
+    public function raiser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'raised_by');
+    }
+
+    public function resolver(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'resolved_by');
+    }
+
+    public function sourceLabel(): string
+    {
+        return match ($this->source) {
+            'patient_button' => 'Patient pressed "I have symptoms now"',
+            'chat_safety_rule' => 'Safety rule matched current symptoms in the patient chat (deterministic)',
+            'assistant' => 'Assistant flagged possible urgent symptoms',
+            default => 'Raised by staff',
+        };
+    }
+}

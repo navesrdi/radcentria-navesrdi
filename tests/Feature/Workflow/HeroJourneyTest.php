@@ -177,11 +177,14 @@ it('routes the same scenario differently under each preset (E)', function () {
     $p = heroProtocol($us->institution_id);
 
     act($usTech, $us, 'select_protocol', ['protocol_id' => $p->id])->assertForbidden();
-    act($usRad, $us, 'select_protocol', ['protocol_id' => $p->id])->assertSessionHas('error'); // rationale required
-    act($usRad, $us, 'select_protocol', ['protocol_id' => $p->id, 'reason' => 'Simulated: reviewed prior reaction'])->assertSessionMissing('error');
+    // A routine assignment must not stand in for the exception decision (audit 2.1).
+    act($usRad, $us, 'select_protocol', ['protocol_id' => $p->id, 'reason' => 'Simulated: reviewed prior reaction'])->assertSessionHas('error');
+    expect($us->refresh()->state)->toBe(CaseState::ProtocolReview);
 
-    // The radiologist's assignment counts as the review; the safety check now passes.
-    act($usTech, $us, 'confirm_safety_check')->assertSessionMissing('error');
+    // The radiologist records an explicit decision instead; the technologist acknowledges it, then the check passes.
+    act($usRad, $us, 'record_decision', ['decision' => 'approve', 'protocol_id' => $p->id, 'reason' => 'Simulated: reviewed prior reaction'])->assertSessionMissing('error');
+    expect($us->refresh()->state)->toBe(CaseState::DecisionRecorded);
+    act($usTech, $us, 'acknowledge_decision')->assertSessionMissing('error');
     expect($us->refresh()->state)->toBe(CaseState::ReadyForAcquisition);
 });
 

@@ -58,6 +58,7 @@ File: `database/seeders/data/evidence.json`. Each card has a short paraphrased s
 ## C. Site-specific placeholders (the institution should set these)
 
 - [ ] Lab recency window for creatinine: **30 days** (demo placeholder, not an ACR value). Shown in Admin.
+- [ ] Partial birth dates from FHIR (year or year-month only): the age is a range; age > 60 uses the upper bound, adult check the lower bound, and eGFR is not computed without an exact age. FHIR administrative gender is not used as clinical sex: staff record "Sex for clinical calculations" before eGFR can be computed.
 - [ ] Imaging Passport validity: **72 hours**.
 - [ ] The three synthetic protocols (`CT-AP-IV`, `CT-AP-NC`, `CT-HEAD-NC`) are labeled "Demo protocol — synthetic", with acquisition parameters "site-defined — not provided".
 
@@ -67,12 +68,19 @@ File: `app/Domain/Cases/FactCatalog.php` (questions), `app/Domain/Agent/Prompts.
 - [ ] The 8 pre-screening questions (shown on the patient page) are clear and in plain language.
 - [ ] Urgent-symptom phrases that trigger the immediate "Tell the staff now / seek emergency care" banner (deterministic, before any AI): can't breathe / trouble or difficulty breathing / short of breath / chest pain / throat swelling or closing / swollen lips, tongue or face / fainting or passing out / anaphylaxis (plus "falta de ar", "dor no peito"). Anything to add?
 - [ ] The urgent banner text (patient page).
+- [ ] The always-visible **"I have symptoms now"** button and its text, including the example emergency numbers (911 US, 192 SAMU Brazil).
+- [ ] Chat detector (sprint 2.6): a symptom phrase with a clear past marker ("ten years ago", "last year", "history of"…) does **not** raise an alert (it shows a reminder of the button); ambiguous phrasing counts as current. Review the marker lists in `app/Domain/Safety/UrgencyService.php`.
+- [ ] Patient replies containing clearance-like wording ("you're cleared", "it's safe to have"…) are replaced by a neutral fallback (`AgentRunner::CLEARANCE_PATTERN`).
+- [ ] Patient preparation cards are labeled "draft, not yet clinically reviewed" until each card is REVIEWED.
 
 ## E. Workflow choices made by the agent (reversible)
 
 - [ ] **Decline** by the radiologist → the case moves to CANCELED.
 - [ ] **Request information** → INFORMATION_REQUIRED; the nurse supplies it and the case returns to the same escalation.
-- [ ] Physician-first preset: the radiologist's protocol assignment (with a required rationale) counts as the physician review, so the technologist's safety check can pass afterwards. It becomes stale if new safety information arrives.
+- [ ] ~~Physician-first: a routine protocol assignment counts as the physician review~~ — **changed in the sprint (audit 2.1)**: a routine assignment never resolves a clinical exception. When screening flags exist, the radiologist must record an explicit decision (approve / modify protocol, with rationale); the routine assignment is blocked.
+- [ ] Protocol compatibility (sprint 2.1): a protocol must match the order's modality and anatomical region; its contrast must match the order, except through a radiologist's "modify protocol" decision (e.g. CT-AP-IV order → CT-AP-NC). Is that the right rule?
+- [ ] Urgent alerts (sprint 2.6): an open alert blocks nursing completion, protocol selection, approve/modify decisions, safety check, acquisition and closing. Only a **nurse or radiologist** can resolve it, with a written assessment; resolving does not clear a HOLD (a fresh radiologist decision is still required). Are these the right roles?
+- [ ] Unknown answers (sprint 2.2): default outcome **INFORMATION_REQUIRED** for `allergy.prior_reaction_unknown`, `allergy.details_incomplete`, `renal.unknown_history`, `pregnancy.unknown`; Admin can switch each to CLINICIAN_REVIEW_REQUIRED (never to clearance). Unknown-derived review findings always need the radiologist, even in "specific flags" mode.
 - [ ] Any safety-relevant fact added after a decision (or once the case is ready for acquisition) → the decision is marked stale and the case goes to HOLD.
 - [ ] The nurse must confirm or correct every patient-reported safety item before routing onward. "Unknown" can stay unknown; uncertainty is preserved.
 

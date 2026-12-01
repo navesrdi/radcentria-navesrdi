@@ -68,11 +68,8 @@ class ScenarioFactory
 
     public function createCase(Institution $institution, Patient $patient, string $scenario, bool $sandbox = false, string $exam = 'CT-AP-IV', ?string $sandboxKey = null): ImagingCase
     {
-        $exams = [
-            'CT-AP-IV' => ['CT abdomen and pelvis with IV contrast', 'iv_iodinated', 'Synthetic indication: follow-up of abdominal pain.'],
-            'CT-HEAD-NC' => ['CT head without contrast', 'none', 'Synthetic indication: headache evaluation.'],
-        ];
-        [$name, $contrast, $indication] = $exams[$exam];
+        $def = \App\Domain\Protocols\ExamCatalog::get($exam) ?? throw new \InvalidArgumentException("Unknown exam {$exam}");
+        [$name, $contrast, $indication] = [$def['name'], $def['contrast'], $def['indication']];
 
         $case = new ImagingCase([
             'institution_id' => $institution->id,
@@ -80,8 +77,9 @@ class ScenarioFactory
             'reference' => 'RC-'.now()->format('ymd').'-'.strtoupper(Str::random(5)),
             'exam_code' => $exam,
             'exam_name' => $name,
-            'modality' => 'CT',
+            'modality' => $def['modality'],
             'contrast' => $contrast,
+            'body_region' => $def['region'],
             'clinical_indication' => $indication,
             'scheduled_at' => now()->addDay()->setTime(10, 0),
             'preset' => $institution->preset,

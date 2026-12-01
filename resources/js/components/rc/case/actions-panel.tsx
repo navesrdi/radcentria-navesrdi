@@ -7,7 +7,10 @@ import { useEffect, useState } from 'react';
 
 interface Props {
     caseId: number;
+    /** The version the user is working from (not silently replaced by polling). */
     version: number;
+    /** True while someone else's changes are waiting for review: submissions are paused. */
+    locked?: boolean;
     actions: WorkflowAction[];
     protocols: Protocol[];
     currentProtocolId: number | null;
@@ -47,13 +50,16 @@ function EvidencePicker({ evidence, value, onChange }: { evidence: EvidenceCard[
 }
 
 function ActionForm({ a, props }: { a: WorkflowAction; props: Props }) {
-    const { caseId, version, protocols, currentProtocolId, evidence, role, escalationDraft, onRequestDraft, drafting } = props;
-    const [busy, setBusy] = useState(false);
+    const { caseId, version, protocols, currentProtocolId, evidence, role, escalationDraft, onRequestDraft, drafting, locked } = props;
+    const [busyState, setBusy] = useState(false);
+    // A locked panel behaves like a busy one: nothing can be submitted against unseen changes.
+    const busy = busyState || !!locked;
     const [reason, setReason] = useState('');
     const [question, setQuestion] = useState('');
     const [note, setNote] = useState('');
     const [protocolId, setProtocolId] = useState<string>(currentProtocolId ? String(currentProtocolId) : '');
-    const [decision, setDecision] = useState('approve');
+    // No clinical decision is preselected.
+    const [decision, setDecision] = useState('');
     const [evidenceIds, setEvidenceIds] = useState<string[]>(evidence.filter((e) => e.relevant).map((e) => e.id));
     const [agentRunId, setAgentRunId] = useState<number | null>(null);
 
@@ -178,7 +184,7 @@ function ActionForm({ a, props }: { a: WorkflowAction; props: Props }) {
                 <p className="text-muted-foreground text-xs">Simulated decision for a research prototype. The AI does not decide or sign.</p>
                 <Button
                     size="sm"
-                    disabled={busy || !reason.trim() || (needsProtocol && !protocolId)}
+                    disabled={busy || !decision || !reason.trim() || (needsProtocol && !protocolId)}
                     onClick={() =>
                         post(caseId, a.name, { version, decision, reason, protocol_id: protocolId ? Number(protocolId) : null, evidence_ids: evidenceIds }, setBusy)
                     }
@@ -203,10 +209,25 @@ function ActionForm({ a, props }: { a: WorkflowAction; props: Props }) {
         );
     }
 
+    if (a.reasonRequired) {
+        const urgent = a.name === 'resolve_urgent_alert';
+        return (
+            <div className={`space-y-2 ${urgent ? 'rounded-lg border-2 border-red-600 bg-red-50/60 p-3 dark:bg-red-950/40' : ''}`}>
+                <FieldLabel htmlFor={`${id}-r`} hint="required; recorded in the audit trail">
+                    {urgent ? 'Your assessment (what you checked and what was done)' : 'Reason'}
+                </FieldLabel>
+                <Textarea id={`${id}-r`} rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
+                <Button size="sm" variant={urgent ? 'destructive' : 'default'} disabled={busy || !!blocked || !reason.trim()} onClick={() => post(caseId, a.name, { version, reason }, setBusy)}>
+                    {a.label}
+                </Button>
+            </div>
+        );
+    }
+
     return (
         <div>
-            <Button size="sm" variant={a.name === 'confirm_safety_check' ? 'default' : 'default'} disabled={busy || !!blocked} onClick={() => post(caseId, a.name, { version }, setBusy)}>
-                {busy && <Loader2 className="size-3.5 animate-spin" />}
+            <Button size="sm" disabled={busy || !!blocked} onClick={() => post(caseId, a.name, { version }, setBusy)}>
+                {busyState && <Loader2 className="size-3.5 animate-spin" />}
                 {a.label}
             </Button>
         </div>
@@ -214,9 +235,14 @@ function ActionForm({ a, props }: { a: WorkflowAction; props: Props }) {
 }
 
 export function ActionsPanel(props: Props) {
-    const { actions } = props;
+    const { actions, locked } = props;
     return (
         <Panel title="Your next step" id="actions-h">
+            {locked && actions.length > 0 && (
+                <p className="mb-3 flex items-center gap-1.5 rounded-md bg-amber-50 px-2 py-1.5 text-xs font-medium text-amber-950 dark:bg-amber-950 dark:text-amber-50">
+                    <Lock className="size-3.5" aria-hidden /> Paused: review the changes shown above, then confirm to continue.
+                </p>
+            )}
             {actions.length === 0 ? (
                 <p className="text-muted-foreground flex items-center gap-2 text-sm">
                     <Lock className="size-4" aria-hidden /> No action for your role at this step. The case updates automatically.

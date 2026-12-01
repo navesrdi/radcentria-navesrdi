@@ -20,14 +20,34 @@ export function FinalAnswer({ final, evidence, mode }: { final: AgentFinal; evid
         <div className="space-y-2 text-sm">
             <div className="flex flex-wrap items-center gap-1.5">
                 <ModeBadge mode={mode} />
-                {final.screeningStatus && <ScreeningPill status={final.screeningStatus} />}
                 {final.requiresClinicianReview && (
                     <span className="inline-flex items-center gap-1 text-xs font-semibold text-red-700">
                         <ShieldAlert className="size-3.5" aria-hidden /> Requires clinician review
                     </span>
                 )}
             </div>
-            <p className="whitespace-pre-line">{final.answer}</p>
+            {final.deterministic && (
+                <div className="rounded-md border bg-neutral-50 p-2 text-xs dark:bg-neutral-800/60">
+                    <p className="font-semibold">
+                        From the rules engine (deterministic, not AI) · case v{final.deterministic.caseVersion}
+                    </p>
+                    <p className="mt-0.5 flex items-center gap-1.5">
+                        Screening: <ScreeningPill status={final.deterministic.screeningStatus} />
+                    </p>
+                    {final.deterministic.blockers.length > 0 && (
+                        <ul className="mt-1 ml-4 list-disc text-red-800 dark:text-red-300">
+                            {final.deterministic.blockers.map((b, i) => (
+                                <li key={i}>{b}</li>
+                            ))}
+                        </ul>
+                    )}
+                </div>
+            )}
+            {!final.deterministic && final.screeningStatus && final.screeningStatus !== 'NOT_EVALUATED' && <ScreeningPill status={final.screeningStatus} />}
+            <div>
+                {final.deterministic && <p className="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">AI-generated explanation — not a clinical decision</p>}
+                <p className="whitespace-pre-line">{final.answer}</p>
+            </div>
             {!!final.relevantCaseFacts?.length && (
                 <div>
                     <p className="text-xs font-semibold">Relevant case facts</p>
@@ -55,7 +75,7 @@ export function FinalAnswer({ final, evidence, mode }: { final: AgentFinal; evid
             )}
             {!!final.evidenceReferences?.length && (
                 <div>
-                    <p className="text-xs font-semibold">Sources</p>
+                    <p className="text-xs font-semibold">Sources retrieved in this run (curated catalog; not reviewed by you yet)</p>
                     <ul className="text-xs">
                         {final.evidenceReferences.map((r, i) => (
                             <li key={i}>
@@ -70,7 +90,7 @@ export function FinalAnswer({ final, evidence, mode }: { final: AgentFinal; evid
             )}
             {!!final.removedReferences && (
                 <p className="flex items-center gap-1 text-xs font-medium text-amber-800">
-                    <AlertTriangle className="size-3.5" aria-hidden /> {final.removedReferences} unverified reference(s) removed (not in the curated catalog).
+                    <AlertTriangle className="size-3.5" aria-hidden /> {final.removedReferences} unverified reference(s) removed (not retrieved in this run or not in the curated catalog).
                 </p>
             )}
             {!!final.limitations?.length && <p className="text-muted-foreground text-xs">Limitations: {final.limitations.join(' ')}</p>}

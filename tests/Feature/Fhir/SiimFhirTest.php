@@ -19,7 +19,7 @@ it('reads a live synthetic Patient + ImagingStudy and imports them with live pro
     Http::fake([
         'hackathon.siim.org/fhir/Patient?*' => Http::response(fhirBundle([['resourceType' => 'Patient', 'id' => 'siimandy', 'name' => [['given' => ['Andy'], 'family' => 'SIIM']], 'gender' => 'male', 'birthDate' => '1965-04-01']])),
         'hackathon.siim.org/fhir/Patient/siimandy' => Http::response(['resourceType' => 'Patient', 'id' => 'siimandy', 'name' => [['given' => ['Andy'], 'family' => 'SIIM']], 'gender' => 'male', 'birthDate' => '1965-04-01']),
-        'hackathon.siim.org/fhir/ImagingStudy*' => Http::response(fhirBundle([['resourceType' => 'ImagingStudy', 'id' => 'st1', 'started' => '2020-01-02T10:00:00Z', 'modality' => [['coding' => [['code' => 'CT']]]], 'description' => 'CT CHEST']])),
+        'hackathon.siim.org/fhir/ImagingStudy*' => Http::response(fhirBundle([['resourceType' => 'ImagingStudy', 'id' => 'st1', 'subject' => ['reference' => 'Patient/siimandy'], 'started' => '2020-01-02T10:00:00Z', 'modality' => [['coding' => [['code' => 'CT']]]], 'description' => 'CT CHEST']])),
     ]);
     $nurse = demoUser('demo-sp', 'nurse');
 
@@ -31,6 +31,8 @@ it('reads a live synthetic Patient + ImagingStudy and imports them with live pro
     expect($fact->source_type->value)->toBe('imported')->and($fact->source_detail)->toBe('SIIM FHIR (live)');
     expect($fact->value)->toContain('2020-01-02 · CT · CT CHEST');
     expect($case->patient->external_id)->toBe('siimandy')->and($case->state->value)->toBe('INTAKE_SUBMITTED');
+    // Administrative gender is kept, but not used as clinical sex.
+    expect($case->patient->administrative_gender)->toBe('male')->and($case->patient->sex)->toBe('U');
 
     // Correct headers; key never in the URL.
     Http::assertSent(fn (Request $r) => $r->hasHeader('apikey', 'siimrsna_test_key') && $r->hasHeader('Accept', 'application/fhir+json') && ! str_contains($r->url(), 'siimrsna'));
@@ -38,18 +40,71 @@ it('reads a live synthetic Patient + ImagingStudy and imports them with live pro
     expect(app(\App\Domain\Screening\ScreeningEngine::class)->evaluate($case)['status']->value)->toBe('INFORMATION_REQUIRED');
 });
 
-/** H — SIIM unavailable or 429 -> offline state; demo still runs. */
-it('falls back to labeled offline fixtures on 429 or outage (H)', function (int $status) {
+/** H — SIIM unavailable or 429 -> offline state; fixtures stay a separate, labeled choice; demo still runs. */
+it('lists labeled fixtures separately on 429 or outage and imports one only when explicitly chosen (H)', function (int $status) {
     Http::fake(['hackathon.siim.org/*' => Http::response(['issue' => 'x'], $status, ['Retry-After' => '30'])]);
     $nurse = demoUser('demo-sp', 'nurse');
 
-    $this->actingAs($nurse)->get(route('fhir.index'))->assertInertia(fn ($p) => $p->where('mode', 'offline')->where('patients.0.id', 'offline-fixture-1'));
-    $this->actingAs($nurse)->post(route('fhir.import'), ['fhir_id' => 'offline-fixture-1'])->assertRedirect();
+    $this->actingAs($nurse)->get(route('fhir.index'))->assertInertia(fn ($p) => $p->where('mode', 'offline')->where('liveStatus', 'failed')
+        ->has('patients', 0)->where('fixtures.0.id', 'offline-fixture-1'));
+    $this->actingAs($nurse)->post(route('fhir.import'), ['fhir_id' => 'offline-fixture-1', 'source' => 'fixture'])->assertRedirect();
 
     $case = ImagingCase::where('scenario', 'fhir')->latest('id')->firstOrFail();
     $fact = app(FactService::class)->current($case)['prior_imaging'];
     expect($fact->source_detail)->toBe('SIIM FHIR offline fixture (not from server)');
 })->with([429, 503, 403]);
+
+it('never substitutes a fixture when the live Patient read fails (2.7)', function () {
+    Http::fake(['hackathon.siim.org/*' => Http::response(['issue' => 'x'], 404)]);
+    $before = ImagingCase::count();
+    $this->actingAs(demoUser('demo-sp', 'nurse'))->post(route('fhir.import'), ['fhir_id' => 'siimandy', 'source' => 'live'])
+        ->assertSessionHas('error', fn ($e) => str_contains($e, 'Nothing was imported'));
+    expect(ImagingCase::count())->toBe($before);
+});
+
+it('rejects a live response whose id or type does not match the request (2.7)', function () {
+    Http::fake(['hackathon.siim.org/fhir/Patient/siimandy' => Http::response(['resourceType' => 'Patient', 'id' => 'someone-else', 'birthDate' => '1970-01-01'])]);
+    $before = ImagingCase::count();
+    $this->actingAs(demoUser('demo-sp', 'nurse'))->post(route('fhir.import'), ['fhir_id' => 'siimandy'])->assertSessionHas('error');
+    expect(ImagingCase::count())->toBe($before);
+});
+
+it('refuses mixing sources: a fixture id cannot be imported as live and vice versa (2.7)', function () {
+    $nurse = demoUser('demo-sp', 'nurse');
+    $this->actingAs($nurse)->post(route('fhir.import'), ['fhir_id' => 'offline-fixture-1', 'source' => 'live'])->assertSessionHas('error');
+    $this->actingAs($nurse)->post(route('fhir.import'), ['fhir_id' => 'siimandy', 'source' => 'fixture'])->assertSessionHas('error');
+});
+
+it('distinguishes failed, empty and partial ImagingStudy results and never labels them verified (2.7)', function (string $kind, $response, string $detail, string $valuePart) {
+    Http::fake([
+        'hackathon.siim.org/fhir/Patient/p1' => Http::response(['resourceType' => 'Patient', 'id' => 'p1', 'name' => [['text' => 'P One']], 'gender' => 'female', 'birthDate' => '1970-05-05']),
+        'hackathon.siim.org/fhir/ImagingStudy*' => $response,
+    ]);
+    $this->actingAs(demoUser('demo-sp', 'nurse'))->post(route('fhir.import'), ['fhir_id' => 'p1'])->assertRedirect();
+    $fact = app(FactService::class)->current(ImagingCase::where('scenario', 'fhir')->latest('id')->firstOrFail())['prior_imaging'];
+    expect($fact->source_detail)->toBe($detail)->and($fact->value)->toContain($valuePart)->and($fact->note)->toContain("ImagingStudy: {$kind}");
+})->with([
+    'failed' => ['failed', fn () => Http::response([], 500), 'SIIM FHIR (live) — ImagingStudy read failed', 'prior imaging unknown'],
+    'empty' => ['empty', fn () => Http::response(fhirBundle([])), 'SIIM FHIR (live)', 'No ImagingStudy resources returned'],
+    'partial (wrong subject excluded)' => ['partial', fn () => Http::response(fhirBundle([
+        ['resourceType' => 'ImagingStudy', 'id' => 'ok1', 'subject' => ['reference' => 'Patient/p1'], 'started' => '2021-03-03', 'description' => 'CT ABD'],
+        ['resourceType' => 'ImagingStudy', 'id' => 'bad', 'subject' => ['reference' => 'Patient/other'], 'description' => 'NOT MINE'],
+    ])), 'SIIM FHIR (live, partial)', '1 resource(s) excluded'],
+    'partial (more pages)' => ['partial', fn () => Http::response(fhirBundle([['resourceType' => 'ImagingStudy', 'id' => 'ok1', 'subject' => ['reference' => 'Patient/p1']]]) + ['link' => [['relation' => 'next', 'url' => 'x']]]), 'SIIM FHIR (live, partial)', 'more results exist'],
+]);
+
+it('keeps a year-only birth date as a year and computes age as a range (2.7)', function () {
+    config(['radcentria.siim.api_key' => null]);
+    $this->actingAs(demoUser('demo-sp', 'nurse'))->post(route('fhir.import'), ['fhir_id' => 'offline-fixture-3', 'source' => 'fixture'])->assertRedirect();
+    $patient = ImagingCase::where('scenario', 'fhir')->latest('id')->firstOrFail()->patient;
+
+    expect($patient->birth_date_precision)->toBe('year')->and($patient->birth_date_raw)->toBe('1960')->and($patient->birthDateLabel())->toBe('1960');
+    [$min, $max] = $patient->ageBounds();
+    expect($max - $min)->toBe(1);
+    // eGFR needs an exact age and clinical sex: not computed, never guessed.
+    $screen = app(App\Domain\Screening\ScreeningEngine::class)->evaluate(ImagingCase::where('scenario', 'fhir')->latest('id')->first());
+    expect($screen['egfr']['status'])->toBe('not_applicable');
+});
 
 it('works offline without a key and makes no network call', function () {
     config(['radcentria.siim.api_key' => null]);

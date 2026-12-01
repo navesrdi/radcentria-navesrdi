@@ -17,7 +17,13 @@ class WorkflowPolicy
         'protocol_assignment_actor' => ['technologist', 'radiologist'],
         'physician_review_trigger' => ['any_flag', 'specific_flags'],
         'review_flags' => 'list',
+        'unknown_outcomes' => 'map',
     ];
+
+    /** Rules that fire on "unknown" answers, and the outcomes an institution may choose for them. */
+    public const UNKNOWN_RULES = ['allergy.prior_reaction_unknown', 'allergy.details_incomplete', 'renal.unknown_history', 'pregnancy.unknown'];
+
+    public const UNKNOWN_OUTCOME_OPTIONS = ['INFORMATION_REQUIRED', 'CLINICIAN_REVIEW_REQUIRED'];
 
     public function __construct(public readonly WorkflowPreset $preset, public readonly array $settings) {}
 
@@ -29,6 +35,8 @@ class WorkflowPolicy
             'physician_review_trigger' => 'any_flag',
             // Used only when physician_review_trigger = specific_flags.
             'review_flags' => ['allergy.prior_reaction', 'renal.dialysis', 'renal.aki', 'renal.egfr_below_threshold', 'medication.metformin_renal', 'pregnancy.possible'],
+            // Unknown answers block screening clearance by default (conservative). Unreviewed policy: docs/REVIEW.md.
+            'unknown_outcomes' => array_fill_keys(self::UNKNOWN_RULES, 'INFORMATION_REQUIRED'),
             // DEMO PLACEHOLDER — site must define its own lab recency policy (docs/REVIEW.md).
             'lab_max_age_days' => 30,
             'passport_ttl_hours' => 72,
@@ -55,6 +63,14 @@ class WorkflowPolicy
         return Role::from($this->settings['protocol_assignment_actor']);
     }
 
+    /** @return array<string, string> rule id => ScreeningStatus value (only allowed outcomes). */
+    public function unknownOutcomes(): array
+    {
+        $map = array_merge(array_fill_keys(self::UNKNOWN_RULES, 'INFORMATION_REQUIRED'), (array) ($this->settings['unknown_outcomes'] ?? []));
+
+        return array_filter($map, fn ($v, $k) => in_array($k, self::UNKNOWN_RULES, true) && in_array($v, self::UNKNOWN_OUTCOME_OPTIONS, true), ARRAY_FILTER_USE_BOTH);
+    }
+
     public function labMaxAgeDays(): int
     {
         return (int) $this->settings['lab_max_age_days'];
@@ -75,7 +91,8 @@ class WorkflowPolicy
         if ($reviewFindings === []) {
             return false;
         }
-        if ($this->settings['physician_review_trigger'] === 'any_flag') {
+        // Unknown answers routed to review always need the physician, whatever the specific-flag list says.
+        if ($this->settings['physician_review_trigger'] === 'any_flag' || array_filter($reviewFindings, fn ($f) => $f['fromUnknown'] ?? false)) {
             return true;
         }
         $flags = $this->settings['review_flags'] ?? [];

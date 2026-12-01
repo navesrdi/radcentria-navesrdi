@@ -20,10 +20,11 @@ import {
     type Protocol,
     type Screening,
     type TimelineEvent,
+    type UrgentAlertItem,
     type WorkflowAction,
 } from '@/types/case';
 import { Head, router, usePage, usePoll } from '@inertiajs/react';
-import { Info, QrCode, RefreshCw } from 'lucide-react';
+import { Ban, Info, QrCode, RefreshCw, ShieldCheck, Siren } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 interface Props {
@@ -41,6 +42,8 @@ interface Props {
     timeline: TimelineEvent[];
     messages: ChatMessage[];
     passport: { issuedAt: string; redeemedAt: string | null; expired: boolean; revoked: boolean } | null;
+    urgent: { active: boolean; alerts: UrgentAlertItem[] };
+    blockers: string[];
     [key: string]: unknown;
 }
 
@@ -52,19 +55,18 @@ export default function CasePage() {
 
     usePoll(8000);
 
-    // Tell the user when the case changed under them (optimistic versioning made visible).
-    // Changes made by this user's own submissions don't trigger the notice.
-    const lastVersion = useRef(c.version);
-    const ownEdit = useRef(false);
-    const [changedTo, setChangedTo] = useState<number | null>(null);
-    useEffect(() => router.on('start', (e) => void (e.detail.visit.method !== 'get' && (ownEdit.current = true))), []);
+    // Optimistic concurrency: the version this user is working from. Background polling never replaces it silently.
+    // The user's own submissions are adopted automatically; anyone else's change must be reviewed before acting.
+    // Keyed by case id: Inertia may reuse this component when navigating to another case.
+    const [base, setBase] = useState({ id: c.id, version: c.version });
+    const baseVersion = base.id === c.id ? base.version : c.version;
+    const setBaseVersion = (version: number) => setBase({ id: c.id, version });
+    const foreign = p.timeline.filter((e) => (e.version ?? 0) > baseVersion && e.actor !== auth.user.name);
     useEffect(() => {
-        if (c.version !== lastVersion.current) {
-            if (!ownEdit.current) setChangedTo(c.version);
-            ownEdit.current = false;
-            lastVersion.current = c.version;
-        }
-    }, [c.version]);
+        if (c.version !== baseVersion && foreign.length === 0) setBaseVersion(c.version);
+    }, [c.version, baseVersion, foreign.length]); // eslint-disable-line react-hooks/exhaustive-deps
+    const stale = c.version !== baseVersion && foreign.length > 0;
+    const changedFacts = p.changesSinceIntake.filter((f) => f.caseVersion > baseVersion);
 
     const [draft, setDraft] = useState<{ reason: string; question: string; agentRunId: number | null } | null>(null);
     const [drafting, setDrafting] = useState(false);
@@ -93,7 +95,9 @@ export default function CasePage() {
                                 {c.isSandbox && <span className="rounded bg-teal-100 px-1.5 py-0.5 text-xs font-medium text-teal-800">sandbox</span>}
                             </div>
                             <p className="text-muted-foreground mt-1 text-sm">
-                                <strong className="text-foreground">{c.patient.name}</strong> · {c.patient.age} y · {c.patient.sex === 'F' ? 'female' : c.patient.sex === 'M' ? 'male' : 'sex not recorded'} · MRN{' '}
+                                <strong className="text-foreground">{c.patient.name}</strong> · {c.patient.ageLabel} ·{' '}
+                                {c.patient.sex === 'F' ? 'female' : c.patient.sex === 'M' ? 'male' : 'clinical sex not recorded'}
+                                {c.patient.administrativeGender && ` (administrative gender: ${c.patient.administrativeGender})`} · MRN{' '}
                                 {c.patient.mrn} {c.patient.synthetic && '(synthetic)'}
                                 {c.patient.external === 'siim_fhir' && ' · imported from SIIM FHIR'}
                             </p>
@@ -127,13 +131,68 @@ export default function CasePage() {
                     )}
                 </header>
 
-                {changedTo && (
-                    <div role="status" className="flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-100">
-                        <RefreshCw className="size-4" aria-hidden />
-                        This case was updated to v{changedTo} while you were viewing it. Review the changes before acting.
-                        <button type="button" className="ml-auto text-xs underline" onClick={() => setChangedTo(null)}>
-                            Dismiss
+                {p.urgent.active && (
+                    <div role="alert" className="flex items-start gap-3 rounded-lg border-2 border-red-600 bg-red-50 p-3 text-red-950 dark:bg-red-950 dark:text-red-50">
+                        <Siren className="mt-0.5 size-5 shrink-0" aria-hidden />
+                        <div className="text-sm">
+                            <p className="font-bold">Active urgent alert — routine progression is blocked</p>
+                            {p.urgent.alerts
+                                .filter((a) => a.status === 'OPEN')
+                                .map((a) => (
+                                    <p key={a.id}>
+                                        {a.sourceLabel}
+                                        {a.raisedBy ? ` · ${a.raisedBy}` : ''} · {formatDateTime(a.raisedAt)}
+                                    </p>
+                                ))}
+                            <p className="mt-1">
+                                {role === 'nurse' || role === 'radiologist'
+                                    ? 'Assess the patient now, then document the assessment with “Resolve urgent alert” below.'
+                                    : 'Notify a nurse or radiologist now. Only they can resolve the alert after assessing the patient.'}
+                            </p>
+                        </div>
+                    </div>
+                )}
+
+                {stale && (
+                    <div role="alert" className="rounded-lg border-2 border-amber-500 bg-amber-50 p-3 text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-50">
+                        <p className="flex items-center gap-2 font-semibold">
+                            <RefreshCw className="size-4" aria-hidden /> This case changed while you were working (v{baseVersion} → v{c.version}). Review before acting.
+                        </p>
+                        <ul className="mt-1 ml-6 list-disc">
+                            {foreign.map((e) => (
+                                <li key={e.id}>
+                                    {e.label} · {e.actor}
+                                    {e.fields.length > 0 && ` · ${e.fields.join(', ')}`}
+                                    {e.from || e.to ? ` · ${e.from ?? ''} → ${e.to ?? ''}` : ''}
+                                </li>
+                            ))}
+                            {changedFacts.map((f) => (
+                                <li key={`f${f.id}`}>
+                                    {f.label}: {f.previousValue ?? '—'} → <strong>{f.value}</strong>
+                                    {f.changes && f.changes.length > 0 && ` (${f.changes.join(', ')} changed)`}
+                                </li>
+                            ))}
+                        </ul>
+                        <p className="mt-1 text-xs">Your actions are paused so a decision is never submitted against information you have not seen.</p>
+                        <button type="button" className="mt-2 rounded-md border border-amber-600 bg-white px-3 py-1 text-xs font-semibold text-amber-950 dark:bg-neutral-900 dark:text-amber-50" onClick={() => setBaseVersion(c.version)}>
+                            I have reviewed these changes
                         </button>
+                    </div>
+                )}
+
+                {p.blockers.length > 0 && ['technologist', 'radiologist'].includes(role) && (
+                    <div className="rounded-lg border bg-white p-3 text-sm dark:bg-neutral-900" aria-label="Safety gates">
+                        <p className="flex items-center gap-1.5 font-semibold">
+                            <ShieldCheck className="size-4 text-teal-700" aria-hidden /> Safety gates on the path to acquisition{' '}
+                            <span className="text-muted-foreground text-xs font-normal">(rules engine and workflow guard — not AI)</span>
+                        </p>
+                        <ul className="mt-1 space-y-0.5">
+                            {p.blockers.map((b, i) => (
+                                <li key={i} className="flex items-start gap-1.5 text-xs text-red-800 dark:text-red-300">
+                                    <Ban className="mt-0.5 size-3.5 shrink-0" aria-hidden /> {b}
+                                </li>
+                            ))}
+                        </ul>
                     </div>
                 )}
 
@@ -141,7 +200,8 @@ export default function CasePage() {
                     <div className="flex min-w-0 flex-col gap-4">
                         <ActionsPanel
                             caseId={c.id}
-                            version={c.version}
+                            version={baseVersion}
+                            locked={stale}
                             actions={p.actions}
                             protocols={p.protocols}
                             currentProtocolId={c.protocol?.id ?? null}
@@ -187,7 +247,7 @@ export default function CasePage() {
 
                     <aside className="flex min-w-0 flex-col gap-4" aria-label="Case context">
                         <ScreeningPanel screening={p.screening} evidence={p.evidence} />
-                        <FactsPanel facts={p.facts} caseId={c.id} version={c.version} canEdit={canEditFacts} egfr={p.screening.egfr} />
+                        <FactsPanel facts={p.facts} caseId={c.id} version={baseVersion} canEdit={canEditFacts && !stale} egfr={p.screening.egfr} />
                         <Panel title="Evidence cards" id="evidence-h">
                             <div className="space-y-2">
                                 {p.evidence.filter((e) => e.relevant).length === 0 && (

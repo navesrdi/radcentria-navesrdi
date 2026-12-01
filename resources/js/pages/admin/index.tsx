@@ -7,9 +7,19 @@ import { ShieldCheck } from 'lucide-react';
 
 interface Props {
     institution: { name: string; preset: string; presetLabel: string };
-    policy: { nursing_verification_required: boolean; protocol_assignment_actor: string; physician_review_trigger: string; review_flags: string[]; lab_max_age_days: number; passport_ttl_hours: number };
+    policy: {
+        nursing_verification_required: boolean;
+        protocol_assignment_actor: string;
+        physician_review_trigger: string;
+        review_flags: string[];
+        unknown_outcomes: Record<string, string>;
+        lab_max_age_days: number;
+        passport_ttl_hours: number;
+    };
     defaults: Props['policy'];
     reviewFlagOptions: string[];
+    unknownRules: { id: string; message: string }[];
+    unknownOutcomeOptions: string[];
     audit: { id: number; label: string; type: string; actor: string; role: string | null; caseId: number | null; fields: string[]; from: string | null; to: string | null; version: number | null; at: string }[];
     protocols: { id: number; code: string; name: string; status: string; standing_eligible: boolean }[];
     evidence: { id: string; title: string; status: string; urlStatus: string }[];
@@ -25,6 +35,7 @@ export default function AdminIndex() {
         protocol_assignment_actor: p.policy.protocol_assignment_actor,
         physician_review_trigger: p.policy.physician_review_trigger,
         review_flags: p.policy.review_flags,
+        unknown_outcomes: p.policy.unknown_outcomes ?? {},
     });
 
     return (
@@ -92,6 +103,28 @@ export default function AdminIndex() {
                                     ))}
                                 </fieldset>
                             )}
+                            <fieldset className="space-y-2">
+                                <legend className="text-sm font-medium">When a safety answer is &ldquo;unknown&rdquo;</legend>
+                                <p className="text-muted-foreground text-xs">Unknown is never treated as negative. Choose whether nursing must obtain the information, or a radiologist must review it.</p>
+                                {p.unknownRules.map((r) => (
+                                    <div key={r.id}>
+                                        <label htmlFor={`unk-${r.id}`} className="font-mono text-xs">
+                                            {r.id}
+                                        </label>
+                                        <NativeSelect
+                                            id={`unk-${r.id}`}
+                                            value={form.data.unknown_outcomes[r.id] ?? 'INFORMATION_REQUIRED'}
+                                            onChange={(e) => form.setData('unknown_outcomes', { ...form.data.unknown_outcomes, [r.id]: e.target.value })}
+                                        >
+                                            {p.unknownOutcomeOptions.map((o) => (
+                                                <option key={o} value={o}>
+                                                    {o === 'INFORMATION_REQUIRED' ? 'Information required (blocks until supplied)' : 'Clinician review required (radiologist decides)'}
+                                                </option>
+                                            ))}
+                                        </NativeSelect>
+                                    </div>
+                                ))}
+                            </fieldset>
                             <p className="flex items-start gap-1.5 rounded-md bg-teal-50 p-2 text-xs text-teal-900 dark:bg-teal-950 dark:text-teal-100">
                                 <ShieldCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden />
                                 Safety gates cannot be disabled: missing data is never assumed negative, urgent and out-of-scope cases always stop the routine path, and a clinician

@@ -20,8 +20,11 @@ class FhirController extends Controller
 
     public function import(Request $request, FhirImporter $importer): RedirectResponse
     {
-        $data = $request->validate(['fhir_id' => ['required', 'string', 'max:64', 'regex:/^[A-Za-z0-9\-\.]{1,64}$/']]);
-        $case = $importer->import($data['fhir_id'], $request->user());
+        $data = $request->validate([
+            'fhir_id' => ['required', 'string', 'max:64', 'regex:/^[A-Za-z0-9\-\.]{1,64}$/'],
+            'source' => ['nullable', 'in:live,fixture'],
+        ]);
+        $case = $importer->import($data['fhir_id'], $request->user(), $data['source'] ?? null);
 
         return redirect()->route('cases.show', $case)->with('success', 'Imported into a new case. Provenance is shown on each imported fact.');
     }

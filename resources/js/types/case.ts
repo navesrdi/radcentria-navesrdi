@@ -7,6 +7,7 @@ export interface CaseHeader {
     examCode: string;
     modality: string;
     contrast: string;
+    bodyRegion: string | null;
     indication: string | null;
     scheduledAt: string | null;
     state: string;
@@ -18,7 +19,17 @@ export interface CaseHeader {
     institution: string;
     isSandbox: boolean;
     scenario: string | null;
-    patient: { name: string; age: number; sex: string; mrn: string; synthetic: boolean; external: string | null };
+    patient: {
+        name: string;
+        age: number;
+        ageLabel: string;
+        birthDatePrecision: string;
+        sex: string;
+        administrativeGender: string | null;
+        mrn: string;
+        synthetic: boolean;
+        external: string | null;
+    };
     protocol: Protocol | null;
     updatedAt: string | null;
 }
@@ -43,6 +54,8 @@ export interface Fact {
     label: string;
     value: string | null;
     unit: string | null;
+    enteredValue?: string | null;
+    enteredUnit?: string | null;
     observedOn: string | null;
     source: 'patient_reported' | 'staff_confirmed' | 'imported' | 'calculated';
     sourceLabel: string;
@@ -55,6 +68,9 @@ export interface Fact {
     createdAt: string | null;
     previousValue?: string | null;
     previousSource?: string | null;
+    previousObservedOn?: string | null;
+    previousEntered?: string | null;
+    changes?: ('value' | 'date' | 'unit' | 'provenance' | 'new')[];
     changed?: boolean;
 }
 
@@ -83,12 +99,15 @@ export interface Finding {
     outcome: string;
     message: string;
     sources: EvidenceRef[];
+    fromUnknown?: boolean;
 }
 
 export interface Egfr {
     status: 'ok' | 'missing' | 'stale' | 'unreliable' | 'not_applicable';
     value: number | null;
+    exact?: number | null;
     creatinine: number | null;
+    enteredAs?: string | null;
     observedOn: string | null;
     reason: string | null;
     equation: string;
@@ -189,6 +208,21 @@ export interface AgentFinal {
     urgent?: boolean;
     removedReferences?: number;
     draft?: { reason: string; question: string } | null;
+    deterministic?: { screeningStatus: string; blockers: string[]; caseVersion: number };
+    validated?: boolean;
+}
+
+export interface UrgentAlertItem {
+    id: number;
+    status: 'OPEN' | 'RESOLVED';
+    source: string;
+    sourceLabel: string;
+    note: string | null;
+    raisedBy: string | null;
+    raisedAt: string | null;
+    resolvedBy: string | null;
+    resolution: string | null;
+    resolvedAt: string | null;
 }
 
 export interface AgentRunState {
@@ -213,6 +247,8 @@ export interface ChatMessage {
 export interface WorklistRow {
     id: number;
     reference: string;
+    urgent?: boolean;
+    priority?: number;
     patient: string;
     age: number;
     sex: string;

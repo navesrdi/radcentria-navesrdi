@@ -110,6 +110,11 @@ class ImagingCase extends Model
         return $this->belongsTo(User::class, 'assigned_radiologist_id');
     }
 
+    public function urgentAlerts(): HasMany
+    {
+        return $this->hasMany(UrgentAlert::class);
+    }
+
     public function openEscalation(): ?Escalation
     {
         return $this->escalations()->where('status', 'OPEN')->latest('id')->first();

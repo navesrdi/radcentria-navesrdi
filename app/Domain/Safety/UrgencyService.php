@@ -1,0 +1,113 @@
+<?php
+
+namespace App\Domain\Safety;
+
+use App\Domain\Audit\AuditLogger;
+use App\Domain\Cases\FactService;
+use App\Domain\Cases\FactSource;
+use App\Enums\Role;
+use App\Models\ImagingCase;
+use App\Models\UrgentAlert;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Explicit urgency. Raising works without the chat, the AI or any message quota. An open alert blocks
+ * workflow progression (ClinicalGuard) until authorized staff resolve it with a documented note.
+ * The absence of an alert is never treated as proof that the patient is safe.
+ */
+class UrgencyService
+{
+    public const RESOLVER_ROLES = [Role::Nurse, Role::Radiologist];
+
+    /** Deterministic phrases describing possibly urgent symptoms (EN + PT). */
+    public const SYMPTOM_PATTERN = '/(can\'?t breathe|cannot breathe|trouble breathing|difficulty breathing|hard to breathe|short(ness)? of breath|chest pain|throat (is )?(swelling|closing|tight)|swollen (throat|lips|tongue|face)|(lips|tongue|face) (is |are )?swelling|faint(ed|ing)?|passing out|passed out|anaphyla|falta de ar|dor no peito)/i';
+
+    /** Clear markers that the symptom happened in the past (e.g. describing a prior contrast reaction). */
+    private const PAST_PATTERN = '/\b(ago|last (year|month|week|time)|years? back|in (19|20)\d\d|when i was|used to|previous(ly)?|prior (scan|ct|reaction|exam)|history of|back in|once|the last time|há \d+ anos|anos atrás|no passado)\b/i';
+
+    /** Markers that the symptom is happening now. */
+    private const PRESENT_PATTERN = '/\b(now|right now|currently|today|at the moment|this morning|tonight|just started|i\'?m having|i am having|i have|i feel|i\'?m feeling|is happening|agora|estou com|estou sentindo)\b/i';
+
+    public function __construct(private readonly FactService $facts) {}
+
+    /**
+     * Classify a patient chat message: 'current' (raise an alert), 'past' (a history, no alert), or null.
+     * Ambiguous phrasing (symptom words, no clear past marker) counts as current: missing a real emergency is worse.
+     */
+    public static function classify(string $text): ?string
+    {
+        if (! preg_match(self::SYMPTOM_PATTERN, $text)) {
+            return null;
+        }
+        if (preg_match(self::PRESENT_PATTERN, $text)) {
+            return 'current';
+        }
+
+        return preg_match(self::PAST_PATTERN, $text) ? 'past' : 'current';
+    }
+
+    public function openAlert(ImagingCase $case): ?UrgentAlert
+    {
+        return $case->urgentAlerts()->where('status', 'OPEN')->latest('id')->first();
+    }
+
+    /** Raise (or re-confirm) an urgent alert. Idempotent while one is open. */
+    public function raise(ImagingCase $case, ?User $by, string $source, ?string $note = null): UrgentAlert
+    {
+        return DB::transaction(function () use ($case, $by, $source, $note) {
+            $case->refresh();
+            $alert = $this->openAlert($case);
+            if (! $alert) {
+                $alert = UrgentAlert::create([
+                    'imaging_case_id' => $case->id,
+                    'raised_by' => $by?->id,
+                    'source' => $source,
+                    'note' => $note ? mb_substr($note, 0, 500) : null,
+                    'status' => 'OPEN',
+                ]);
+                AuditLogger::record('urgent.raised', $by, $case, [$source]);
+            }
+            // The safety fact keeps decisions honest (stale + HOLD); closed cases keep their record unchanged.
+            $current = $this->facts->current($case);
+            if (! $case->state->isTerminal() && ($current['urgent_symptoms']->value ?? null) !== 'yes') {
+                $this->facts->record($case, $by,
+                    $by?->role === Role::Patient ? FactSource::PatientReported : FactSource::StaffConfirmed,
+                    [['key' => 'urgent_symptoms', 'value' => 'yes', 'note' => $alert->sourceLabel()]], null,
+                    $source === 'patient_button' ? 'Patient urgent button' : ($source === 'staff' ? 'Staff' : 'Patient chat'));
+            }
+
+            return $alert->refresh();
+        });
+    }
+
+    /**
+     * Resolve every open alert after a staff assessment. Called inside the workflow engine's transaction
+     * (action resolve_urgent_alert), so it is versioned and audited like any transition.
+     */
+    public function resolve(ImagingCase $case, User $by, string $resolution): void
+    {
+        abort_unless(in_array($by->role, self::RESOLVER_ROLES, true), 403);
+        $case->urgentAlerts()->where('status', 'OPEN')->update([
+            'status' => 'RESOLVED', 'resolved_by' => $by->id, 'resolution' => mb_substr($resolution, 0, 1000), 'resolved_at' => now(), 'updated_at' => now(),
+        ]);
+        $current = $this->facts->current($case);
+        if (($current['urgent_symptoms']->value ?? null) === 'yes') {
+            $this->facts->record($case, $by, FactSource::StaffConfirmed, [[
+                'key' => 'urgent_symptoms', 'value' => 'no',
+                'note' => 'Urgent concern assessed and resolved by '.$by->role->label().': '.mb_substr($resolution, 0, 300),
+            ]], $case->version, 'Recorded by '.$by->role->label());
+            $case->refresh();
+        }
+    }
+
+    /** True while an alert is open or the current urgent-symptoms fact says yes. */
+    public function isActive(ImagingCase $case): bool
+    {
+        if ($case->urgentAlerts()->where('status', 'OPEN')->exists()) {
+            return true;
+        }
+
+        return ($this->facts->current($case)['urgent_symptoms']->value ?? null) === 'yes';
+    }
+}

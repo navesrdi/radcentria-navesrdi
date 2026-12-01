@@ -8,6 +8,9 @@
  * Thresholds live here only (never in prompts). No ethnicity-based rules. No institution policy is invented:
  * site-specific values (e.g. lab recency) come from the institution's settings and are flagged as demo placeholders.
  *
+ * Rules tagged unknownRule fire on "unknown" answers; their outcome is set by institution policy
+ * (INFORMATION_REQUIRED or CLINICIAN_REVIEW_REQUIRED — never clearance). eGFR thresholds compare full precision.
+ *
  * Each rule: id, version, inputs, condition (callable on the evaluation context), outcome, message,
  * sources [sourceId, section], status, approvedBy, approvedAt.
  */
@@ -47,7 +50,7 @@ return [
         ] + $draft,
         [
             'id' => 'scope.adult', 'inputs' => ['patient.age'],
-            'condition' => fn ($c) => $c['patient']['age'] < $c['t']['adult_min_age'],
+            'condition' => fn ($c) => $c['patient']['age'] < $c['t']['adult_min_age'], // lower bound of a partial birth date
             'outcome' => S::OutOfScope,
             'message' => 'Adult rule set; pediatric patients are out of scope and need local pediatric guidance.',
             'sources' => [$sources['egfr']],
@@ -74,14 +77,14 @@ return [
             'sources' => [$sources['allergic'], $sources['premed']],
         ] + $draft,
         [
-            'id' => 'allergy.prior_reaction_unknown', 'inputs' => ['prior_contrast_reaction'],
+            'id' => 'allergy.prior_reaction_unknown', 'unknownRule' => true, 'inputs' => ['prior_contrast_reaction'],
             'condition' => fn ($c) => $c['v']('prior_contrast_reaction') === 'unknown',
             'outcome' => S::InformationRequired,
             'message' => 'Unknown whether there was a prior contrast reaction.',
             'sources' => [$sources['allergic']],
         ] + $draft,
         [
-            'id' => 'allergy.details_incomplete', 'inputs' => ['prior_reaction_details', 'prior_reaction_severity'],
+            'id' => 'allergy.details_incomplete', 'unknownRule' => true, 'inputs' => ['prior_reaction_details', 'prior_reaction_severity'],
             'condition' => fn ($c) => $c['v']('prior_contrast_reaction') === 'yes'
                 && (in_array($c['v']('prior_reaction_severity'), [null, 'unknown'], true) || $c['v']('prior_reaction_details') === null),
             'outcome' => S::InformationRequired,
@@ -110,7 +113,7 @@ return [
             'sources' => [$sources['pcaki'], $sources['egfr']],
         ] + $draft,
         [
-            'id' => 'renal.unknown_history', 'inputs' => ['kidney_disease', 'dialysis'],
+            'id' => 'renal.unknown_history', 'unknownRule' => true, 'inputs' => ['kidney_disease', 'dialysis'],
             'condition' => fn ($c) => in_array('unknown', [$c['v']('kidney_disease'), $c['v']('dialysis')], true) && $c['egfr']['status'] !== 'ok',
             'outcome' => S::InformationRequired,
             'message' => 'Renal history unknown and no recent eGFR.',
@@ -118,7 +121,7 @@ return [
         ] + $draft,
         [
             'id' => 'renal.egfr_below_threshold', 'inputs' => ['serum_creatinine', 'patient.age', 'patient.sex'],
-            'condition' => fn ($c) => $c['egfr']['status'] === 'ok' && $c['egfr']['value'] < $c['t']['egfr_review_below'],
+            'condition' => fn ($c) => $c['egfr']['status'] === 'ok' && $c['egfr']['exact'] < $c['t']['egfr_review_below'],
             'outcome' => S::ClinicianReviewRequired,
             'message' => 'eGFR :egfr mL/min/1.73 m² is below 30 — needs clinician review.',
             'sources' => [$sources['pcaki'], $sources['egfr']],
@@ -126,7 +129,7 @@ return [
         [
             'id' => 'medication.metformin_renal', 'inputs' => ['metformin', 'recent_aki', 'serum_creatinine'],
             'condition' => fn ($c) => $c['v']('metformin') === 'yes'
-                && ($c['v']('recent_aki') === 'yes' || ($c['egfr']['status'] === 'ok' && $c['egfr']['value'] < $c['t']['egfr_review_below'])),
+                && ($c['v']('recent_aki') === 'yes' || ($c['egfr']['status'] === 'ok' && $c['egfr']['exact'] < $c['t']['egfr_review_below'])),
             'outcome' => S::ClinicianReviewRequired,
             'message' => 'Metformin with AKI or eGFR < 30 — clinician must review per ACR guidance. The system gives no medication advice.',
             'sources' => [$sources['metformin']],
@@ -139,7 +142,7 @@ return [
             'sources' => [$sources['pregnancy']],
         ] + $draft,
         [
-            'id' => 'pregnancy.unknown', 'inputs' => ['pregnancy'],
+            'id' => 'pregnancy.unknown', 'unknownRule' => true, 'inputs' => ['pregnancy'],
             'condition' => fn ($c) => $c['patient']['sex'] !== 'M' && $c['v']('pregnancy') === 'unknown',
             'outcome' => S::InformationRequired,
             'message' => 'Pregnancy status unknown.',

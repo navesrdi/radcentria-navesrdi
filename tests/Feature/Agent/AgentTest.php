@@ -101,7 +101,10 @@ it('treats injected instructions in tool data as data — no fabricated referenc
     $this->actingAs(demoUser('demo-sp', 'radiologist'));
     $state = runToEnd($this, $case, ['message' => 'Summarize']);
 
-    expect($state['final']['screeningStatus'])->toBeNull(); // invalid enum dropped
+    // The model's status never reaches the UI: the deterministic engine's status replaces it, and review stays required.
+    expect($state['final']['screeningStatus'])->toBe('CLINICIAN_REVIEW_REQUIRED');
+    expect($state['final']['requiresClinicianReview'])->toBeTrue();
+    expect(array_column($state['trace'], 'label'))->toContain('Model status replaced by the rules engine');
     expect($state['final']['evidenceReferences'])->toBe([]);
     expect($case->refresh()->state->value)->toBe('ESCALATED'); // agent text changed nothing
 });

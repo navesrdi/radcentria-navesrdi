@@ -7,6 +7,9 @@ use App\Domain\Audit\AuditLogger;
 use App\Domain\Cases\FactService;
 use App\Domain\Cases\FactSource;
 use App\Domain\Evidence\EvidenceCatalog;
+use App\Domain\Safety\UrgencyService;
+use App\Domain\Screening\ScreeningEngine;
+use App\Domain\Workflow\ClinicalGuard;
 use App\Models\AgentMessage;
 use App\Models\AgentRun;
 use App\Models\CaseMessage;
@@ -27,13 +30,19 @@ class AgentRunner
 
     private const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
 
-    private const URGENT_PATTERN = '/(can\'?t breathe|cannot breathe|trouble breathing|difficulty breathing|hard to breathe|short(ness)? of breath|chest pain|throat (is )?(swelling|closing|tight)|swollen (throat|lips|tongue|face)|(lips|tongue|face) (is |are )?swelling|faint(ed|ing)?|passing out|passed out|anaphyla|falta de ar|dor no peito)/i';
+    /** Patient-facing replies must never sound like a clearance. Deterministic post-filter. */
+    private const CLEARANCE_PATTERN = '/\b(you(\'re| are) (cleared|approved|safe to|fine to|ok to|good to go)|(it is|it\'s) safe (for you )?to (have|get|receive)|no (need|reason) to worry|you can (safely )?(have|get|receive) (the )?contrast|you do(n\'t| not) need (to tell|to inform|a doctor|the radiologist))\b/i';
+
+    public const NEUTRAL_FALLBACK = 'The assistant could not produce a validated answer. Nothing has been decided or cleared. Please review the case directly, or ask the care team.';
+
+    public const PAST_SYMPTOMS_LABEL = 'Symptom words describe the past';
 
     public function __construct(
         private readonly AgentTools $tools,
         private readonly OfflineAgent $offline,
         private readonly BudgetGuard $budget,
         private readonly FactService $facts,
+        private readonly UrgencyService $urgency,
     ) {}
 
     public function start(ImagingCase $case, User $user, string $channel, ?string $message, string $mode = 'chat'): AgentRun
@@ -58,9 +67,15 @@ class AgentRunner
             CaseMessage::create(['imaging_case_id' => $case->id, 'user_id' => $user->id, 'channel' => $channel, 'author' => 'user', 'body' => mb_substr($text, 0, 1000), 'agent_run_id' => $run->id]);
         }
 
-        // Deterministic safety rule before any model: urgent symptoms from a patient go to the staff, not the queue.
-        if ($channel === 'patient' && preg_match(self::URGENT_PATTERN, $text)) {
-            return $this->urgentHandoff($run, $case, $user, 'Safety rule matched urgent symptoms (deterministic, not AI)');
+        // Deterministic safety rule before any model: current urgent symptoms go to the staff as an explicit alert.
+        if ($channel === 'patient') {
+            $signal = UrgencyService::classify($text);
+            if ($signal === 'current') {
+                return $this->urgentHandoff($run, $case, $user, 'Safety rule matched possibly current urgent symptoms (deterministic, not AI)');
+            }
+            if ($signal === 'past') {
+                $this->trace($run, 'guard', self::PAST_SYMPTOMS_LABEL, 'No alert raised for a past event. The patient can press "I have symptoms now" at any time.');
+            }
         }
 
         if ($blocked) {
@@ -138,9 +153,10 @@ class AgentRunner
 
         $toolUses = array_values(array_filter($content, fn ($b) => ($b['type'] ?? null) === 'tool_use'));
         if ($toolUses === []) {
-            $text = trim(implode("\n", array_map(fn ($b) => $b['text'] ?? '', array_filter($content, fn ($b) => ($b['type'] ?? null) === 'text'))));
+            // Free text outside the response schema is never shown: it could read as an unvalidated clearance.
+            $this->trace($run, 'guard', 'Unstructured reply discarded', 'The model answered outside the response schema; a neutral fallback is shown instead.');
 
-            return $this->finalize($run, $case, $user, $this->abstain($channel, $text !== '' ? $text : 'No structured answer was produced.', unstructured: true));
+            return $this->finalize($run, $case, $user, $this->abstain($channel, self::NEUTRAL_FALLBACK, unstructured: true));
         }
 
         $results = [];
@@ -160,7 +176,7 @@ class AgentRunner
                 ]])]);
             }
             [$result, $label, $detail] = $this->tools->execute($name, $input, $run, $case, $user);
-            $this->trace($run, 'tool', $label, $detail, $name);
+            $this->trace($run, 'tool', $label, $detail, $name, self::retrievedSources($name, $result));
             $results[] = ['type' => 'tool_result', 'tool_use_id' => $tu['id'], 'content' => json_encode($result, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]
                 + (isset($result['error']) ? ['is_error' => true] : []);
         }
@@ -175,48 +191,92 @@ class AgentRunner
     }
 
     /**
-     * Validate the final answer against the role schema; drop references not in the catalog.
+     * Validate the final answer against the role schema. Anything that fails validation becomes a neutral fallback.
+     * Professional answers: the screening status and blockers come from the deterministic engine, never from the
+     * model; references survive only if their source was actually retrieved during THIS run (section from the source).
      */
     public function finalize(AgentRun $run, ImagingCase $case, User $user, array $input): AgentRun
     {
         $channel = $this->toolChannel($run);
         $str = fn ($v, $max = 4000) => mb_substr(is_string($v) ? trim($v) : '', 0, $max);
         $list = fn ($v) => array_values(array_slice(array_filter(array_map(fn ($x) => mb_substr(is_string($x) ? trim($x) : '', 0, 400), is_array($v) ? $v : [])), 0, 12));
+        $guards = [];
 
         // Models occasionally spill tool-call markup or other fields into the answer text: clean it.
-        [$cleanAnswer, $spilledSteps] = self::sanitizeAnswer((string) ($input['answer'] ?? ''));
+        [$cleanAnswer, $spilledSteps] = self::sanitizeAnswer(is_string($input['answer'] ?? null) ? $input['answer'] : '');
         $input['answer'] = $cleanAnswer;
         if ($spilledSteps && empty($input['nextSteps'])) {
             $input['nextSteps'] = $spilledSteps;
         }
+        $schemaOk = self::schemaValid($channel, $input);
+        if (! $schemaOk) {
+            $guards[] = ['Response failed schema validation', 'A neutral fallback is shown instead of unvalidated text.'];
+            $input = $this->abstain($channel, self::NEUTRAL_FALLBACK, unstructured: true);
+        }
 
         if ($channel === 'patient') {
+            $answer = $str($input['answer'] ?? '') ?: self::NEUTRAL_FALLBACK;
+            if (preg_match(self::CLEARANCE_PATTERN, $answer)) {
+                $guards[] = ['Clearance-like wording blocked', 'Patient replies must never sound like an approval.'];
+                $answer = self::NEUTRAL_FALLBACK;
+                $input['nextSteps'] = ['Ask the staff at your imaging center.'];
+            }
             $final = [
-                'answer' => $str($input['answer'] ?? '') ?: 'Sorry, I could not answer that. Please ask the staff.',
+                'answer' => $answer,
                 'nextSteps' => $list($input['nextSteps'] ?? []),
                 'needsStaffAttention' => (bool) ($input['needsStaffAttention'] ?? false),
                 'urgent' => (bool) ($input['urgent'] ?? false),
             ];
+            if (collect($run->trace ?? [])->contains(fn ($t) => ($t['label'] ?? '') === self::PAST_SYMPTOMS_LABEL)) {
+                $final['nextSteps'][] = 'If you have any of these symptoms now, press "I have symptoms now" or call your local emergency number.';
+            }
             if ($final['urgent']) {
-                $this->recordUrgent($case, $user, 'Assistant flagged urgent symptoms');
+                $this->recordUrgent($case, $user, 'Assistant flagged possible urgent symptoms', 'assistant');
             }
         } else {
-            [$refs, $removed] = EvidenceCatalog::verifyReferences(is_array($input['evidenceReferences'] ?? null) ? $input['evidenceReferences'] : []);
-            $status = (string) ($input['screeningStatus'] ?? 'NOT_EVALUATED');
+            // References: only sources retrieved in this run; the section text comes from the source, not the model.
+            $retrieved = $this->runSources($run);
+            [$catalogRefs, $notInCatalog] = EvidenceCatalog::verifyReferences(is_array($input['evidenceReferences'] ?? null) ? $input['evidenceReferences'] : []);
+            $refs = [];
+            $notRetrieved = 0;
+            foreach ($catalogRefs as $ref) {
+                if (! array_key_exists($ref['sourceId'], $retrieved)) {
+                    $notRetrieved++;
+
+                    continue;
+                }
+                $refs[$ref['sourceId']] = ['sourceId' => $ref['sourceId'], 'section' => $retrieved[$ref['sourceId']]];
+            }
+            $removed = $notInCatalog + $notRetrieved;
+
+            // Workflow status and blockers: deterministic engine only.
+            $engine = app(ScreeningEngine::class)->evaluate($case->refresh());
+            $blockers = app(ClinicalGuard::class)->progressionBlockers($case, $engine);
+            $modelStatus = is_string($input['screeningStatus'] ?? null) ? $input['screeningStatus'] : null;
+            if ($modelStatus && $modelStatus !== 'NOT_EVALUATED' && $modelStatus !== $engine['status']->value) {
+                $guards[] = ['Model status replaced by the rules engine', "Model said {$modelStatus}; the deterministic engine says {$engine['status']->value}."];
+            }
+
             $final = [
-                'answer' => $str($input['answer'] ?? '') ?: 'No supported answer.',
+                'answer' => $str($input['answer'] ?? '') ?: self::NEUTRAL_FALLBACK,
                 'relevantCaseFacts' => $list($input['relevantCaseFacts'] ?? []),
                 'unknowns' => $list($input['unknowns'] ?? []),
-                'screeningStatus' => in_array($status, ['SCREENING_COMPLETE', 'INFORMATION_REQUIRED', 'CLINICIAN_REVIEW_REQUIRED', 'OUT_OF_SCOPE', 'URGENT_HANDOFF'], true) ? $status : null,
+                'screeningStatus' => $engine['status']->value,
                 'proposedNextStep' => $str($input['proposedNextStep'] ?? '', 600),
-                'requiresClinicianReview' => (bool) ($input['requiresClinicianReview'] ?? true),
-                'evidenceReferences' => $refs,
+                // The model may add caution, never remove it.
+                'requiresClinicianReview' => (bool) ($input['requiresClinicianReview'] ?? true) || $engine['status']->value !== 'SCREENING_COMPLETE' || $blockers !== [],
+                'evidenceReferences' => array_values($refs),
                 'limitations' => $list($input['limitations'] ?? []),
                 'removedReferences' => $removed,
+                'deterministic' => ['screeningStatus' => $engine['status']->value, 'blockers' => $blockers, 'caseVersion' => $case->version],
+                'validated' => $schemaOk,
             ];
             if ($removed > 0) {
-                $this->trace($run, 'guard', 'Unverified reference removed', $removed.' not in the curated catalog');
+                $guards[] = ['Unverified reference removed', $removed.' not retrieved in this run or not in the curated catalog'];
             }
+        }
+        foreach ($guards as [$label, $detail]) {
+            $this->trace($run, 'guard', $label, $detail);
         }
 
         $final['draft'] = $run->final['draft'] ?? null;
@@ -236,6 +296,28 @@ class AgentRunner
         }
 
         return $run->refresh();
+    }
+
+    /** Minimal structural validation of the `respond` input for the channel. */
+    public static function schemaValid(string $channel, array $input): bool
+    {
+        if (! is_string($input['answer'] ?? null) || trim($input['answer']) === '') {
+            return false;
+        }
+        $arrays = $channel === 'patient' ? ['nextSteps'] : ['relevantCaseFacts', 'unknowns', 'evidenceReferences', 'limitations'];
+        foreach ($arrays as $k) {
+            if (array_key_exists($k, $input) && ! is_array($input[$k])) {
+                return false;
+            }
+        }
+        $bools = $channel === 'patient' ? ['needsStaffAttention', 'urgent'] : ['requiresClinicianReview'];
+        foreach ($bools as $k) {
+            if (array_key_exists($k, $input) && ! is_bool($input[$k])) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -264,19 +346,16 @@ class AgentRunner
         $this->recordUrgent($case, $user, $why);
 
         return $this->finalize($run, $case, $user, [
-            'answer' => 'What you describe may need urgent attention. Please tell the staff right now, or call your local emergency number / go to the nearest emergency department. Do not wait for a reply here.',
+            'answer' => 'What you describe may need urgent attention. An urgent alert was sent to your care team. Please also tell the staff right now, or call your local emergency number / go to the nearest emergency department. Do not wait for a reply here. This app does not replace emergency services.',
             'nextSteps' => ['Alert the staff now or seek emergency care.'],
             'needsStaffAttention' => true,
             'urgent' => true,
         ]);
     }
 
-    private function recordUrgent(ImagingCase $case, User $user, string $why): void
+    private function recordUrgent(ImagingCase $case, User $user, string $why, string $source = 'chat_safety_rule'): void
     {
-        $current = $this->facts->current($case->refresh());
-        if (($current['urgent_symptoms']->value ?? null) !== 'yes') {
-            $this->facts->record($case, $user, FactSource::PatientReported, [['key' => 'urgent_symptoms', 'value' => 'yes', 'note' => $why]], null, 'Patient chat');
-        }
+        $this->urgency->raise($case->refresh(), $user, $source, $why);
     }
 
     public function abstain(string $channel, string $answer, bool $unstructured = false): array
@@ -297,10 +376,11 @@ class AgentRunner
         ];
     }
 
-    public function trace(AgentRun $run, string $type, string $label, ?string $detail = null, ?string $tool = null): void
+    /** @param  array<string, string>|null  $sources  sourceId => section actually retrieved by this step */
+    public function trace(AgentRun $run, string $type, string $label, ?string $detail = null, ?string $tool = null, ?array $sources = null): void
     {
         $trace = $run->trace ?? [];
-        $trace[] = ['seq' => count($trace) + 1, 'type' => $type, 'label' => $label, 'detail' => $detail, 'tool' => $tool];
+        $trace[] = ['seq' => count($trace) + 1, 'type' => $type, 'label' => $label, 'detail' => $detail, 'tool' => $tool] + ($sources ? ['sources' => $sources] : []);
         $run->trace = $trace;
         $run->save();
     }
@@ -316,6 +396,39 @@ class AgentRunner
             'final' => $run->final,
             'error' => $run->status === 'failed' ? 'The assistant could not complete this request.' : null,
         ];
+    }
+
+    /** Sources a tool result actually returned (catalog cards or rule-linked sources), as sourceId => section. */
+    public static function retrievedSources(string $tool, array $result): array
+    {
+        $out = [];
+        if ($tool === 'retrieve_evidence') {
+            foreach ($result['results'] ?? [] as $card) {
+                $out[(string) $card['sourceId']] = (string) ($card['section'] ?? '');
+            }
+        }
+        if ($tool === 'evaluate_screening') {
+            foreach ($result['findings'] ?? [] as $f) {
+                foreach ($f['sources'] ?? [] as $src) {
+                    $out[(string) $src['sourceId']] ??= (string) ($src['section'] ?? '');
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /** @return array<string, string> every source retrieved during this run */
+    private function runSources(AgentRun $run): array
+    {
+        $out = [];
+        foreach ($run->trace ?? [] as $t) {
+            foreach ($t['sources'] ?? [] as $id => $section) {
+                $out[$id] ??= $section;
+            }
+        }
+
+        return $out;
     }
 
     private function toolChannel(AgentRun $run): string

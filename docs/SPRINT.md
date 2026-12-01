@@ -20,14 +20,15 @@ Status legend: ✅ done and tested · 🟡 partial · ⏳ not started · ⛔ blo
 
 | # | Item | Status | Evidence |
 |---|---|---|---|
-| 2.1 | Central clinical transition guard | ⏳ | |
-| 2.2 | eGFR precision, lab date/unit, unknowns policy | ⏳ | |
-| 2.3 | Fact integrity (closed cases, supersession) | ⏳ | |
-| 2.4 | Optimistic concurrency (client + server) | ⏳ | |
-| 2.5 | Agent output integrity | ⏳ | |
-| 2.6 | "I have symptoms now" button | ⏳ | |
-| 2.7 | FHIR import integrity | ⏳ | |
-| 2.8 | Patient evidence labeling | ⏳ | |
+| 2.1 | Central clinical transition guard (urgent, unresolved exception, protocol compatibility) | ✅ | `Domain/Workflow/ClinicalGuard.php`, `Domain/Protocols/ExamCatalog.php`; `ClinicalIntegrityTest` (3 audit scenarios + resolution) |
+| 2.2 | eGFR full precision; lab date required / preserved; entered unit kept; unknowns configurable (never clearance) | ✅ | `Egfr::exact`, `FactService`, `WorkflowPolicy::unknownOutcomes`, Admin page; tests |
+| 2.3 | Closed cases immutable; supersession = current fact, same case + key | ✅ | `FactService`, `ImagingCasePolicy`; tests |
+| 2.4 | Optimistic concurrency: base version, change review, paused actions; server check | ✅ | `pages/staff/case.tsx`, `actions-panel.tsx`; server stale test (existing) |
+| 2.5 | Agent: neutral fallback, deterministic status/blockers, run-retrieved references only, AI vs rules labeling | ✅ | `AgentRunner::finalize`, `agent-panel.tsx`; `AgentIntegrityTest` |
+| 2.6 | "I have symptoms now" button; past/current chat detection; quota bypass; staff resolution | ✅ | `UrgencyService`, `patient/case.tsx`, `resolve_urgent_alert`; tests |
+| 2.7 | FHIR: no silent substitution; validation; study status; partial birth dates; gender vs sex | ✅ | `FhirImporter`, `pages/staff/fhir.tsx`; `SiimFhirTest` |
+| 2.8 | Patient prep content labeled draft | ✅ | `patient/case.tsx`; test |
+| gate | Pest + E2E both presets | ✅ | Pest 120/120; E2E SP PASS, US PASS (US now: radiologist explicit decision → technologist acknowledges); ui-check 12/12 |
 
 ## Block 3 — Judges' experience
 

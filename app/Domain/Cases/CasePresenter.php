@@ -3,6 +3,9 @@
 namespace App\Domain\Cases;
 
 use App\Domain\Evidence\EvidenceCatalog;
+use App\Domain\Protocols\ExamCatalog;
+use App\Domain\Safety\UrgencyService;
+use App\Domain\Workflow\ClinicalGuard;
 use App\Domain\Screening\ScreeningEngine;
 use App\Domain\Workflow\CaseState;
 use App\Domain\Workflow\WorkflowEngine;
@@ -25,6 +28,8 @@ class CasePresenter
         private readonly FactService $facts,
         private readonly ScreeningEngine $screening,
         private readonly WorkflowEngine $engine,
+        private readonly UrgencyService $urgency,
+        private readonly ClinicalGuard $clinical,
     ) {}
 
     public function header(ImagingCase $case): array
@@ -38,6 +43,7 @@ class CasePresenter
             'examCode' => $case->exam_code,
             'modality' => $case->modality,
             'contrast' => $case->contrast,
+            'bodyRegion' => ExamCatalog::regionFor($case),
             'indication' => $case->clinical_indication,
             'scheduledAt' => $case->scheduled_at?->toIso8601String(),
             'state' => $case->state->value,
@@ -52,7 +58,10 @@ class CasePresenter
             'patient' => [
                 'name' => $case->patient->name,
                 'age' => $case->patient->ageOn(),
+                'ageLabel' => $case->patient->ageLabel(),
+                'birthDatePrecision' => $case->patient->birth_date_precision ?? 'day',
                 'sex' => $case->patient->sex,
+                'administrativeGender' => $case->patient->administrative_gender,
                 'mrn' => $case->patient->mrn,
                 'synthetic' => $case->patient->is_synthetic,
                 'external' => $case->patient->external_source,
@@ -79,8 +88,10 @@ class CasePresenter
             'id' => $f->id,
             'key' => $f->key,
             'label' => $def['label'] ?? $f->key,
-            'value' => $f->value,
+            'value' => ($def['type'] ?? null) === 'lab' && is_numeric($f->value) ? (string) round((float) $f->value, 2) : $f->value,
             'unit' => $f->unit,
+            'enteredValue' => $f->entered_value,
+            'enteredUnit' => $f->entered_unit,
             'observedOn' => $f->observed_on?->toDateString(),
             'source' => $f->source_type->value,
             'sourceLabel' => $f->source_type->label(),
@@ -175,8 +186,23 @@ class CasePresenter
 
         $passport = $case->qrTokens()->latest('id')->first();
 
+        $alerts = $case->urgentAlerts()->with('raiser', 'resolver')->latest('id')->limit(5)->get();
+
         return [
             'case' => $this->header($case),
+            'urgent' => [
+                'active' => $this->urgency->isActive($case),
+                'alerts' => $alerts->map(fn ($a) => [
+                    'id' => $a->id, 'status' => $a->status, 'source' => $a->source, 'sourceLabel' => $a->sourceLabel(), 'note' => $a->note,
+                    'raisedBy' => $a->raiser?->name, 'raisedAt' => $a->created_at?->toIso8601String(),
+                    'resolvedBy' => $a->resolver?->name, 'resolution' => $a->resolution, 'resolvedAt' => $a->resolved_at?->toIso8601String(),
+                ])->values(),
+            ],
+            // Deterministic blockers on the path to acquisition (rules engine + workflow guard, never the AI).
+            // Shown from protocol review onward (before that, nursing is still collecting the information).
+            'blockers' => in_array($case->state, [CaseState::ProtocolReview, CaseState::ProtocolAssigned, CaseState::Escalated, CaseState::DecisionRecorded,
+                CaseState::ReadyForAcquisition, CaseState::Hold, CaseState::InformationRequired, CaseState::AcquisitionComplete], true)
+                ? $this->clinical->progressionBlockers($case) : [],
             'policy' => $policy->toArray(),
             'actions' => $this->engine->availableActions($case, $user),
             'facts' => $this->staffFacts($case),
@@ -212,11 +238,26 @@ class CasePresenter
             ->where('created_at', '>=', $case->intake_submitted_at)
             ->where('source_type', '!=', 'patient_reported')
             ->orderBy('id')->get()
-            ->map(fn ($f) => $this->fact($f) + [
-                'previousValue' => $f->supersedes?->value,
-                'previousSource' => $f->supersedes?->source_type?->label(),
-                'changed' => $f->supersedes ? $f->supersedes->value !== $f->value : true,
-            ])->all();
+            ->map(function ($f) {
+                $prev = $f->supersedes;
+                $prevFact = $prev ? $this->fact($prev) : null;
+                $cur = $this->fact($f);
+
+                return $cur + [
+                    'previousValue' => $prevFact['value'] ?? null,
+                    'previousSource' => $prev?->source_type?->label(),
+                    'previousObservedOn' => $prevFact['observedOn'] ?? null,
+                    'previousEntered' => $prev?->entered_unit ? trim($prev->entered_value.' '.$prev->entered_unit) : null,
+                    // What exactly changed — value, collection date, entry unit, provenance — so nothing is silent.
+                    'changes' => $prev ? array_values(array_filter([
+                        $prevFact['value'] !== $cur['value'] ? 'value' : null,
+                        $prevFact['observedOn'] !== $cur['observedOn'] ? 'date' : null,
+                        ($prev->entered_unit ?? null) !== ($f->entered_unit ?? null) ? 'unit' : null,
+                        $prev->source_type !== $f->source_type ? 'provenance' : null,
+                    ])) : ['new'],
+                    'changed' => $prev ? $prevFact['value'] !== $cur['value'] : true,
+                ];
+            })->all();
     }
 
     public function timeline(ImagingCase $case): array
@@ -248,6 +289,9 @@ class CasePresenter
             'passport.redeem_denied' => 'Passport redemption denied',
             'agent.run' => 'AI assistant run',
             'fhir.imported' => 'Imported from SIIM FHIR',
+            'urgent.raised' => 'Urgent alert raised',
+            'workflow.resolve_urgent_alert' => 'Urgent alert resolved by staff after assessment',
+            'demo.sandbox_created' => 'Sandbox case created',
         ][$type] ?? (str_starts_with($type, 'workflow.')
             ? ucfirst(str_replace('_', ' ', substr($type, 9)))
             : $type);
@@ -273,7 +317,7 @@ class CasePresenter
         };
 
         $note = match ($s) {
-            CaseState::Escalated, CaseState::Hold => 'A radiologist is reviewing your information. The team will contact you if anything is needed.',
+            CaseState::Escalated, CaseState::Hold => 'A clinician is reviewing your information. The team will contact you if anything is needed.',
             CaseState::InformationRequired => 'The care team needs a bit more information. They may contact you.',
             CaseState::Canceled => 'This exam is not going ahead as planned. Your care team will contact you.',
             default => null,
@@ -305,7 +349,8 @@ class CasePresenter
             ->filter(fn ($f) => FactCatalog::get($f->key)['patient'] ?? false)
             ->map(fn ($f) => ['id' => $f->id, 'key' => $f->key, 'label' => FactCatalog::get($f->key)['label'], 'value' => $f->value])->values();
 
-        $urgent = ($current['urgent_symptoms']->value ?? null) === 'yes';
+        $urgent = $this->urgency->isActive($case);
+        $openAlert = $this->urgency->openAlert($case);
 
         return [
             'case' => [
@@ -325,19 +370,42 @@ class CasePresenter
             'drafts' => $drafts,
             'journey' => $this->journey($case),
             'urgent' => $urgent,
+            'urgentAlert' => $openAlert ? ['raisedAt' => $openAlert->created_at?->toIso8601String(), 'source' => $openAlert->source] : null,
             'prep' => EvidenceSource::where('audience', 'patient')->orderBy('id')->get()->map(fn ($s) => EvidenceCatalog::card($s)),
+            'prepAllReviewed' => EvidenceSource::where('audience', 'patient')->where('status', '!=', 'REVIEWED')->doesntExist(),
             'messages' => $case->messages()->where('channel', 'patient')->orderBy('id')->get()
                 ->map(fn ($m) => ['id' => $m->id, 'author' => $m->author, 'body' => $m->body, 'payload' => $m->payload, 'agentRunId' => $m->agent_run_id, 'createdAt' => $m->created_at?->toIso8601String()]),
         ];
+    }
+
+    /** Worklist priority: 0 urgent, 1 on hold, 2 needs a clinician (escalated / info required), 3 routine, 4 closed. */
+    public static function priority(ImagingCase $case, bool $urgent): int
+    {
+        return match (true) {
+            $case->state->isTerminal() => 4,
+            $urgent => 0,
+            $case->state === CaseState::Hold => 1,
+            in_array($case->state, [CaseState::Escalated, CaseState::InformationRequired], true) => 2,
+            default => 3,
+        };
+    }
+
+    public static function priorityLabel(int $p): string
+    {
+        return ['Urgent alert', 'On hold — re-review', 'Needs a clinician', 'Routine', 'Closed'][$p] ?? 'Routine';
     }
 
     public function worklistRow(ImagingCase $case, ?Role $role = null): array
     {
         $case->loadMissing('patient', 'latestScreening', 'protocol');
 
+        $urgent = $this->urgency->isActive($case);
+
         return [
             'id' => $case->id,
             'reference' => $case->reference,
+            'urgent' => $urgent,
+            'priority' => self::priority($case, $urgent),
             'patient' => $case->patient->name,
             'age' => $case->patient->ageOn(),
             'sex' => $case->patient->sex,

@@ -44,6 +44,9 @@ class FactService
     {
         return DB::transaction(function () use ($case, $author, $source, $items, $expectedVersion, $sourceDetail, $status) {
             $case->refresh();
+            if ($case->state->isTerminal()) {
+                throw new WorkflowException('This case is closed ('.$case->state->label().'). Its facts can no longer be changed.');
+            }
             if ($expectedVersion !== null && $case->version !== $expectedVersion) {
                 throw WorkflowException::stale();
             }
@@ -60,14 +63,40 @@ class FactService
                 $unit = FactCatalog::get($key)['unit'] ?? null;
                 $raw = $item['value'] ?? null;
                 $note = $item['note'] ?? null;
+                $previous = $current[$key] ?? null;
 
-                if ($key === 'serum_creatinine' && isset($item['unit']) && is_numeric($raw)) {
-                    $inputUnit = $item['unit'];
-                    $mg = Egfr::toMgDl((float) $raw, $inputUnit);
-                    if (strtolower($inputUnit) !== 'mg/dl') {
-                        $note = trim(($note ? $note.' · ' : '')."entered as {$raw} {$inputUnit}");
+                // A correction may only supersede the CURRENT active fact for the same case and key.
+                $supersedes = $item['supersedes_id'] ?? ($previous->id ?? null);
+                if ($supersedes !== null && $status === 'active') {
+                    $target = CaseFact::where('id', $supersedes)->first();
+                    if (! $target || $target->imaging_case_id !== $case->id || $target->key !== $key) {
+                        throw new WorkflowException('Invalid superseded fact (it must be the current value of the same item in this case).');
                     }
-                    $raw = $mg;
+                    if (! $previous || $previous->id !== (int) $supersedes) {
+                        throw new WorkflowException('This item changed since you opened it: review the current value of "'.FactCatalog::get($key)['label'].'" and try again.');
+                    }
+                }
+
+                $observedOn = $item['observed_on'] ?? null;
+                $enteredValue = null;
+                $enteredUnit = null;
+                if (FactCatalog::get($key)['type'] === 'lab') {
+                    $correcting = $previous && $supersedes !== null && $status === 'active';
+                    // A correction keeps the original collection date and entry unit unless new ones are given.
+                    $observedOn ??= $correcting ? $previous->observed_on?->toDateString() : null;
+                    $inputUnit = $item['unit'] ?? ($correcting ? ($previous->entered_unit ?: $previous->unit) : null) ?? $unit;
+                    if (! $observedOn && $status === 'active') {
+                        throw new WorkflowException('Enter the collection date for '.FactCatalog::get($key)['label'].' (a new measurement needs an explicit date).');
+                    }
+                    if (is_numeric($raw)) {
+                        $enteredValue = (string) (0 + $raw);
+                        $enteredUnit = $inputUnit;
+                        $mg = $key === 'serum_creatinine' ? Egfr::toMgDl((float) $raw, $inputUnit) : (float) $raw;
+                        if (strtolower(str_replace(['µ', 'μ'], 'u', $inputUnit)) !== strtolower((string) $unit)) {
+                            $note = trim(($note ? $note.' · ' : '')."entered as {$enteredValue} {$inputUnit}");
+                        }
+                        $raw = $mg;
+                    }
                 }
 
                 $value = FactCatalog::normalize($key, $raw);
@@ -75,12 +104,6 @@ class FactService
                     throw new WorkflowException('Invalid value for '.FactCatalog::get($key)['label'].'.');
                 }
 
-                $supersedes = $item['supersedes_id'] ?? ($current[$key]->id ?? null);
-                if ($supersedes !== null && ! CaseFact::where('id', $supersedes)->where('imaging_case_id', $case->id)->exists()) {
-                    throw new WorkflowException('Invalid superseded fact.');
-                }
-
-                $previous = $current[$key] ?? null;
                 if ($status === 'active' && FactCatalog::isSafety($key) && (! $previous || $previous->value !== $value || $key === 'serum_creatinine')) {
                     $safetyChanged = true;
                 }
@@ -90,7 +113,9 @@ class FactService
                     'key' => $key,
                     'value' => $value,
                     'unit' => $unit,
-                    'observed_on' => $item['observed_on'] ?? null,
+                    'observed_on' => $observedOn,
+                    'entered_value' => $enteredValue,
+                    'entered_unit' => $enteredUnit,
                     'source_type' => $source,
                     'source_detail' => $sourceDetail,
                     'author_id' => $author?->id,

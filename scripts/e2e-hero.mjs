@@ -1,8 +1,8 @@
 // End-to-end hero journey in a real browser (system Chrome via playwright-core), for both workflow presets.
 // Standing protocol (São Paulo): patient -> passport -> nurse -> technologist protocols, safety check blocked,
 //   assistant-drafted escalation -> radiologist decides -> technologist acknowledges, acquires, closes.
-// Physician-first (US): patient -> passport -> nurse -> radiologist assigns protocol with rationale ->
-//   technologist safety check passes -> acquires, closes.
+// Physician-first (US): patient -> passport -> nurse -> radiologist records an explicit exception decision
+//   (a routine assignment is blocked when screening flags exist) -> technologist acknowledges, acquires, closes.
 // Usage: node scripts/e2e-hero.mjs [baseUrl] [outDir] [sp|us|both]
 import { chromium } from 'playwright-core';
 import fs from 'node:fs';
@@ -134,6 +134,8 @@ try {
     }
     await page.getByRole('button', { name: 'Add Serum creatinine' }).click();
     await page.locator('#v-serum_creatinine').fill('0.9');
+    // A new lab needs an explicit collection date (no silent default to today).
+    await page.locator('#d-serum_creatinine').fill(new Date(Date.now() - 2 * 86400000).toISOString().slice(0, 10));
     await clickAndWait(page.getByRole('button', { name: 'Save with provenance' }), '/facts');
     await shot('nurse-validated');
     await clickAction('Complete nursing validation');
@@ -173,25 +175,27 @@ try {
         step('decision acknowledged, simulated acquisition recorded, case complete');
 
     } else {
-        // 3. Physician-first: the radiologist assigns the protocol with a rationale (counts as the review).
+        // 3. Physician-first: screening flags exist, so a routine assignment is blocked; the radiologist records an
+        //    explicit decision (approve CT-AP-IV) with a rationale.
         await enter('Radiologist');
         await page.waitForURL(new RegExp(`/cases/${caseId}$`));
-        await page.locator('#act-select_protocol').selectOption({ label: 'CT-AP-IV — CT abdomen and pelvis with IV contrast (portal venous phase)' });
-        await page.locator('#act-select_protocol-r').fill('Simulated: prior mild reaction history reviewed; proceed with CT-AP-IV per local policy.');
-        await shot('radiologist-assigns-protocol');
-        await clickAction('Assign protocol (radiologist)');
-        step('radiologist assigned the protocol with rationale');
+        await page.getByRole('radio', { name: 'Approve' }).click();
+        await page.locator('#act-record_decision-p').selectOption({ label: 'CT-AP-IV — CT abdomen and pelvis with IV contrast (portal venous phase)' });
+        await page.locator('#act-record_decision-r').fill('Simulated: prior mild reaction history reviewed; proceed with CT-AP-IV per local policy.');
+        await shot('radiologist-decision');
+        await clickAction('Record decision');
+        step('radiologist recorded an explicit decision with rationale');
 
-        // 4. Technologist: safety check passes thanks to the valid radiologist decision; acquire and close.
+        // 4. Technologist acknowledges the returned decision; acquire and close.
         await enter('Technologist');
         await page.waitForURL(new RegExp(`/cases/${caseId}$`));
-        await clickAction('Confirm safety check');
+        await clickAction('Acknowledge returned decision');
         await clickAction('Record acquisition (simulated)');
         await clickAction('Close case');
         await shot('tech-closed');
         const header = await page.locator('header:has(h1)').first().innerText();
         if (!/Complete/.test(header)) throw new Error('Case not complete: ' + header.slice(0, 200));
-        step('safety check confirmed, simulated acquisition recorded, case complete');
+        step('decision acknowledged, simulated acquisition recorded, case complete');
 
     }
 

@@ -33,6 +33,8 @@ Route::middleware(['auth'])->group(function () {
         Route::post('cases/{case}/drafts/{fact}', [PatientCaseController::class, 'confirmDraft'])->name('drafts.confirm');
         Route::post('cases/{case}/passport', [PatientCaseController::class, 'issuePassport'])->name('passport.issue');
         Route::delete('cases/{case}/passport', [PatientCaseController::class, 'revokePassport'])->name('passport.revoke');
+        // Explicit urgency: independent of the chat, the AI and the assistant quota.
+        Route::post('cases/{case}/urgent', [PatientCaseController::class, 'raiseUrgent'])->middleware('throttle:10,1')->name('urgent');
     });
 
     // Workflow actions: any role, authorized per case and action on the server.

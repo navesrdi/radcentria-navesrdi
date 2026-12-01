@@ -69,6 +69,12 @@ class FactCatalog
                 'question' => 'Is there any chance you could be pregnant?',
                 'type' => 'tri', 'patient' => true, 'safety' => true, 'required' => true, 'femaleOnly' => true, 'group' => 'Pregnancy',
             ],
+            'clinical_sex' => [
+                'label' => 'Sex for clinical calculations (staff)',
+                'question' => null,
+                'type' => 'choice', 'options' => ['female', 'male', 'unknown'],
+                'patient' => false, 'safety' => true, 'required' => false, 'group' => 'Labs',
+            ],
             'serum_creatinine' => [
                 'label' => 'Serum creatinine',
                 'question' => null,

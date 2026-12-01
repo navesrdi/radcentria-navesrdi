@@ -16,7 +16,8 @@ class ImagingCasePolicy
     /** Staff may record facts with provenance (nurse primarily; technologist/radiologist for notes and labs). */
     public function recordStaffFacts(User $user, ImagingCase $case): bool
     {
-        return $user->role->isStaff() && CaseAccess::canView($user, $case);
+        // Closed cases are read-only.
+        return $user->role->isStaff() && ! $case->state->isTerminal() && CaseAccess::canView($user, $case);
     }
 
     public function answerIntake(User $user, ImagingCase $case): bool

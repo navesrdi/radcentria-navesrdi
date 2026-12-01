@@ -71,38 +71,58 @@ export function EscalationsAndDecisions({ escalations, decisions, evidence }: { 
     );
 }
 
+/** A change is material when the value, the collection date or the entry unit changed (provenance-only = confirmed). */
+const isMaterial = (c: Fact) => (c.changes ?? (c.changed ? ['value'] : [])).some((k) => k !== 'provenance');
+
 export function ChangesSinceIntake({ changes }: { changes: Fact[] }) {
+    const material = changes.filter(isMaterial);
+    const confirmed = changes.filter((c) => !isMaterial(c));
     return (
         <Panel title="What changed since intake" id="diff-h" actions={<span className="text-muted-foreground text-xs">Staff and imported updates</span>}>
             {changes.length === 0 ? (
                 <p className="text-muted-foreground text-sm">No changes since the patient submitted.</p>
             ) : (
                 <>
-                    {changes.filter((c) => c.changed).length === 0 && <p className="text-muted-foreground text-sm">No values changed.</p>}
+                    {material.length === 0 && <p className="text-muted-foreground text-sm">No values, dates or units changed.</p>}
                     <ul className="divide-y text-sm">
-                        {changes
-                            .filter((c) => c.changed)
-                            .map((c) => (
-                                <li key={c.id} className="flex flex-wrap items-center gap-1.5 py-1.5">
-                                    <span className="font-medium">{c.label}:</span>
-                                    {c.previousValue !== undefined && c.previousValue !== null && (
-                                        <>
-                                            <span className="text-muted-foreground line-through">{formatValue(c.previousValue)}</span>
-                                            <ArrowRight className="size-3" aria-hidden />
-                                        </>
+                        {material.map((c) => {
+                            const isNew = (c.changes ?? []).includes('new') || c.previousValue === null || c.previousValue === undefined;
+                            return (
+                                <li key={c.id} className="py-1.5">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                        <span className="font-medium">{c.label}:</span>
+                                        {!isNew && (
+                                            <>
+                                                <span className="text-muted-foreground line-through">{formatValue(c.previousValue ?? null)}</span>
+                                                <ArrowRight className="size-3" aria-hidden />
+                                            </>
+                                        )}
+                                        <span className="font-semibold">{formatValue(c.value, c.unit)}</span>
+                                        <ProvenanceChip source={c.source} />
+                                        {isNew && <span className="text-xs font-medium text-sky-700">new</span>}
+                                        {(c.changes ?? [])
+                                            .filter((k) => k !== 'new')
+                                            .map((k) => (
+                                                <span key={k} className="rounded bg-amber-100 px-1 text-[11px] font-medium text-amber-900 dark:bg-amber-900 dark:text-amber-50">
+                                                    {k} changed
+                                                </span>
+                                            ))}
+                                        <span className="text-muted-foreground text-xs">— {c.author?.name ?? c.sourceDetail}</span>
+                                    </div>
+                                    {(c.observedOn || c.previousObservedOn || c.enteredUnit || c.previousEntered) && (
+                                        <p className="text-muted-foreground mt-0.5 text-xs">
+                                            {c.observedOn && `Collected ${formatDateTime(c.observedOn).split(',')[0]}`}
+                                            {c.previousObservedOn && c.previousObservedOn !== c.observedOn && ` (was ${formatDateTime(c.previousObservedOn).split(',')[0]})`}
+                                            {c.enteredUnit && ` · entered as ${c.enteredValue} ${c.enteredUnit}`}
+                                            {c.previousEntered && ` (was entered as ${c.previousEntered})`}
+                                            {c.previousSource && ` · previously ${c.previousSource}`}
+                                        </p>
                                     )}
-                                    <span className="font-semibold">{formatValue(c.value, c.unit)}</span>
-                                    <ProvenanceChip source={c.source} />
-                                    {c.previousValue === null || c.previousValue === undefined ? <span className="text-xs font-medium text-sky-700">new</span> : null}
-                                    <span className="text-muted-foreground text-xs">— {c.author?.name ?? c.sourceDetail}</span>
                                 </li>
-                            ))}
+                            );
+                        })}
                     </ul>
-                    {changes.filter((c) => !c.changed).length > 0 && (
-                        <p className="text-muted-foreground mt-2 text-xs">
-                            Confirmed unchanged: {changes.filter((c) => !c.changed).map((c) => c.label).join(', ')}.
-                        </p>
-                    )}
+                    {confirmed.length > 0 && <p className="text-muted-foreground mt-2 text-xs">Confirmed unchanged: {confirmed.map((c) => c.label).join(', ')}.</p>}
                 </>
             )}
         </Panel>

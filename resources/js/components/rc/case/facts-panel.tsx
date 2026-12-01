@@ -16,8 +16,10 @@ function FactRow({ item, caseId, version, canEdit }: { item: FactItem; caseId: n
     const [showHistory, setShowHistory] = useState(false);
     const [value, setValue] = useState<string>(item.current?.value ?? '');
     const [note, setNote] = useState('');
-    const [unit, setUnit] = useState('mg/dL');
-    const [observedOn, setObservedOn] = useState(new Date().toISOString().slice(0, 10));
+    // Lab corrections keep the original entry unit and collection date unless the user changes them;
+    // a new measurement starts with no date, so the collection date is always entered explicitly.
+    const [unit, setUnit] = useState(item.current?.enteredUnit ?? item.current?.unit ?? 'mg/dL');
+    const [observedOn, setObservedOn] = useState(item.current?.observedOn ?? '');
     const [busy, setBusy] = useState(false);
     const cur = item.current;
     const needsValidation = cur?.source === 'patient_reported' && item.safety;
@@ -31,7 +33,7 @@ function FactRow({ item, caseId, version, canEdit }: { item: FactItem; caseId: n
         setBusy(true);
         const payload: Record<string, unknown> = { key: item.key, value, note: note || undefined };
         if (cur) payload.supersedes_id = cur.id;
-        if (item.type === 'lab') Object.assign(payload, { unit, observed_on: observedOn });
+        if (item.type === 'lab') Object.assign(payload, { unit, observed_on: observedOn || undefined });
         submitFacts(caseId, version, [payload], () => {
             setBusy(false);
             setMode('view');
@@ -51,7 +53,12 @@ function FactRow({ item, caseId, version, canEdit }: { item: FactItem; caseId: n
                         <span className={cur?.value === 'unknown' ? 'font-semibold text-amber-800 dark:text-amber-300' : cur ? 'font-semibold' : 'text-muted-foreground'}>
                             {formatValue(cur?.value ?? null, cur?.unit)}
                         </span>
-                        {cur?.observedOn && <span className="text-muted-foreground text-xs">({formatDate(cur.observedOn)})</span>}
+                        {cur?.observedOn && <span className="text-muted-foreground text-xs">(collected {formatDate(cur.observedOn)})</span>}
+                        {cur?.enteredUnit && cur.enteredUnit !== cur.unit && (
+                            <span className="text-muted-foreground text-xs">
+                                · entered as {cur.enteredValue} {cur.enteredUnit}
+                            </span>
+                        )}
                         {cur && <ProvenanceChip source={cur.source} />}
                         {needsValidation && <span className="text-[11px] font-semibold text-amber-700">needs validation</span>}
                     </div>
@@ -86,7 +93,10 @@ function FactRow({ item, caseId, version, canEdit }: { item: FactItem; caseId: n
                 <ol className="mt-2 space-y-1 border-l-2 pl-3 text-xs" aria-label={`Version history for ${item.label}`}>
                     {item.history.map((h) => (
                         <li key={h.id} className={h.id === cur?.id ? 'font-medium' : 'text-muted-foreground'}>
-                            {formatValue(h.value, h.unit)} · <ProvenanceChip source={h.source} /> · {h.author?.name ?? h.sourceDetail ?? 'System'} · v{h.caseVersion}
+                            {formatValue(h.value, h.unit)}
+                            {h.observedOn ? ` · collected ${formatDate(h.observedOn)}` : ''}
+                            {h.enteredUnit && h.enteredUnit !== h.unit ? ` · entered as ${h.enteredValue} ${h.enteredUnit}` : ''} · <ProvenanceChip source={h.source} /> ·{' '}
+                            {h.author?.name ?? h.sourceDetail ?? 'System'} · v{h.caseVersion}
                             {h.note ? ` · “${h.note}”` : ''}
                             {h.id !== cur?.id && ' (preserved, superseded)'}
                         </li>
@@ -122,7 +132,9 @@ function FactRow({ item, caseId, version, canEdit }: { item: FactItem; caseId: n
                                 </NativeSelect>
                             </div>
                             <div>
-                                <FieldLabel htmlFor={`d-${item.key}`}>Lab date</FieldLabel>
+                                <FieldLabel htmlFor={`d-${item.key}`} hint="required">
+                                    Collection date
+                                </FieldLabel>
                                 <Input id={`d-${item.key}`} type="date" value={observedOn} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setObservedOn(e.target.value)} />
                             </div>
                         </div>
@@ -134,7 +146,7 @@ function FactRow({ item, caseId, version, canEdit }: { item: FactItem; caseId: n
                         <Input id={`n-${item.key}`} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Confirmed with patient; outside lab report" />
                     </div>
                     <div className="flex gap-2">
-                        <Button size="sm" onClick={save} disabled={busy || value === ''}>
+                        <Button size="sm" onClick={save} disabled={busy || value === '' || (item.type === 'lab' && !observedOn)}>
                             Save with provenance
                         </Button>
                         <Button size="sm" variant="ghost" onClick={() => setMode('view')}>
@@ -181,13 +193,16 @@ export function FactsPanel({ facts, caseId, version, canEdit, egfr }: { facts: F
                                             <p className="text-sm font-medium">eGFR</p>
                                             <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-sm">
                                                 <span className="font-semibold">{egfr.value !== null ? `${egfr.value} mL/min/1.73 m²` : '—'}</span>
+                                                {egfr.exact != null && <span className="sr-only">exact value {egfr.exact}</span>}
                                                 <ProvenanceChip source="calculated" />
                                                 <span className="text-muted-foreground text-xs">
                                                     {egfr.equation} · {egfr.status}
                                                     {egfr.reason ? ` (${egfr.reason})` : ''}
                                                 </span>
                                             </div>
-                                            <p className="text-muted-foreground mt-0.5 text-xs">eGFR is never an authorization by itself.</p>
+                                            <p className="text-muted-foreground mt-0.5 text-xs">
+                                                Thresholds compare the unrounded value. eGFR is never an authorization by itself.
+                                            </p>
                                         </li>
                                     )}
                                 </ul>

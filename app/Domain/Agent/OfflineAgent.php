@@ -33,7 +33,7 @@ class OfflineAgent
         [$ctx, $l1, $d1] = $this->tools->caseContext($case, 'technologist');
         $runner->trace($run, 'tool', $l1, $d1, 'get_case_context');
         [$screen, $l2, $d2] = $this->tools->evaluate($case);
-        $runner->trace($run, 'tool', $l2, $d2, 'evaluate_screening');
+        $runner->trace($run, 'tool', $l2, $d2, 'evaluate_screening', AgentRunner::retrievedSources('evaluate_screening', $screen));
 
         $findings = $screen['findings'];
         $sourceIds = [];
@@ -44,7 +44,7 @@ class OfflineAgent
         }
         $refs = array_map(fn ($id, $section) => ['sourceId' => $id, 'section' => $section], array_keys($sourceIds), $sourceIds);
         if ($refs) {
-            $runner->trace($run, 'tool', 'Retrieved evidence', implode(', ', array_keys($sourceIds)), 'retrieve_evidence');
+            $runner->trace($run, 'tool', 'Retrieved evidence', implode(', ', array_keys($sourceIds)), 'retrieve_evidence', $sourceIds);
         }
 
         $relevant = array_map(fn ($f) => "{$f['item']}: ".($f['value'] ?? '—').($f['unit'] ? " {$f['unit']}" : '')." ({$f['provenance']})", $ctx['facts']);
