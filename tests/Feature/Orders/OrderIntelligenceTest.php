@@ -35,6 +35,14 @@ it('A: interprets the encephalitis MRI order, proposes the brain protocol (DRAFT
     expect($o->refresh()->status)->not->toBe('protocol_confirmed');
 });
 
+it('keeps titles in the requester and shows the hypothesis once in the clinical question', function () {
+    $o = orderFrom($this, 'A');
+    expect($o->fields['requester']['value'])->toContain('Dr. Synthetic Requester')
+        ->and(substr_count($o->proposal['question'], 'suspected herpetic encephalitis'))->toBe(1);
+    $f = app(OrderInterpreter::class)->interpret('RM de crânio. Indicação: cefaleia. Solicitante: Dra. Lima (ambulatório).');
+    expect($f['requester']['value'])->toContain('Dra. Lima');
+});
+
 it('B: proposes the approved CT protocol and flags the divergence with the clinical question to the radiologist; contrast stays under screening', function () {
     $o = orderFrom($this, 'B');
     $p = $o->proposal;

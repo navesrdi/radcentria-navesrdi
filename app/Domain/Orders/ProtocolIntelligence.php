@@ -52,7 +52,10 @@ class ProtocolIntelligence
         $val = fn (string $k) => in_array($f[$k]['state'] ?? null, ['documented', 'verified'], true) ? $f[$k]['value'] : null;
         $modality = $val('modality');
         $region = $val('body_region');
-        $question = (string) ($val('indication') ?? '').' '.(string) ($val('hypothesis') ?? '');
+        $indication = (string) ($val('indication') ?? '');
+        $hypothesis = (string) ($val('hypothesis') ?? '');
+        // The hypothesis is usually quoted inside the indication: show it once.
+        $question = $hypothesis !== '' && mb_stripos($indication, $hypothesis) !== false ? $indication : trim($indication.' '.$hypothesis);
         $missing = OrderInterpreter::missing($f);
         $conflicts = OrderInterpreter::conflicts($f);
 

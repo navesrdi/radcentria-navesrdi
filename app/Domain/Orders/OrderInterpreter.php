@@ -119,6 +119,7 @@ class OrderInterpreter
 
     private function sentence(string $t, string $lead): ?string
     {
-        return preg_match('/(*UCP)\b'.$lead.'\b\s*[:\-]?\s*([^.;\n]{3,200})/iu', $t, $m) ? trim($m[0]) : null;
+        // Stops at the end of the sentence, but not at the period of a title ("Dr. Silva", "Dra. Lima").
+        return preg_match('/(*UCP)\b'.$lead.'\b\s*[:\-]?\s*((?:\b(?:Dra?|Profa?|Mrs?|Ms|Sra?)\.\s?|[^.;\n]){3,200})/iu', $t, $m) ? trim($m[0]) : null;
     }
 }
