@@ -13,6 +13,7 @@ use App\Http\Controllers\Staff\CareTaskController;
 use App\Http\Controllers\Staff\CaseController;
 use App\Http\Controllers\Staff\FhirController;
 use App\Http\Controllers\Staff\LibraryController;
+use App\Http\Controllers\Staff\MriSafetyController;
 use App\Http\Controllers\Staff\PassportController;
 use App\Http\Controllers\Staff\WorklistController;
 use Illuminate\Support\Facades\Route;
@@ -70,6 +71,12 @@ Route::middleware(['auth'])->group(function () {
         Route::post('care-tasks/{task}/resolve', [CareTaskController::class, 'resolve'])->middleware('role:nurse,radiologist')->name('care-tasks.resolve');
         Route::get('cases/{case}', [CaseController::class, 'show'])->name('cases.show');
         Route::post('cases/{case}/facts', [CaseController::class, 'facts'])->name('cases.facts');
+        // MRI Safety Navigator (Sprint 5)
+        Route::get('cases/{case}/mri-safety', [MriSafetyController::class, 'show'])->name('mri.show');
+        Route::post('cases/{case}/mri-safety/implants', [MriSafetyController::class, 'store'])->name('mri.store');
+        Route::post('cases/{case}/mri-safety/implants/{implant}', [MriSafetyController::class, 'revise'])->name('mri.revise');
+        Route::post('cases/{case}/mri-safety/implants/{implant}/remove', [MriSafetyController::class, 'remove'])->name('mri.remove');
+        Route::post('cases/{case}/mri-safety/implants/{implant}/verify', [MriSafetyController::class, 'verify'])->name('mri.verify');
         Route::get('passport/scan', [PassportController::class, 'scan'])->name('passport.scan');
         Route::post('passport/redeem', [PassportController::class, 'redeem'])->middleware('throttle:20,1')->name('passport.redeem');
         Route::get('protocols', [LibraryController::class, 'protocols'])->name('protocols');

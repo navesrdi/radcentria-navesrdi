@@ -128,6 +128,12 @@ export interface EvidenceCard {
     title: string;
     organization: string;
     versionLabel: string;
+    category?: string | null;
+    modality?: string | null;
+    language?: string;
+    storageMode?: string;
+    usageRestrictions?: string | null;
+    editionNote?: string | null;
     url: string;
     section: string;
     scope: string;

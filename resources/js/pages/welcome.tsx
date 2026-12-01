@@ -80,9 +80,9 @@ export default function Welcome() {
     const { demoMode, institutions, sandbox, repositoryUrl } = usePage<WelcomeProps>().props;
     const [entering, setEntering] = useState<number | null>(null);
 
-    const startSandbox = (institutionId: number) => {
-        setEntering(-institutionId);
-        router.post(route('demo.sandbox'), { institution_id: institutionId }, { onFinish: () => setEntering(null) });
+    const startSandbox = (institutionId: number, scenario: 'ct' | 'mri' = 'ct') => {
+        setEntering(scenario === 'mri' ? -institutionId - 100000 : -institutionId);
+        router.post(route('demo.sandbox'), { institution_id: institutionId, scenario }, { onFinish: () => setEntering(null) });
     };
 
     const enter = (userId: number) => {
@@ -225,6 +225,15 @@ export default function Welcome() {
                                             >
                                                 <FlaskConical className="size-4" aria-hidden />
                                                 {entering === -inst.id ? t('Creating…') : t('Start a fresh sandbox case')}
+                                            </button>{' '}
+                                            <button
+                                                type="button"
+                                                onClick={() => startSandbox(inst.id, 'mri')}
+                                                disabled={entering !== null}
+                                                className="border-brand-teal text-brand-teal mt-3 inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-teal-50 disabled:opacity-60 dark:text-teal-300 dark:hover:bg-teal-950"
+                                            >
+                                                <FlaskConical className="size-4" aria-hidden />
+                                                {entering === -inst.id - 100000 ? t('Creating…') : t('MRI safety sandbox (implant)')}
                                             </button>
                                         </div>
                                         <p className="text-muted-foreground px-4 pt-3 text-xs font-medium">

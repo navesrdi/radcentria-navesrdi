@@ -22,5 +22,13 @@ class EvidenceSeeder extends Seeder
                 'url_status' => 'ok',
             ]);
         }
+        // Knowledge Hub metadata (Sprint 5) and the MRI / gadolinium reference sources (link-only, DRAFT).
+        EvidenceSource::whereIn('id', ['acr-contrast-allergic-like', 'acr-contrast-premedication', 'acr-contrast-pc-aki', 'acr-contrast-metformin', 'acr-contrast-pregnancy'])
+            ->update(['category' => 'guideline', 'modality' => 'CT']);
+        EvidenceSource::where('id', 'niddk-egfr-adults')->update(['category' => 'guideline']);
+        EvidenceSource::whereIn('id', ['radiologyinfo-contrast', 'radiologyinfo-ct-abdomen'])->update(['category' => 'patient_education']);
+        foreach (json_decode(file_get_contents(database_path('seeders/data/knowledge-sprint5.json')), true, flags: JSON_THROW_ON_ERROR) as $c) {
+            EvidenceSource::updateOrCreate(['id' => $c['id']], $c + ['accessed_on' => '2026-12-01', 'status' => 'DRAFT', 'reviewer' => null, 'url_status' => 'ok']);
+        }
     }
 }

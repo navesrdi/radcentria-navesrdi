@@ -17,6 +17,7 @@ use App\Models\AgentRun;
 use App\Models\ClinicianDecision;
 use App\Models\Escalation;
 use App\Models\ImagingCase;
+use App\Models\MriImplant;
 use App\Models\Protocol;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -70,6 +71,12 @@ class WorkflowEngine
                 'from' => $protocolActor === 'radiologist' ? $S(CaseState::Escalated, CaseState::Hold, CaseState::ProtocolReview) : $S(CaseState::Escalated, CaseState::Hold),
                 'roles' => ['radiologist'], 'reason' => true,
             ],
+            // MRI: refer open implant/device questions to the MR safety team (radiologist acting as MR safety reviewer).
+            'refer_mr_safety' => [
+                'label' => __('Refer to the MR safety team'),
+                'from' => $S(CaseState::NursingReview, CaseState::ProtocolReview, CaseState::ProtocolAssigned, CaseState::InformationRequired, CaseState::Hold),
+                'roles' => ['nurse', 'technologist'], 'reason' => true, 'mrOnly' => true,
+            ],
             'acknowledge_decision' => ['label' => __('Acknowledge returned decision'), 'from' => $S(CaseState::DecisionRecorded), 'roles' => ['technologist'], 'reason' => false],
             'record_acquisition' => ['label' => __('Record acquisition (simulated)'), 'from' => $S(CaseState::ReadyForAcquisition), 'roles' => ['technologist'], 'reason' => false],
             'close_case' => ['label' => __('Close case'), 'from' => $S(CaseState::AcquisitionComplete), 'roles' => ['technologist'], 'reason' => false],
@@ -99,6 +106,9 @@ class WorkflowEngine
                 continue;
             }
             if (($def['onlyWhenUrgent'] ?? false) && ! $this->urgency->isActive($case)) {
+                continue;
+            }
+            if (($def['mrOnly'] ?? false) && $case->modality !== 'MR') {
                 continue;
             }
             $out[] = [
@@ -254,6 +264,14 @@ class WorkflowEngine
             case 'close_case':
                 return $this->clinical->urgentBlocker($case);
 
+            case 'refer_mr_safety':
+                if ($case->modality !== 'MR') {
+                    return __('The MRI Safety Navigator applies to MR orders only.');
+                }
+
+                return collect($this->clinical->unresolvedFindings($case))->contains(fn ($f) => str_starts_with($f['ruleId'], 'mri.'))
+                    ? null : __('No open MR safety item to refer.');
+
             case 'resolve_urgent_alert':
                 return $this->urgency->isActive($case) ? null : 'There is no active urgent alert.';
         }
@@ -368,6 +386,22 @@ class WorkflowEngine
                     DecisionType::RequestInformation => CaseState::InformationRequired,
                     DecisionType::Decline => CaseState::Canceled,
                 };
+
+            case 'refer_mr_safety':
+                Escalation::create([
+                    'imaging_case_id' => $case->id,
+                    'created_by' => $user->id,
+                    'assignee_role' => 'radiologist',
+                    'kind' => 'mr_safety',
+                    'assigned_to' => $case->assigned_radiologist_id,
+                    'reason' => $reason,
+                    'question' => trim((string) ($input['question'] ?? '')) ?: $reason,
+                    'snapshot' => $this->snapshot($case) + ['implants' => MriImplant::where('imaging_case_id', $case->id)->where('status', 'active')->get()->toArray()],
+                    'status' => 'OPEN',
+                    'case_version' => $case->version,
+                ]);
+
+                return CaseState::Escalated;
 
             case 'acknowledge_decision':
                 return CaseState::ReadyForAcquisition;

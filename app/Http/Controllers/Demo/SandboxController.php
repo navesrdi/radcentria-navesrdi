@@ -28,7 +28,8 @@ class SandboxController extends Controller
     public function store(Request $request, ScenarioFactory $factory): RedirectResponse
     {
         abort_unless(config('radcentria.demo_mode'), 404);
-        $data = $request->validate(['institution_id' => ['required', 'integer', 'exists:institutions,id']]);
+        $data = $request->validate(['institution_id' => ['required', 'integer', 'exists:institutions,id'], 'scenario' => ['nullable', 'in:ct,mri']]);
+        $mri = ($data['scenario'] ?? 'ct') === 'mri';
 
         if (ImagingCase::where('is_sandbox', true)->whereNull('quarantined_at')->count() >= self::MAX_SANDBOX_CASES) {
             return back()->with('error', __('Sandbox limit reached. Please use the shared demo identities, or ask the team to restore the demo.'));
@@ -37,7 +38,7 @@ class SandboxController extends Controller
         $institution = Institution::findOrFail($data['institution_id']);
         $key = Str::random(40);
 
-        [$patientUser, $case] = DB::transaction(function () use ($institution, $key, $factory) {
+        [$patientUser, $case] = DB::transaction(function () use ($institution, $key, $factory, $mri) {
             $n = strtoupper(Str::random(4));
             $female = random_int(0, 1) === 1;
 
@@ -49,7 +50,9 @@ class SandboxController extends Controller
             }
 
             $patient = $factory->createPatient($institution, $patientUser->name, now()->subYears($female ? 56 : 64)->subDays(random_int(1, 300))->toDateString(), $female ? 'F' : 'M', $patientUser);
-            $case = $factory->createCase($institution, $patient, 'sandbox', sandbox: true, sandboxKey: $key);
+            $case = $mri
+                ? $factory->createCase($institution, $patient, 'sandbox_mri', sandbox: true, exam: 'MR-BRAIN-NC', sandboxKey: $key)
+                : $factory->createCase($institution, $patient, 'sandbox', sandbox: true, sandboxKey: $key);
             AuditLogger::record('demo.sandbox_created', $patientUser, $case);
 
             return [$patientUser, $case];

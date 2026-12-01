@@ -2,17 +2,26 @@
 
 namespace App\Domain\Demo;
 
+use App\Domain\AfterSign\AfterSignService;
+use App\Domain\AfterSign\RecommendationExtractor;
+use App\Domain\AfterSign\SyntheticReports;
+use App\Domain\Audit\AuditLogger;
 use App\Domain\Cases\FactService;
 use App\Domain\Cases\FactSource;
+use App\Domain\Protocols\ExamCatalog;
+use App\Domain\Protocols\ModalityLibrary;
+use App\Domain\Screening\ScreeningEngine;
 use App\Domain\Workflow\CaseState;
 use App\Domain\Workflow\WorkflowEngine;
 use App\Domain\Workflow\WorkflowPolicy;
 use App\Enums\Role;
 use App\Enums\WorkflowPreset;
+use App\Models\FollowupItem;
 use App\Models\ImagingCase;
 use App\Models\Institution;
 use App\Models\Patient;
 use App\Models\Protocol;
+use App\Models\ReportVersion;
 use App\Models\User;
 use Illuminate\Support\Str;
 
@@ -45,11 +54,11 @@ class ScenarioFactory
             ]);
         }
         // Multimodality structure: synthetic DRAFT placeholders (never selectable, never used by Marie).
-        foreach (\App\Domain\Protocols\ModalityLibrary::PLACEHOLDERS as $p) {
+        foreach (ModalityLibrary::PLACEHOLDERS as $p) {
             Protocol::create($p + [
                 'institution_id' => $institution->id,
-                'indications' => \App\Domain\Protocols\ModalityLibrary::PLACEHOLDER_INDICATION,
-                'notes' => \App\Domain\Protocols\ModalityLibrary::PLACEHOLDER_NOTES,
+                'indications' => ModalityLibrary::PLACEHOLDER_INDICATION,
+                'notes' => ModalityLibrary::PLACEHOLDER_NOTES,
                 'status' => 'DRAFT',
                 'standing_eligible' => false,
                 'is_synthetic' => true,
@@ -80,7 +89,7 @@ class ScenarioFactory
 
     public function createCase(Institution $institution, Patient $patient, string $scenario, bool $sandbox = false, string $exam = 'CT-AP-IV', ?string $sandboxKey = null): ImagingCase
     {
-        $def = \App\Domain\Protocols\ExamCatalog::get($exam) ?? throw new \InvalidArgumentException("Unknown exam {$exam}");
+        $def = ExamCatalog::get($exam) ?? throw new \InvalidArgumentException("Unknown exam {$exam}");
         [$name, $contrast, $indication] = [$def['name'], $def['contrast'], $def['indication']];
 
         $case = new ImagingCase([
@@ -128,6 +137,21 @@ class ScenarioFactory
         return $a;
     }
 
+    /** MRI safety example: an implant the patient cannot identify (synthetic). */
+    public static function mriAnswers(string $sex): array
+    {
+        $a = [
+            ['key' => 'mr_implant', 'value' => 'yes'],
+            ['key' => 'mr_implant_description', 'value' => 'A stimulator was placed in my back after spine surgery in 2019. I don\'t know the brand. I think I have a card at home.'],
+            ['key' => 'mr_metal_fragments', 'value' => 'no'],
+        ];
+        if ($sex === 'F') {
+            $a[] = ['key' => 'pregnancy', 'value' => 'no'];
+        }
+
+        return $a;
+    }
+
     public static function routineAnswers(string $sex): array
     {
         $a = array_map(fn ($k) => ['key' => $k, 'value' => 'no'],
@@ -149,6 +173,7 @@ class ScenarioFactory
         if ($patientUser) {
             return $this->engine->perform($case, 'submit_intake', $patientUser, [], $case->version);
         }
+
         // Routine patient without a portal account: intake captured on a (synthetic) pre-registration form.
         return $this->forceSubmit($case);
     }
@@ -161,8 +186,8 @@ class ScenarioFactory
             'version' => $case->version + 1,
         ]);
         $case->refresh();
-        \App\Domain\Audit\AuditLogger::record('workflow.submit_intake', null, $case, ['state'], CaseState::Draft->value, CaseState::IntakeSubmitted->value);
-        app(\App\Domain\Screening\ScreeningEngine::class)->evaluateAndStore($case);
+        AuditLogger::record('workflow.submit_intake', null, $case, ['state'], CaseState::Draft->value, CaseState::IntakeSubmitted->value);
+        app(ScreeningEngine::class)->evaluateAndStore($case);
 
         return $case;
     }
@@ -229,9 +254,14 @@ class ScenarioFactory
         }
         // physician-first: stays in PROTOCOL_REVIEW, in the radiologist's queue.
 
+        // 5. MRI safety example (Sprint 5): MRI brain, the patient reports an implant they cannot identify. Pre-screening
+        //    submitted; the nurse verifies and records it in the MRI Safety Navigator; nothing is ever cleared automatically.
+        $mr = $this->createPatient($institution, $br ? 'Rafael Implante' : 'Jordan Implant', $br ? '1979-05-08' : '1975-10-14', 'M');
+        $this->submitIntake($this->createCase($institution, $mr, 'mri_example', exam: 'MR-BRAIN-NC'), self::mriAnswers('M'));
+
         // 4. AfterSign example: a routine case taken through the real workflow to COMPLETE, with a signed synthetic
         //    report and draft recommendations awaiting the radiologist's review (deterministic rules, no AI call).
-        if (\App\Domain\AfterSign\AfterSignService::enabled()) {
+        if (AfterSignService::enabled()) {
             $as = $this->createPatient($institution, $br ? 'Joana Seguimento' : 'Casey Followup', $br ? '1966-06-18' : '1963-03-09', $br ? 'F' : 'M');
             $this->seedAfterSignExample($this->createCase($institution, $as, 'aftersign_example'));
         }
@@ -250,14 +280,14 @@ class ScenarioFactory
         $case = $this->engine->perform($case, 'record_acquisition', $tech, ['note' => 'Portal venous phase (synthetic)'], $case->version);
         $case = $this->engine->perform($case, 'close_case', $tech, [], $case->version);
 
-        $report = \App\Models\ReportVersion::create([
+        $report = ReportVersion::create([
             'imaging_case_id' => $case->id, 'version' => 1, 'status' => 'final',
-            'body' => \App\Domain\AfterSign\SyntheticReports::CT_AP_FOLLOWUP, 'author_id' => $rad->id, 'signed_at' => now(),
+            'body' => SyntheticReports::CT_AP_FOLLOWUP, 'author_id' => $rad->id, 'signed_at' => now(),
         ]);
-        \App\Domain\Audit\AuditLogger::record('report.final', $rad, $case, ['report_v1']);
-        $items = app(\App\Domain\AfterSign\RecommendationExtractor::class)->rules($report->body);
+        AuditLogger::record('report.final', $rad, $case, ['report_v1']);
+        $items = app(RecommendationExtractor::class)->rules($report->body);
         foreach ($items as $it) {
-            \App\Models\FollowupItem::create($it + ['imaging_case_id' => $case->id, 'report_version_id' => $report->id, 'origin' => 'offline_rules', 'status' => 'AWAITING_REVIEW']);
+            FollowupItem::create($it + ['imaging_case_id' => $case->id, 'report_version_id' => $report->id, 'origin' => 'offline_rules', 'status' => 'AWAITING_REVIEW']);
         }
         $report->update(['extraction_status' => $items ? 'extracted' : 'none_found', 'extraction_origin' => 'offline_rules']);
 

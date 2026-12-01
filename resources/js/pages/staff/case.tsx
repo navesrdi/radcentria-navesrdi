@@ -27,7 +27,7 @@ import {
     type UrgentAlertItem,
     type WorkflowAction,
 } from '@/types/case';
-import { Head, usePage, usePoll } from '@inertiajs/react';
+import { Head, Link, usePage, usePoll } from '@inertiajs/react';
 import { ArrowRight, Ban, Info, QrCode, RefreshCw, ShieldCheck, Siren } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
@@ -236,6 +236,25 @@ export default function CasePage() {
 
                 <CareTimeline data={p.care} />
                 <NextForYou actions={p.actions} blockers={p.blockers} care={p.care} roleLabel={auth.user.roleLabel} />
+
+                {p.case.modality === 'MR' && (
+                    <section aria-labelledby="mri-link-h" className="rounded-xl border-2 border-sky-400 p-4">
+                        <h2 id="mri-link-h" className="text-base font-semibold">
+                            {t('MRI safety')}
+                        </h2>
+                        <p className="mt-1 text-sm">
+                            {t(
+                                'Implants, devices and metal are documented and verified in the MRI Safety Navigator (manual, structured, auditable).',
+                            )}
+                        </p>
+                        <Link
+                            href={route('mri.show', p.case.id)}
+                            className="bg-brand-navy mt-2 inline-flex min-h-10 items-center rounded-md px-3 text-sm font-medium text-white"
+                        >
+                            {t('Open the MRI Safety Navigator')}
+                        </Link>
+                    </section>
+                )}
 
                 {p.urgent.active && (
                     <div

@@ -77,6 +77,12 @@ class EvidenceCatalog
             'summary' => $s->summary,
             'limitations' => $s->limitations,
             'urlStatus' => $s->url_status,
+            'category' => $s->category,
+            'modality' => $s->modality,
+            'language' => $s->language,
+            'storageMode' => $s->storage_mode,
+            'usageRestrictions' => $s->usage_restrictions,
+            'editionNote' => $s->edition_note,
         ];
     }
 }

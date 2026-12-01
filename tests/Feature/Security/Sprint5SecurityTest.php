@@ -18,7 +18,9 @@ use Illuminate\Support\Facades\Process;
 it('quarantines legacy sandbox cases on upgrade and never assigns them to a visitor', function () {
     seedDemo();
     // Roll the schema back to the previous release, insert a legacy pre-isolation sandbox case, then upgrade.
-    Artisan::call('migrate:rollback', ['--step' => 2, '--force' => true]);
+    // Roll back every Sprint 5 migration (back to the Sprint 4.0 schema that is in production).
+    Artisan::call('migrate:rollback', ['--step' => DB::table('migrations')->where('migration', 'like', '2026_12_03_%')->count(), '--force' => true]);
+    expect(Schema::hasColumn('imaging_cases', 'quarantined_at'))->toBeFalse();
     $hero = scenarioCase('demo-sp', 'hero');
     $legacyId = DB::table('imaging_cases')->insertGetId(array_merge(
         collect((array) DB::table('imaging_cases')->where('id', $hero->id)->first())->except('id')->all(),

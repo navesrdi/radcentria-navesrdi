@@ -5,6 +5,7 @@ use App\Models\Institution;
 use App\Models\User;
 use Database\Seeders\DemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 /*
@@ -20,6 +21,12 @@ use Tests\TestCase;
 
 pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
+    // Safety net (Sprint 5): no test may ever reach a paid or external service. Any HTTP request that is not
+    // explicitly faked fails the test, and the AI / SIIM keys are blanked even if a real key exists in .env.
+    ->beforeEach(function () {
+        Http::preventStrayRequests();
+        config(['radcentria.ai.api_key' => null, 'radcentria.siim.api_key' => null]);
+    })
     ->in('Feature');
 
 /*

@@ -154,6 +154,7 @@ class FactCatalog
         return collect(self::all())
             ->filter(fn ($d) => $d['patient'] && self::appliesTo($d, $modality, $contrast))
             ->reject(fn ($d) => ($d['femaleOnly'] ?? false) && $patient->sex === 'M')
+            ->sortBy(fn ($d) => $d['group'] === 'Pregnancy' ? 1 : 0) // stable: the exam's own topics first, pregnancy last
             ->all();
     }
 
