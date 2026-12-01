@@ -63,6 +63,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('cases/{case}/reports/release', [AfterSignController::class, 'release'])->name('reports.release');
         Route::post('cases/{case}/reports/extract', [AfterSignController::class, 'extract'])->middleware('throttle:10,1')->name('reports.extract');
         Route::post('cases/{case}/followups', [AfterSignController::class, 'createItem'])->name('followups.create');
+        Route::post('cases/{case}/followups/none', [AfterSignController::class, 'confirmNone'])->name('followups.none');
         Route::post('followups/{item}/{transition}', [AfterSignController::class, 'transition'])
             ->where('transition', 'approve|reject|communicate|acknowledge-physician|acknowledge-patient|resolve')->name('followups.transition');
         Route::get('aftersign', [AfterSignController::class, 'dashboard'])->middleware('role:nurse,radiologist')->name('aftersign');

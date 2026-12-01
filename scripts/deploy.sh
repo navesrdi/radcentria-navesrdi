@@ -19,6 +19,17 @@ main() {
     composer="$HOME/bin/composer.phar"
     branch="${BRANCH:-main}"
     stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+
+    # R01: refuse to run anywhere but this project's root (never another site on the hosting account).
+    if [ ! -f "$app_dir/artisan" ] || [ ! -f "$app_dir/composer.json" ] || ! grep -q '"laravel/framework"' "$app_dir/composer.json" \
+        || [ ! -d "$app_dir/.git" ] || ! git -C "$app_dir" remote get-url origin 2>/dev/null | grep -q 'radcentria'; then
+        echo "ERROR: $app_dir is not the RadCentria project root; refusing to run." >&2
+        exit 1
+    fi
+    if [ -n "${RC_EXPECTED_ROOT:-}" ] && [ "$app_dir" != "$RC_EXPECTED_ROOT" ]; then
+        echo "ERROR: project root is $app_dir, expected $RC_EXPECTED_ROOT; refusing to run." >&2
+        exit 1
+    fi
     cd "$app_dir"
     mkdir -p storage/app/backups storage/app/deploys
     stage="pre"

@@ -12,6 +12,7 @@ interface Props {
     readOnly: boolean;
     policy: {
         nursing_verification_required: boolean;
+        consent_required?: boolean;
         protocol_assignment_actor: string;
         physician_review_trigger: string;
         review_flags: string[];
@@ -47,6 +48,7 @@ export default function AdminIndex() {
     const p = usePage<Props>().props;
     const form = useForm({
         nursing_verification_required: p.policy.nursing_verification_required,
+        consent_required: !!p.policy.consent_required,
         protocol_assignment_actor: p.policy.protocol_assignment_actor,
         physician_review_trigger: p.policy.physician_review_trigger,
         review_flags: p.policy.review_flags,
@@ -97,6 +99,20 @@ export default function AdminIndex() {
                             }}
                         >
                             <fieldset disabled={p.readOnly} className="space-y-4 disabled:opacity-70">
+                                <label className="flex items-start gap-2 text-sm">
+                                    <input
+                                        type="checkbox"
+                                        className="mt-1"
+                                        checked={form.data.consent_required}
+                                        onChange={(e) => form.setData('consent_required', e.target.checked)}
+                                    />
+                                    <span>
+                                        <span className="font-medium">{t('Documented consent required before acquisition')}</span>
+                                        <span className="text-muted-foreground block text-xs">
+                                            {t('Staff record the decision (given, refused, withdrawn). Reading educational material is not consent.')}
+                                        </span>
+                                    </span>
+                                </label>
                                 <label className="flex items-start gap-2 text-sm">
                                     <input
                                         type="checkbox"

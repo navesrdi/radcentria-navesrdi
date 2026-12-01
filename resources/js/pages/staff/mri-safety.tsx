@@ -363,6 +363,7 @@ export default function MriSafety() {
     const [editing, setEditing] = useState<number | 'new' | null>(null);
     const [verifying, setVerifying] = useState<number | null>(null);
     const [note, setNote] = useState('');
+    const [conditionsChecked, setConditionsChecked] = useState(false);
     const [refer, setRefer] = useState('');
     const [busy, setBusy] = useState(false);
     const post = (url: string, data: Record<string, unknown>) => {
@@ -572,13 +573,24 @@ export default function MriSafety() {
                                         className="mt-3 space-y-2 border-t pt-3"
                                         onSubmit={(e) => {
                                             e.preventDefault();
-                                            post(route('mri.verify', [c.id, i.id]), { note });
+                                            post(route('mri.verify', [c.id, i.id]), { note, conditions_checked: conditionsChecked });
                                         }}
                                     >
                                         <FieldLabel htmlFor={`vnote-${i.id}`}>
                                             {t('Verification note (what you checked; recorded with your name)')}
                                         </FieldLabel>
                                         <Textarea id={`vnote-${i.id}`} rows={2} required value={note} onChange={(e) => setNote(e.target.value)} />
+                                        {i.recordedStatus === 'MR_CONDITIONAL' && (
+                                            <label className="flex items-start gap-2 text-sm">
+                                                <input
+                                                    type="checkbox"
+                                                    className="mt-0.5 size-5"
+                                                    checked={conditionsChecked}
+                                                    onChange={(e) => setConditionsChecked(e.target.checked)}
+                                                />
+                                                <span>{t('I checked each labeled condition against the local scanner and they can be met')}</span>
+                                            </label>
+                                        )}
                                         <Button type="submit" size="sm" disabled={busy || !note.trim()}>
                                             {t('Record verification')}
                                         </Button>

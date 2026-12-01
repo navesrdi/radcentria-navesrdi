@@ -95,7 +95,10 @@ it('only lets an authorized professional verify a complete record, and resets ve
     $i = mriAdd($case, mriComplete());
     expect(fn () => app(MriSafetyService::class)->verify($case->refresh(), $i, demoUser('demo-sp', 'nurse'), 'checked', $case->version))
         ->toThrow(HttpException::class);
-    $v = app(MriSafetyService::class)->verify($case->refresh(), $i, demoUser('demo-sp', 'radiologist'), 'Checked synthetic labeling against local scanner.', $case->version);
+    // R09: without the reviewer's attestation that the conditions match the local scanner, verification is refused.
+    expect(fn () => app(MriSafetyService::class)->verify($case->refresh(), $i, demoUser('demo-sp', 'radiologist'), 'Looked at it.', $case->version))
+        ->toThrow(WorkflowException::class);
+    $v = app(MriSafetyService::class)->verify($case->refresh(), $i, demoUser('demo-sp', 'radiologist'), 'Checked synthetic labeling against local scanner.', $case->version, true);
     expect($v->verification)->toBe('VERIFIED')->and(mriIds($case))->toContain('mri.conditional_review')->not->toContain('mri.verification_pending');
 
     // Change after review: a new revision, not verified.
@@ -143,7 +146,7 @@ it('runs the full MRI scenario: pre-screening → nurse → pending → Navigato
     // 10. Human verification recorded; a radiologist "approve" alone never clears verification items.
     $rad = User::where('sandbox_key', $case->sandbox_key)->where('role', 'radiologist')->firstOrFail();
     $implant = MriImplant::where('imaging_case_id', $case->id)->where('status', 'active')->first();
-    $this->actingAs($rad)->post(route('mri.verify', [$case, $implant]), ['version' => $case->refresh()->version, 'note' => 'Verified against synthetic labeling.'])->assertSessionMissing('error');
+    $this->actingAs($rad)->post(route('mri.verify', [$case, $implant]), ['version' => $case->refresh()->version, 'note' => 'Verified against synthetic labeling.', 'conditions_checked' => true])->assertSessionMissing('error');
     expect(AuditEvent::where('imaging_case_id', $case->id)->where('event_type', 'mri.implant_verified')->exists())->toBeTrue();
     expect(mriIds($case))->toContain('mri.conditional_review');
     // No MR protocol is approved in the demo: acquisition can never be simulated for MR.

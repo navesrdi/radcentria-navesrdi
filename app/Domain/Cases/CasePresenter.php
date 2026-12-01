@@ -364,9 +364,11 @@ class CasePresenter
         // Follow-up NOT APPLICABLE (Sprint 5): the signed report was reviewed and nothing needs following up — every
         // proposal was rejected by the radiologist, or an extraction found no explicit recommendation. Never "pending" forever.
         $lastSigned = ReportVersion::where('imaging_case_id', $case->id)->whereIn('status', ['final', 'amended'])->max('created_at');
-        $reviewedNone = $signed && $items->isEmpty() && $lastSigned
-            && AuditEvent::where('imaging_case_id', $case->id)->where('event_type', 'aftersign.extracted')->where('created_at', '>=', $lastSigned)->exists();
-        $notApplicable = $signed && (($items->isNotEmpty() && $items->every(fn ($st) => in_array($st, ['REJECTED', 'SUPERSEDED'], true))) || $reviewedNone);
+        $reviewedNone = $signed && $items->every(fn ($st) => in_array($st, ['REJECTED', 'SUPERSEDED', 'RESOLVED'], true)) && $lastSigned
+            && AuditEvent::where('imaging_case_id', $case->id)->where('event_type', 'aftersign.no_followup_confirmed')->where('created_at', '>=', $lastSigned)->exists();
+        // Only human acts count: at least one radiologist rejection (amendment supersessions are not reviews), or an
+        // explicit "no follow-up needed" confirmation after the latest signature (R08).
+        $notApplicable = $signed && (($items->contains('REJECTED') && $items->every(fn ($st) => in_array($st, ['REJECTED', 'SUPERSEDED'], true))) || $reviewedNone);
 
         $role = fn (string $r) => $forPatient ? __('Your care team') : Role::from($r)->label();
         $protocolOwner = match ($s) {

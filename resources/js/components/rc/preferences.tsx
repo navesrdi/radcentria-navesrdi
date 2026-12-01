@@ -30,7 +30,9 @@ export function LanguageSelect({
                 onChange={(e) => void switchLocale(e.target.value as Locale)}
                 className={cn(
                     'h-8 rounded-md border px-1.5 text-sm',
-                    tone === 'onDark' ? 'border-white/30 bg-white/10 text-white [&>option]:text-neutral-900' : 'border-input bg-background',
+                    tone === 'onDark'
+                        ? 'border-white/30 bg-white/10 text-white [&>option]:bg-white [&>option]:text-neutral-900'
+                        : 'border-input bg-background [&>option]:bg-background [&>option]:text-foreground',
                 )}
             >
                 {LOCALES.map((l) => (
@@ -184,7 +186,7 @@ export function AccessibilityButton({ tone = 'default', compact = false }: { ton
                         'inline-flex h-8 items-center gap-1.5 rounded-md border px-2 text-sm font-medium',
                         tone === 'onDark' ? 'border-white/30 text-white hover:bg-white/10' : 'hover:bg-accent bg-background',
                     )}
-                    aria-label={compact ? t('Accessibility & Appearance') : undefined}
+                    aria-label={t('Accessibility & Appearance')}
                 >
                     <Accessibility className="size-4" aria-hidden />
                     {!compact && <span className="hidden sm:inline">{t('Accessibility & Appearance')}</span>}

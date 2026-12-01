@@ -26,6 +26,8 @@ class DemoEntryController extends Controller
         abort_unless($user->is_demo, 404);
         if ($user->sandbox_key !== null) {
             abort_unless(hash_equals($user->sandbox_key, (string) Sandbox::key($request)), 404);
+        } else {
+            abort_unless(User::isSharedSeed($user), 404); // R02: legacy identities are never public
         }
 
         $kept = Sandbox::capture($request);

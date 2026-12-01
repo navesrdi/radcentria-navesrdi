@@ -61,8 +61,10 @@ class BudgetGuard
         $sandboxKey ??= $user?->sandbox_key;
         try {
             return DB::transaction(function () use ($idempotencyKey, $feature, $user, $sandboxKey, $period) {
-                if (AiCallReservation::where('idempotency_key', $idempotencyKey)->exists()) {
-                    return true; // already reserved: the same step is never counted twice
+                $existing = AiCallReservation::where('idempotency_key', $idempotencyKey)->first();
+                if ($existing) {
+                    // Same step retried: never counted twice, and never sent twice (a used reservation is spent).
+                    return $existing->status === 'reserved';
                 }
                 // Write first (takes the write lock), then count: concurrent reservations always see each other.
                 $row = AiCallReservation::create(['idempotency_key' => $idempotencyKey, 'period' => $period, 'sandbox_key' => $sandboxKey, 'user_id' => $user?->id, 'feature' => $feature]);
@@ -78,8 +80,8 @@ class BudgetGuard
                 return true;
             });
         } catch (QueryException $e) {
-            // Unique-key race: another worker reserved the same key first — idempotent success.
-            return AiCallReservation::where('idempotency_key', $idempotencyKey)->exists();
+            // Unique-key race: another worker reserved the same key first; that worker sends, this one does not.
+            return false;
         }
     }
 

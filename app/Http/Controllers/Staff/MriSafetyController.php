@@ -80,8 +80,8 @@ class MriSafetyController extends Controller
     public function verify(Request $request, ImagingCase $case, MriImplant $implant, MriSafetyService $mri): RedirectResponse
     {
         abort_unless($implant->imaging_case_id === $case->id, 404);
-        $data = $request->validate(['version' => ['required', 'integer'], 'note' => ['required', 'string', 'max:1000']]);
-        $mri->verify($case, $implant, $request->user(), $data['note'], (int) $data['version']);
+        $data = $request->validate(['version' => ['required', 'integer'], 'note' => ['required', 'string', 'max:1000'], 'conditions_checked' => ['nullable', 'boolean']]);
+        $mri->verify($case, $implant, $request->user(), $data['note'], (int) $data['version'], (bool) ($data['conditions_checked'] ?? false));
 
         return back()->with('success', __('Verification recorded with your name. The deterministic checks were re-run.'));
     }

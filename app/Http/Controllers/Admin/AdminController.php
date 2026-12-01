@@ -88,6 +88,7 @@ class AdminController extends Controller
         $flags = collect(ScreeningEngine::describe()['rules'])->where('outcome', 'CLINICIAN_REVIEW_REQUIRED')->pluck('id')->all();
         $data = $request->validate([
             'nursing_verification_required' => ['required', 'boolean'],
+            'consent_required' => ['sometimes', 'boolean'],
             'protocol_assignment_actor' => ['required', Rule::in(['technologist', 'radiologist'])],
             'physician_review_trigger' => ['required', Rule::in(['any_flag', 'specific_flags'])],
             'review_flags' => ['array'],

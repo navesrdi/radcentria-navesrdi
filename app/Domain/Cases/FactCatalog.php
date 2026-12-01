@@ -110,6 +110,12 @@ class FactCatalog
                 'question' => null,
                 'type' => 'tri', 'patient' => false, 'safety' => true, 'required' => false, 'group' => 'Safety',
             ],
+            'consent_status' => [
+                'label' => 'Documented consent decision (staff)',
+                'question' => null,
+                'type' => 'choice', 'options' => ['given', 'refused', 'withdrawn'],
+                'patient' => false, 'safety' => false, 'required' => false, 'group' => 'Consent', 'modalities' => ['CT', 'MR'],
+            ],
             'prior_imaging' => [
                 'label' => 'Prior imaging (external record)',
                 'question' => null,

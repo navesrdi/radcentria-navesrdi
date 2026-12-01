@@ -3,7 +3,7 @@ import { MarieHeader } from '@/components/rc/marie';
 import { formatDateTime } from '@/components/rc/status';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { router } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import { AlertTriangle, Bot, CheckCircle2, Clock, FileSignature, History, Inbox, PenLine, Send, XCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
@@ -319,6 +319,7 @@ export function FollowupCard({
 }
 
 export function AfterSignPanel({ caseId, data }: { caseId: number; data: AfterSignData }) {
+    const isRadiologist = (usePage().props as { auth?: { user?: { role?: string } } }).auth?.user?.role === 'radiologist';
     const latest = data.reports[data.reports.length - 1] ?? null;
     const signed = !!latest && ['final', 'amended'].includes(latest.status);
     const [busy, setBusy] = useState(false);
@@ -561,7 +562,16 @@ export function AfterSignPanel({ caseId, data }: { caseId: number; data: AfterSi
                         )}
                         {active.length === 0 && (
                             <p className="text-muted-foreground mt-1 text-sm">
-                                {t('No open items. Add one manually if the report needs follow-up.')}
+                                {t('No open items. Add one manually if the report needs follow-up.')}{' '}
+                                {isRadiologist && (
+                                    <button
+                                        type="button"
+                                        className="text-brand-teal underline dark:text-teal-300"
+                                        onClick={() => router.post(route('followups.none', caseId), {}, { preserveScroll: true })}
+                                    >
+                                        {t('I reviewed the signed report: no follow-up is needed')}
+                                    </button>
+                                )}
                             </p>
                         )}
                         <ul className="mt-2 space-y-2">

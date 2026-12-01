@@ -102,6 +102,7 @@ TXT;
     {
         $sentences = preg_split('/(?<=[.!?])\s+|\n+/u', $body) ?: [];
         $out = [];
+        $seen = [];
         foreach ($sentences as $s) {
             $s = trim(preg_replace('/\s+/u', ' ', $s));
             if ($s === '' || ! preg_match(self::RULE_PATTERN, $s)) {
@@ -111,10 +112,23 @@ TXT;
             if (preg_match('/(*UCP)\b(no|not|without|não|sem|sin)\b[^.]*\b(follow[- ]?up|required|needed|necessary|recommended|indicated|seguimento|necessári[oa]|recomendad[oa]|indicad[oa]|seguimiento|necesari[oa]|requiere)\b/iu', $s)) {
                 continue;
             }
+            // R08: past studies ("prior CT in 2019 recommended…", "was performed") are history, not future follow-up.
+            // Only explicit past events: "prior imaging" used for comparison is NOT history.
+            if (preg_match('/(*UCP)\b(was performed|were performed|was recommended|were recommended|previously (recommended|performed)|(prior|previous) (ct|mri?|ultrasound|exam|study|imaging) (in|on|from|dated) (19|20)\d\d|foi realizad[oa]|foram realizad[oa]s|fue realizad[oa]|fueron realizad[oa]s)\b/iu', $s)) {
+                continue;
+            }
+            // Dedupe the same sentence repeated in the report.
+            $norm = mb_strtolower(preg_replace('/\W+/u', ' ', $s));
+            if (isset($seen[$norm])) {
+                continue;
+            }
+            $seen[$norm] = true;
             $kind = preg_match('/(*UCP)\b(correlat\w*|referral|refer|consult\w*|clinical evaluation|correlação|encaminh\w*|avaliação clínica|correlación|deriva\w*|evaluación clínica)\b/iu', $s) ? 'clinical_evaluation'
                 : (preg_match('/(*UCP)\b(ct|mri?|ultrasound|imaging|scan|radiograph|x-ray|tc|rm|tomografia|ressonância|ultrassom|ultrassonografia|ecografia|radiografia|imagem|tomografía|resonancia|ultrasonido|ecografía|imagen)\b/iu', $s) ? 'follow_up_imaging' : 'actionable_finding');
             $interval = preg_match(self::INTERVAL_PATTERN, $s, $m) ? trim($m[0]) : null;
-            $out[] = $this->item($kind, $s, $interval, 'extracted');
+            // Conditional language ("if symptoms persist, consider…") needs a clinician's clarification.
+            $conditional = (bool) preg_match('/(*UCP)\b(if (symptoms|pain|clinically|there is|it|the patient)|unless|should .{0,20} (persist|worsen)|caso (persist|haja)|se houver|se persistir|si persiste|en caso de)\b/iu', $s);
+            $out[] = $this->item($kind, $s, $interval, $conditional ? 'needs_clarification' : 'extracted');
         }
 
         return array_slice($out, 0, 10);

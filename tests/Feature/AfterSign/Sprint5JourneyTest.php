@@ -3,6 +3,7 @@
 use App\Domain\AfterSign\AfterSignService;
 use App\Domain\Cases\CasePresenter;
 use App\Domain\Workflow\WorkflowException;
+use App\Models\AuditEvent;
 use App\Models\FollowupItem;
 use App\Models\ReportVersion;
 use Illuminate\Support\Facades\Http;
@@ -39,6 +40,9 @@ it('marks follow-up as not applicable when the extraction found no explicit reco
     $case = scenarioCase('demo-sp', 'aftersign_example');
     $rad = demoUser('demo-sp', 'radiologist');
     app(AfterSignService::class)->amend($case, $rad, 'FINDINGS: Normal study (synthetic). IMPRESSION: No acute abnormality.', 'Synthetic correction');
+    // R08: "no follow-up" is never concluded automatically; the radiologist confirms it explicitly.
+    expect(s5Stage(app(CasePresenter::class)->careTimeline($case->refresh()), 'followup')['status'])->not->toBe('not_applicable');
+    $this->actingAs($rad)->post(route('followups.none', $case))->assertSessionHas('success');
     $st = s5Stage(app(CasePresenter::class)->careTimeline($case->refresh()), 'followup');
     expect(FollowupItem::where('imaging_case_id', $case->id)->whereIn('status', ['AWAITING_REVIEW', 'APPROVED'])->count())->toBe(0)
         ->and($st['status'])->toBe('not_applicable');
@@ -62,7 +66,7 @@ it('discards an extraction whose report was amended while the AI call was runnin
     $before = FollowupItem::where('report_version_id', $old->id)->count();
     expect(fn () => app(AfterSignService::class)->runExtraction($case, $rad, $old))->toThrow(WorkflowException::class);
     expect(FollowupItem::where('report_version_id', $old->id)->count())->toBe($before)
-        ->and(App\Models\AuditEvent::where('imaging_case_id', $case->id)->where('event_type', 'aftersign.extraction_discarded')->exists())->toBeTrue();
+        ->and(AuditEvent::where('imaging_case_id', $case->id)->where('event_type', 'aftersign.extraction_discarded')->exists())->toBeTrue();
 });
 
 it('never lets an approval overwrite an item superseded by a concurrent amendment', function () {

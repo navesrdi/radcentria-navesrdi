@@ -143,11 +143,37 @@ class ClinicalGuard
         return ExamCatalog::incompatibility($case, $p, allowContrastChange: $modified);
     }
 
+    /**
+     * R04: when the institution requires consent, acquisition needs a documented decision by staff that is "given"
+     * and recorded after the latest radiologist decision (a material change makes an older consent outdated).
+     * Refusal and withdrawal block. Reading educational material is never consent.
+     */
+    public function consentBlocker(ImagingCase $case): ?string
+    {
+        if (! (WorkflowPolicy::for($case)->settings['consent_required'] ?? false)) {
+            return null;
+        }
+        $fact = app(FactService::class)->current($case)['consent_status'] ?? null;
+        if (! $fact) {
+            return __('Consent required by institutional policy: no documented consent decision yet.');
+        }
+        if ($fact->value !== 'given') {
+            return __('Consent :status: acquisition cannot proceed.', ['status' => __($fact->value)]);
+        }
+        $lastDecision = $case->decisions()->where('is_stale', false)->latest('id')->first();
+        if ($lastDecision && $lastDecision->created_at && $fact->created_at && $fact->created_at->lt($lastDecision->created_at)) {
+            return __('Consent was documented before the latest protocol decision: confirm it again.');
+        }
+
+        return null;
+    }
+
     /** @return list<string> every reason progression toward acquisition is blocked (empty = clear). */
     public function progressionBlockers(ImagingCase $case, ?array $result = null): array
     {
         return array_values(array_filter([
             $this->urgentBlocker($case),
+            $this->consentBlocker($case),
             ...$this->exceptionBlockers($case, $result),
             $this->protocolBlocker($case),
         ]));

@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Domain\AfterSign\AfterSignPresenter;
 use App\Domain\AfterSign\AfterSignService;
+use App\Domain\Audit\AuditLogger;
+use App\Enums\Role;
 use App\Models\FollowupItem;
 use App\Models\ImagingCase;
 use Illuminate\Http\RedirectResponse;
@@ -57,6 +59,21 @@ class AfterSignController extends Controller
             'count' => count($r['items']),
             'origin' => $r['origin'] === 'ai' ? __('Marie (AI)') : __('deterministic rules'),
         ]).($r['note'] ? ' '.__($r['note']) : ''));
+    }
+
+    /** R08: a radiologist explicitly confirms that the signed report needs no follow-up (never automatic). */
+    public function confirmNone(Request $request, ImagingCase $case): RedirectResponse
+    {
+        Gate::authorize('view', $case);
+        abort_unless($request->user()->role === Role::Radiologist, 403);
+        $latest = $this->service->latest($case);
+        abort_unless($latest?->isSigned(), 422);
+        if (FollowupItem::where('imaging_case_id', $case->id)->whereIn('status', ['AWAITING_REVIEW', 'APPROVED', 'COMMUNICATED', 'ACKNOWLEDGED', 'FOLLOW_UP_PENDING'])->exists()) {
+            return back()->with('error', __('Open follow-up items exist: resolve or reject them first.'));
+        }
+        AuditLogger::record('aftersign.no_followup_confirmed', $request->user(), $case, ['report_v'.$latest->version]);
+
+        return back()->with('success', __('Recorded: no follow-up needed for report v:version (your review).', ['version' => $latest->version]));
     }
 
     public function createItem(Request $request, ImagingCase $case): RedirectResponse

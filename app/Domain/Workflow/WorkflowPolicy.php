@@ -42,6 +42,8 @@ class WorkflowPolicy
             // DEMO PLACEHOLDER — site must define its own lab recency policy (docs/REVIEW.md).
             'lab_max_age_days' => 30,
             'passport_ttl_hours' => 72,
+            // R04: when on, acquisition needs a documented, current consent decision (reading material is not consent).
+            'consent_required' => false,
         ];
     }
 

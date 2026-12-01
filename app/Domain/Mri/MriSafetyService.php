@@ -109,10 +109,13 @@ class MriSafetyService
     }
 
     /** Explicit verification by an authorized professional, refused while anything is missing or conflicting. */
-    public function verify(ImagingCase $case, MriImplant $current, User $by, string $note, int $expectedVersion): MriImplant
+    public function verify(ImagingCase $case, MriImplant $current, User $by, string $note, int $expectedVersion, bool $conditionsChecked = false): MriImplant
     {
         if (! in_array($by->role, self::VERIFIER_ROLES, true)) {
             abort(403);
+        }
+        if ($current->recorded_status === 'MR_CONDITIONAL' && ! $conditionsChecked) {
+            throw new WorkflowException(__('Confirm that you checked each labeled condition against the local scanner before verifying.'));
         }
         $this->authorizeEditor($case, $by);
         if (trim($note) === '') {

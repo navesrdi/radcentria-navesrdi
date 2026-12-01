@@ -46,6 +46,10 @@ check "/version reports a commit" "$([ -n "$ver_commit" ] && echo ok || echo "go
 if [ -n "$EXPECTED" ]; then
     check "deployed commit matches expected ${EXPECTED:0:12}" "$([[ "$ver_commit" == "$EXPECTED"* ]] && echo ok || echo "deployed ${ver_commit:0:12}")"
 fi
+# R01: the assets referenced by the served page must exist (code and committed build belong to the same release).
+asset="$(grep -oE '/build/assets/app-[A-Za-z0-9_-]+\.js' <<<"$html" | head -1)"
+asset_code="$( [ -n "$asset" ] && curl -s -o /dev/null --max-time 20 -w '%{http_code}' "$BASE$asset" || echo none)"
+check "main JS asset referenced by / is served" "$([ "$asset_code" = 200 ] && echo ok || echo "got $asset_code for ${asset:-no asset}")"
 about_code="$(curl -s -o /dev/null --max-time 20 -w '%{http_code}' "$BASE/about")"
 check "/about returns 200" "$([ "$about_code" = 200 ] && echo ok || echo "got $about_code")"
 

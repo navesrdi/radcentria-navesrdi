@@ -21,7 +21,7 @@ class LandingController extends Controller
         $institutions = $demoMode
             ? Institution::query()
                 // Only the fixed, intended demo identities — never visitors' sandbox identities.
-                ->with(['users' => fn ($q) => $q->where('is_demo', true)->whereNull('sandbox_key')])
+                ->with(['users' => fn ($q) => $q->where('is_demo', true)->whereNull('sandbox_key')->where('email', 'not like', 'sandbox-%')])
                 // US-style (physician-first) on the left, Brazil-style (standing protocol) on the right.
                 ->orderByRaw("CASE WHEN preset = 'physician_first' THEN 0 ELSE 1 END")->orderBy('id')
                 ->get()

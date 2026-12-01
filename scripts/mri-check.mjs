@@ -66,6 +66,7 @@ try {
     await page.goto(caseUrl.replace(/\/cases\/(\d+)$/, '/cases/$1/mri-safety'), { waitUntil: 'networkidle' });
     await page.getByRole('button', { name: 'Verify as MR safety reviewer' }).click();
     await page.getByLabel('Verification note (what you checked; recorded with your name)').fill('Checked the synthetic labeling against the local scanner.');
+    await page.getByLabel(/I checked each labeled condition/).check();
     await Promise.all([page.waitForResponse((r) => r.url().includes('/verify')), page.getByRole('button', { name: 'Record verification' }).click()]);
     await page.getByText(/Verified by/).first().waitFor({ timeout: 15000 }).catch(() => fail('Verification not shown'));
     await page.waitForLoadState('networkidle');
