@@ -116,7 +116,7 @@ Optional: set `ANTHROPIC_API_KEY` and `SIIM_API_KEY` in `.env` for live AI and l
 | Live AI (real Claude calls) | `node scripts/live-ai-check.mjs` | **6/6 PASS** in live mode: patient chat (proposals, no clearance), technologist clearance question (clinician review + ACR source), hardware question (abstained), escalation draft, radiologist summary. Max 9 s per request. This run found two bugs, now fixed: escalation tools blocked; leaked markup in patient answers. |
 | Browser E2E, both presets | `npm run e2e` | **PASS / PASS** with live Claude: São Paulo (standing protocol: escalation → decision → close) and Demo Medical Center (physician-first: radiologist assigns → safety check → close). |
 | UI check | `npm run ui-check` | **12/12** pages for every role render with no console errors. |
-| Production smoke | `bash scripts/smoke.sh` | **5/6 PASS** on https://radcentria.navesrdi.com: 200, banner, no debug, `/.env` blocked (mod_security 406, no content), `/up` healthy. HTTP→HTTPS 301 is now in `public/.htaccess` (verified on local Apache); pending confirmation after the next deploy. |
+| Production smoke | `bash scripts/smoke.sh` | **7/7 PASS** on https://radcentria.navesrdi.com: 200, banner, no debug, `/.env` blocked (mod_security 406, no content), HTTP→HTTPS 301 with path and query kept, `/.well-known/` reachable for AutoSSL, `/up` healthy. Let's Encrypt certificate valid until 2027-02-27. |
 
 ## Known limitations
 

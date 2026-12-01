@@ -9,7 +9,7 @@ _Last updated: 2026-11-30 ~22:45 BRT_
 - **Deployed by the team** at `abdd474` (Mon night), with `ANTHROPIC_API_KEY` set; database recreated with `migrate:fresh --seed`.
 - **Phase 4 (in progress, Mon night):**
   - Live AI tested locally (patient / technologist / radiologist): **6/6 PASS**; fixed 2 bugs found (escalation tools blocked; leaked markup in patient answers).
-  - Production smoke: 6/7 before the latest deploy; HTTP→HTTPS now handled in `public/.htaccess` (cPanel option unsupported) — verified on local Apache; confirm with `smoke.sh` after `deploy.sh`.
+  - Production smoke: **7/7 PASS** after deploying `e3f41e6` (HTTP→HTTPS 301 via `public/.htaccess`; Let's Encrypt certificate valid until 2027-02-27). Infrastructure closed.
   - E2E now covers both presets: **PASS / PASS** with live Claude.
   - Judge guide panel (P1), `docs/DEMO.md` 2–3 min script, README with architecture, safety design, limitations and real results.
   - Tests: **78 passed** (470 assertions).
