@@ -183,6 +183,13 @@ class AgentRunner
         $str = fn ($v, $max = 4000) => mb_substr(is_string($v) ? trim($v) : '', 0, $max);
         $list = fn ($v) => array_values(array_slice(array_filter(array_map(fn ($x) => mb_substr(is_string($x) ? trim($x) : '', 0, 400), is_array($v) ? $v : [])), 0, 12));
 
+        // Models occasionally spill tool-call markup or other fields into the answer text: clean it.
+        [$cleanAnswer, $spilledSteps] = self::sanitizeAnswer((string) ($input['answer'] ?? ''));
+        $input['answer'] = $cleanAnswer;
+        if ($spilledSteps && empty($input['nextSteps'])) {
+            $input['nextSteps'] = $spilledSteps;
+        }
+
         if ($channel === 'patient') {
             $final = [
                 'answer' => $str($input['answer'] ?? '') ?: 'Sorry, I could not answer that. Please ask the staff.',
@@ -229,6 +236,26 @@ class AgentRunner
         }
 
         return $run->refresh();
+    }
+
+    /**
+     * Strip leaked tool-call markup (e.g. "</answer><parameter name=...>") and raw source ids from an answer.
+     *
+     * @return array{0: string, 1: list<string>} [clean answer, nextSteps recovered from the spill]
+     */
+    public static function sanitizeAnswer(string $answer): array
+    {
+        $steps = [];
+        if (preg_match('/<parameter name="nextSteps">\s*(\[.*?\])/s', $answer, $m)) {
+            $decoded = json_decode($m[1], true);
+            $steps = is_array($decoded) ? array_values(array_filter($decoded, 'is_string')) : [];
+        }
+        $cut = preg_split('/<\/?(answer|parameter|invoke|antml|function_calls)/i', $answer, 2);
+        $answer = trim($cut[0]);
+        // Source ids belong in evidenceReferences, not in prose.
+        $answer = preg_replace('/\s*\((?:see\s+)?(?:acr|niddk|radiologyinfo)-[a-z0-9-]+\)/i', '', $answer);
+
+        return [trim($answer), $steps];
     }
 
     public function urgentHandoff(AgentRun $run, ImagingCase $case, User $user, string $why): AgentRun

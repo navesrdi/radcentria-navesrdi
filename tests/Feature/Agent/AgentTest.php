@@ -197,3 +197,33 @@ it('does not let one user step another user\'s run', function () {
     $run = AgentRun::create(['imaging_case_id' => $case->id, 'user_id' => demoUser('demo-sp', 'radiologist')->id, 'role' => 'radiologist', 'channel' => 'radiologist', 'mode' => 'live', 'status' => 'running', 'trace' => []]);
     $this->actingAs(demoUser('demo-sp', 'technologist'))->postJson(route('agent.step', $run))->assertNotFound();
 });
+
+it('gives live escalation drafting the technologist tool set (regression)', function () {
+    config(['radcentria.ai.api_key' => 'test-key']);
+    Http::fakeSequence('api.anthropic.com/*')
+        ->push(claudeReply([
+            ['type' => 'tool_use', 'id' => 'a', 'name' => 'evaluate_screening', 'input' => (object) []],
+            ['type' => 'tool_use', 'id' => 'b', 'name' => 'draft_escalation', 'input' => ['reason' => 'Prior reaction, details unknown', 'question' => 'Proceed, modify or request info?']],
+        ]))
+        ->push(claudeReply([
+            ['type' => 'tool_use', 'id' => 'c', 'name' => 'respond', 'input' => [
+                'answer' => 'Draft ready.', 'relevantCaseFacts' => [], 'unknowns' => [], 'screeningStatus' => 'CLINICIAN_REVIEW_REQUIRED',
+                'proposedNextStep' => 'Review and send.', 'requiresClinicianReview' => true, 'evidenceReferences' => [], 'limitations' => [],
+            ]],
+        ]));
+    $case = scenarioCase('demo-sp', 'worked_example');
+    $this->actingAs(demoUser('demo-sp', 'technologist'));
+    $state = runToEnd($this, $case, ['mode' => 'escalation_draft']);
+
+    $labels = array_column($state['trace'], 'label');
+    expect($labels)->not->toContain('Blocked tool request: evaluate_screening')->not->toContain('Blocked tool request: draft_escalation');
+    expect($labels)->toContain('Evaluated rule set ct-iodinated v1', 'Drafted escalation (not sent)');
+    expect($state['final']['draft']['reason'])->toBe('Prior reaction, details unknown');
+});
+
+it('strips leaked tool-call markup and source ids from answers, recovering next steps', function () {
+    $raw = "Thanks. I noted that (see radiologyinfo-contrast).\n\nNext question: dialysis?</answer>\n<parameter name=\"nextSteps\">[\"Confirm what I noted.\"]";
+    [$clean, $steps] = App\Domain\Agent\AgentRunner::sanitizeAnswer($raw);
+    expect($clean)->toBe("Thanks. I noted that.\n\nNext question: dialysis?");
+    expect($steps)->toBe(['Confirm what I noted.']);
+});

@@ -172,7 +172,9 @@ class AgentTools
      */
     public function execute(string $name, array $input, AgentRun $run, ImagingCase $case, User $user): array
     {
-        if (! in_array($name, self::ALLOWLIST[$run->channel] ?? [], true) || $name === 'respond') {
+        // Escalation drafting runs with the technologist's tool set.
+        $channel = $run->channel === 'escalation_draft' ? 'technologist' : $run->channel;
+        if (! in_array($name, self::ALLOWLIST[$channel] ?? [], true) || $name === 'respond') {
             return [['error' => 'Tool not available.'], "Blocked tool request: {$name}", 'not in the allowlist for this role'];
         }
         $case->refresh();
