@@ -29,6 +29,8 @@ class ProfileController extends Controller
      */
     public function update(ProfileUpdateRequest $request): RedirectResponse
     {
+        // Shared synthetic demo identities cannot be renamed or deleted by visitors.
+        abort_if($request->user()->is_demo, 403, 'Demo identities are read-only.');
         $request->user()->fill($request->validated());
 
         if ($request->user()->isDirty('email')) {
@@ -45,6 +47,8 @@ class ProfileController extends Controller
      */
     public function destroy(Request $request): RedirectResponse
     {
+        // Shared synthetic demo identities cannot be renamed or deleted by visitors.
+        abort_if($request->user()->is_demo, 403, 'Demo identities are read-only.');
         $request->validate([
             'password' => ['required', 'current_password'],
         ]);

@@ -42,7 +42,7 @@ Edit `~/radcentria.navesrdi.com/.env` in cPanel → File Manager (Settings → S
 | `APP_ENV` | `production` | set by setup | |
 | `APP_DEBUG` | `false` | set by setup | |
 | `APP_URL` | `https://radcentria.navesrdi.com` | set by setup | |
-| `DEMO_MODE` | `true` | set by setup | one-click demo entry + sandbox + admin reset |
+| `DEMO_MODE` | `true` | set by setup | one-click demo entry + private sandboxes |
 | `SESSION_SECURE_COOKIE` | `true` | set by setup | demo login only works over **HTTPS** |
 | `ANTHROPIC_API_KEY` | your key | **yes, for live AI** | without it the assistant runs in the labeled offline mode |
 | `ANTHROPIC_MODEL` | `claude-sonnet-5-5` | default | staff assistant |
@@ -60,7 +60,7 @@ Variables marked "default" can be omitted; the app uses the value shown.
 
 | Purpose | Command |
 |---|---|
-| Restore the synthetic demo seed (drops all data) | `cd ~/radcentria.navesrdi.com && php artisan demo:reset` (or the button in Admin) |
+| Restore the synthetic demo seed (drops all data) | `cd ~/radcentria.navesrdi.com && php artisan demo:reset` (SSH only — the web reset was removed) |
 | Check SIIM FHIR from the server (after pasting `SIIM_API_KEY` and running `deploy.sh`) | `cd ~/radcentria.navesrdi.com && php artisan siim:check` |
 
 ## 5. After each deploy (from the PC, Git Bash)
@@ -76,6 +76,7 @@ Checks HTTPS 200, banner present, no debug output, `/.env` not served, HTTP→HT
 | Date (BRT) | Change | Action needed |
 |---|---|---|
 | 2026-11-30 | Initial app (Phases 0–3) — **done by the team at `abdd474`** | — |
-| 2026-11-30 (late) | Live-AI fixes, both-preset E2E, Judge guide, docs (no new migrations, no new `.env` variables) | `bash ~/radcentria.navesrdi.com/scripts/deploy.sh` — nothing else. Optional: Admin → Reset demo for a clean demo state |
+| 2026-11-30 (late) | Live-AI fixes, both-preset E2E, Judge guide, docs (no new migrations, no new `.env` variables) | `bash ~/radcentria.navesrdi.com/scripts/deploy.sh` — nothing else. Optional: `php artisan demo:reset` over SSH for a clean demo state |
 | 2026-11-30 (night) | SIIM client follows the official skill (shared Retry-After/5xx/403 cooldowns, daily-reset awareness); no migrations, no new variables | `bash ~/radcentria.navesrdi.com/scripts/deploy.sh`. After pasting `SIIM_API_KEY` (starts with `siimrsna_`) in `.env`: `deploy.sh` again, then `php artisan siim:check` |
 | 2026-11-30 (night) | HTTP→HTTPS 301 in `public/.htaccess` (cPanel "Force HTTPS Redirect" is not supported on this host); `/.well-known/` excluded for AutoSSL | `bash ~/radcentria.navesrdi.com/scripts/deploy.sh`, then from the PC: `bash scripts/smoke.sh` (expect 7/7 PASS) |
+| 2026-12-01 (sprint, not deployed yet) | Block 1: web demo reset removed; private sandbox identities. **New migration** `2026_12_01_000100_add_sandbox_key_to_users_and_cases` (adds nullable columns; existing data untouched) | `bash ~/radcentria.navesrdi.com/scripts/deploy.sh` (runs the migration). Recommended: `php artisan demo:reset` afterwards so old sandbox cases created before isolation are cleared |

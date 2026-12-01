@@ -45,9 +45,12 @@ class ScenarioFactory
         }
     }
 
-    public function staff(Institution $institution, Role $role): ?User
+    /** Demo staff for a role: the fixed seed identity (sandbox key null) or the visitor's own sandbox identity. */
+    public function staff(Institution $institution, Role $role, ?string $sandboxKey = null): ?User
     {
-        return User::where('institution_id', $institution->id)->where('role', $role)->where('is_demo', true)->orderBy('id')->first();
+        return User::where('institution_id', $institution->id)->where('role', $role)->where('is_demo', true)
+            ->when($sandboxKey === null, fn ($q) => $q->whereNull('sandbox_key'), fn ($q) => $q->where('sandbox_key', $sandboxKey))
+            ->orderBy('id')->first();
     }
 
     public function createPatient(Institution $institution, string $name, string $birthDate, string $sex, ?User $user = null): Patient
@@ -63,7 +66,7 @@ class ScenarioFactory
         ]);
     }
 
-    public function createCase(Institution $institution, Patient $patient, string $scenario, bool $sandbox = false, string $exam = 'CT-AP-IV'): ImagingCase
+    public function createCase(Institution $institution, Patient $patient, string $scenario, bool $sandbox = false, string $exam = 'CT-AP-IV', ?string $sandboxKey = null): ImagingCase
     {
         $exams = [
             'CT-AP-IV' => ['CT abdomen and pelvis with IV contrast', 'iv_iodinated', 'Synthetic indication: follow-up of abdominal pain.'],
@@ -82,10 +85,11 @@ class ScenarioFactory
             'clinical_indication' => $indication,
             'scheduled_at' => now()->addDay()->setTime(10, 0),
             'preset' => $institution->preset,
-            'assigned_nurse_id' => $this->staff($institution, Role::Nurse)?->id,
-            'assigned_technologist_id' => $this->staff($institution, Role::Technologist)?->id,
-            'assigned_radiologist_id' => $this->staff($institution, Role::Radiologist)?->id,
-            'is_sandbox' => $sandbox,
+            'assigned_nurse_id' => $this->staff($institution, Role::Nurse, $sandboxKey)?->id,
+            'assigned_technologist_id' => $this->staff($institution, Role::Technologist, $sandboxKey)?->id,
+            'assigned_radiologist_id' => $this->staff($institution, Role::Radiologist, $sandboxKey)?->id,
+            'is_sandbox' => $sandbox || $sandboxKey !== null,
+            'sandbox_key' => $sandboxKey,
             'scenario' => $scenario,
         ]);
         $case->state = CaseState::Draft;

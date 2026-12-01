@@ -8,7 +8,7 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
- * Tenant + role + assignment scoping. Admins get no clinical record access.
+ * Tenant + sandbox + role + assignment scoping. Admins get no clinical record access.
  */
 class CaseAccess
 {
@@ -29,6 +29,10 @@ class CaseAccess
         if ($case->institution_id !== $user->institution_id) {
             return false;
         }
+        // Sandbox isolation: staff see only cases of their own sandbox (or, for fixed demo staff, the shared seed).
+        if ($case->sandbox_key !== $user->sandbox_key) {
+            return false;
+        }
         $slot = self::SLOT[$user->role->value];
 
         return $case->{$slot} === null || $case->{$slot} === $user->id;
@@ -45,6 +49,7 @@ class CaseAccess
         $slot = self::SLOT[$user->role->value];
 
         return $query->where('institution_id', $user->institution_id)
+            ->where(fn ($q) => $user->sandbox_key === null ? $q->whereNull('sandbox_key') : $q->where('sandbox_key', $user->sandbox_key))
             ->where(fn ($q) => $q->whereNull($slot)->orWhere($slot, $user->id));
     }
 }

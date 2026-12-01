@@ -75,7 +75,7 @@ class FhirImporter
             $institution = $actor->institution;
             $local = $this->factory->createPatient($institution, $summary['name'], $summary['birthDate'], $summary['sex'] ?? 'U');
             $local->forceFill(['external_source' => 'siim_fhir', 'external_id' => $patient['id']])->save();
-            $case = $this->factory->createCase($institution, $local, 'fhir');
+            $case = $this->factory->createCase($institution, $local, 'fhir', sandboxKey: $actor->sandbox_key);
 
             $lines = array_map(fn ($s) => self::summarizeStudy($s), $studies);
             $this->facts->record($case, $actor, FactSource::Imported, [[

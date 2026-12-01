@@ -59,10 +59,11 @@ const flashError = async () => {
     return (await a.count()) ? (await a.first().innerText()).trim() : null;
 };
 
+// Enter as one of the visitor's private sandbox identities (sandbox isolation: the shared team can't open the case).
 async function enter(role) {
     await page.goto(base + '/', { waitUntil: 'networkidle' });
-    const card = page.locator('div.rounded-lg.border', { hasText: hospital });
-    await Promise.all([page.waitForURL((u) => u.pathname !== '/'), card.locator('button', { hasText: role }).first().click()]);
+    const team = page.locator('#sandbox-team');
+    await Promise.all([page.waitForURL((u) => u.pathname !== '/'), team.locator('button', { hasText: role }).first().click()]);
     await settle();
 }
 

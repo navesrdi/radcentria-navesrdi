@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Demo;
 
 use App\Domain\Audit\AuditLogger;
+use App\Domain\Demo\Sandbox;
 use App\Domain\Demo\ScenarioFactory;
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
@@ -12,11 +13,13 @@ use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * "Start a fresh sandbox case": clones the hero scenario with a new synthetic patient so concurrent
- * judges don't collide. The visitor enters as that patient; staff links on the landing page open the same case.
+ * "Start a fresh sandbox case": clones the hero scenario with a new synthetic patient AND a private synthetic
+ * care team (nurse, technologist, radiologist), all tagged with an unguessable sandbox key kept in the visitor's
+ * session. Other visitors cannot see the case, enter these identities or reach them by URL.
  */
 class SandboxController extends Controller
 {
@@ -28,37 +31,56 @@ class SandboxController extends Controller
         $data = $request->validate(['institution_id' => ['required', 'integer', 'exists:institutions,id']]);
 
         if (ImagingCase::where('is_sandbox', true)->count() >= self::MAX_SANDBOX_CASES) {
-            return back()->with('error', 'Sandbox limit reached. An admin can reset the demo.');
+            return back()->with('error', 'Sandbox limit reached. Please use the shared demo identities, or ask the team to restore the demo.');
         }
 
         $institution = Institution::findOrFail($data['institution_id']);
-        $n = strtoupper(Str::random(4));
-        $female = random_int(0, 1) === 1;
+        $key = Str::random(40);
 
-        $user = new User([
-            'name' => ($female ? 'Sandbox Patient F-' : 'Sandbox Patient M-').$n,
-            'email' => 'sandbox-'.Str::lower(Str::random(12)).'@'.$institution->slug.'.demo.invalid',
-            'password' => Str::random(40),
-        ]);
-        $user->role = Role::Patient;
-        $user->institution_id = $institution->id;
-        $user->is_demo = true;
-        $user->email_verified_at = now();
-        $user->save();
+        [$patientUser, $case] = DB::transaction(function () use ($institution, $key, $factory) {
+            $n = strtoupper(Str::random(4));
+            $female = random_int(0, 1) === 1;
 
-        $patient = $factory->createPatient($institution, $user->name, now()->subYears($female ? 56 : 64)->subDays(random_int(1, 300))->toDateString(), $female ? 'F' : 'M', $user);
-        $case = $factory->createCase($institution, $patient, 'sandbox', sandbox: true);
-        AuditLogger::record('demo.sandbox_created', $user, $case);
+            $patientUser = $this->identity($institution, $key, Role::Patient, ($female ? 'Sandbox Patient F-' : 'Sandbox Patient M-').$n, null);
+            // The sandbox team mirrors the institution's fixed demo team (same names/titles), but is private to this visitor.
+            foreach (Sandbox::STAFF_ROLES as $role) {
+                $template = $factory->staff($institution, $role);
+                $this->identity($institution, $key, $role, $template?->name ?? $role->label(), trim(($template?->title ?? $role->label()).' · your sandbox'));
+            }
+
+            $patient = $factory->createPatient($institution, $patientUser->name, now()->subYears($female ? 56 : 64)->subDays(random_int(1, 300))->toDateString(), $female ? 'F' : 'M', $patientUser);
+            $case = $factory->createCase($institution, $patient, 'sandbox', sandbox: true, sandboxKey: $key);
+            AuditLogger::record('demo.sandbox_created', $patientUser, $case);
+
+            return [$patientUser, $case];
+        });
 
         if (Auth::check()) {
             Auth::guard('web')->logout();
             $request->session()->invalidate();
         }
-        Auth::login($user);
+        Auth::login($patientUser);
         $request->session()->regenerate();
-        $request->session()->put('sandbox_case_id', $case->id);
-        $request->session()->put('sandbox_institution_id', $institution->id);
+        Sandbox::restore($request, ['sandbox_key' => $key, 'sandbox_case_id' => $case->id, 'sandbox_institution_id' => $institution->id]);
 
-        return redirect()->route('patient.case', $case)->with('success', 'Fresh sandbox case created. You are the synthetic patient.');
+        return redirect()->route('patient.case', $case)->with('success', 'Fresh sandbox case created. You are the synthetic patient; your private care team is on the home page and in the guide.');
+    }
+
+    private function identity(Institution $institution, string $key, Role $role, string $name, ?string $title): User
+    {
+        $user = new User([
+            'name' => $name,
+            'title' => $title,
+            'email' => 'sandbox-'.$role->value.'-'.Str::lower(Str::random(12)).'@'.$institution->slug.'.demo.invalid',
+            'password' => Str::random(40),
+        ]);
+        $user->role = $role;
+        $user->institution_id = $institution->id;
+        $user->is_demo = true;
+        $user->sandbox_key = $key;
+        $user->email_verified_at = now();
+        $user->save();
+
+        return $user;
     }
 }

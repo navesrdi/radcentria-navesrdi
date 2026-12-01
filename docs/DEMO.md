@@ -5,7 +5,7 @@
 
 ## Before you go on stage (5 min)
 
-- [ ] Admin → **Reset demo** (or on the server: `php artisan demo:reset`). This also signs everyone out.
+- [ ] Optional clean state: on the server, over SSH, `php artisan demo:reset` (there is no web reset; it would erase every visitor's sandbox). This also signs everyone out.
 - [ ] Desktop browser at 100% zoom. **Judge guide** panel open (bottom right). On the phone, open the landing page.
 - [ ] Check that the AI badge on an assistant answer reads **"Live AI (Claude)"**. If it reads "Offline demo mode — scripted", keep going: the flow is identical and the label is honest. Say so in one sentence.
 - [ ] Backup: the screen recording (`docs/demo-backup.mp4` if recorded) and the E2E screenshots.

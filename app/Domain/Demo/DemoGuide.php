@@ -5,7 +5,6 @@ namespace App\Domain\Demo;
 use App\Domain\Workflow\CaseState;
 use App\Enums\Role;
 use App\Enums\WorkflowPreset;
-use App\Models\ImagingCase;
 use App\Models\Institution;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -23,17 +22,22 @@ class DemoGuide
         if (! config('radcentria.demo_mode')) {
             return null;
         }
-        $session = $request->session();
-        $case = ($id = $session->get('sandbox_case_id')) ? ImagingCase::find($id) : null;
+        $case = Sandbox::case($request);
         $institution = $case?->institution ?? Institution::orderBy('id')->first();
         if (! $institution) {
             return null;
         }
         $other = Institution::where('id', '!=', $institution->id)->orderBy('id')->first();
 
+        // Clinical steps use the visitor's private sandbox team; the admin extra uses the fixed institution admin.
         $staff = User::where('institution_id', $institution->id)->where('is_demo', true)
-            ->whereIn('role', ['nurse', 'technologist', 'radiologist', 'admin'])
+            ->whereIn('role', ['nurse', 'technologist', 'radiologist'])
+            ->when($case, fn ($q) => $q->where('sandbox_key', $case->sandbox_key), fn ($q) => $q->whereNull('sandbox_key'))
             ->orderBy('id')->get()->unique(fn ($u) => $u->role->value)->keyBy(fn ($u) => $u->role->value);
+        $admin = User::where('institution_id', $institution->id)->where('is_demo', true)->where('role', 'admin')->whereNull('sandbox_key')->orderBy('id')->first();
+        if ($admin) {
+            $staff['admin'] = $admin;
+        }
         $patientId = $case?->patient?->user_id;
 
         $s = $case?->state;

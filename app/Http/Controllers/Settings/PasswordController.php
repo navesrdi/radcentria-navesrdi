@@ -29,6 +29,8 @@ class PasswordController extends Controller
      */
     public function update(Request $request): RedirectResponse
     {
+        // Shared synthetic demo identities cannot be renamed or deleted by visitors.
+        abort_if($request->user()->is_demo, 403, 'Demo identities are read-only.');
         $validated = $request->validate([
             'current_password' => ['required', 'current_password'],
             'password' => ['required', Password::defaults(), 'confirmed'],

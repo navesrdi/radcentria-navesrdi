@@ -12,8 +12,6 @@ use App\Models\AuditEvent;
 use App\Models\Protocol;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Artisan;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -69,16 +67,5 @@ class AdminController extends Controller
         AuditLogger::record('admin.settings_updated', $request->user(), null, array_keys($data), institutionId: $institution->id);
 
         return back()->with('success', 'Workflow settings saved. Safety gates (missing data, urgent, out-of-scope) cannot be disabled.');
-    }
-
-    public function resetDemo(Request $request): RedirectResponse
-    {
-        abort_unless(config('radcentria.demo_mode'), 404);
-        Artisan::call('migrate:fresh', ['--seed' => true, '--force' => true]);
-        Auth::guard('web')->logout();
-        $request->session()->invalidate();
-        $request->session()->regenerateToken();
-
-        return redirect()->route('home')->with('success', 'Demo reset to the synthetic seed.');
     }
 }

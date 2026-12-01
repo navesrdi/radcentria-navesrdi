@@ -25,9 +25,18 @@ interface DemoInstitution {
     users: DemoUser[];
 }
 
+interface SandboxInfo {
+    caseId: number;
+    reference: string;
+    institutionId: number;
+    institution: string;
+    users: DemoUser[];
+}
+
 interface WelcomeProps {
     demoMode: boolean;
     institutions: DemoInstitution[];
+    sandbox: SandboxInfo | null;
     repositoryUrl: string;
     [key: string]: unknown;
 }
@@ -56,8 +65,8 @@ const pillars = [
 ];
 
 export default function Welcome() {
-    const { auth, name, tagline, sandboxCaseId } = usePage<SharedData & { sandboxCaseId: number | null }>().props;
-    const { demoMode, institutions, repositoryUrl } = usePage<WelcomeProps>().props;
+    const { auth, name, tagline } = usePage<SharedData>().props;
+    const { demoMode, institutions, sandbox, repositoryUrl } = usePage<WelcomeProps>().props;
     const [entering, setEntering] = useState<number | null>(null);
 
     const startSandbox = (institutionId: number) => {
@@ -120,14 +129,42 @@ export default function Welcome() {
                                     </p>
                                     <p className="text-muted-foreground mt-1 text-sm">
                                         <strong className="text-foreground">Suggested path:</strong> start a fresh sandbox case (you become the patient) → complete pre-screening →
-                                        come back here and enter as Nurse → Technologist → Radiologist of the same hospital. Each opens your sandbox case directly.
+                                        come back here and enter as your sandbox Nurse → Technologist → Radiologist. Each opens your sandbox case directly. The shared
+                                        team below works on the seeded example cases.
                                     </p>
                                 </div>
                             </div>
-                            {sandboxCaseId && (
-                                <p className="mt-3 flex items-center gap-1.5 rounded-md bg-teal-50 px-3 py-2 text-sm text-teal-900 dark:bg-teal-950 dark:text-teal-100">
-                                    <FlaskConical className="size-4" aria-hidden /> Your sandbox case is active. Staff roles of the same hospital will open it directly.
-                                </p>
+                            {sandbox && (
+                                <div id="sandbox-team" className="mt-4 rounded-lg border border-teal-300 bg-teal-50/60 p-4 dark:border-teal-800 dark:bg-teal-950/40">
+                                    <p className="flex items-center gap-1.5 text-sm font-semibold text-teal-950 dark:text-teal-50">
+                                        <FlaskConical className="size-4" aria-hidden /> Your private sandbox · {sandbox.institution} · case {sandbox.reference}
+                                    </p>
+                                    <p className="mt-1 text-sm text-teal-950/80 dark:text-teal-50/80">
+                                        These synthetic identities exist only for you. Other visitors cannot see your case or enter as your team.
+                                    </p>
+                                    <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+                                        {sandbox.users.map((u) => {
+                                            const meta = roleMeta[u.role];
+                                            const Icon = meta.icon;
+                                            return (
+                                                <li key={u.id}>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => enter(u.id)}
+                                                        disabled={entering !== null}
+                                                        className="focus-visible:ring-ring flex w-full items-center gap-2 rounded-md border bg-white px-3 py-2 text-left text-sm hover:bg-neutral-50 focus-visible:ring-2 focus-visible:outline-none disabled:opacity-60 dark:bg-neutral-900"
+                                                    >
+                                                        <Icon className="size-4 shrink-0 text-teal-800 dark:text-teal-300" aria-hidden="true" />
+                                                        <span className="min-w-0 flex-1 truncate">
+                                                            <span className="font-medium">{u.roleLabel}</span> <span className="text-muted-foreground">· {u.name}</span>
+                                                        </span>
+                                                        <span className="text-xs font-medium text-teal-800 dark:text-teal-300">{entering === u.id ? 'Entering…' : 'Enter'}</span>
+                                                    </button>
+                                                </li>
+                                            );
+                                        })}
+                                    </ul>
+                                </div>
                             )}
 
                             <div className="mt-6 grid gap-6 lg:grid-cols-2">

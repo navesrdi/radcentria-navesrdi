@@ -64,7 +64,7 @@ Route::middleware(['auth'])->group(function () {
     Route::middleware('role:admin')->prefix('admin')->name('admin.')->group(function () {
         Route::get('/', [AdminController::class, 'index'])->name('index');
         Route::put('settings', [AdminController::class, 'updateSettings'])->name('settings');
-        Route::post('demo-reset', [AdminController::class, 'resetDemo'])->name('reset');
+        // No web reset: restoring the seed drops every visitor's data. Use `php artisan demo:reset` over SSH.
     });
 });
 

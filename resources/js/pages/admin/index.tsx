@@ -2,8 +2,8 @@ import { NativeSelect, Panel } from '@/components/rc/fields';
 import { DraftBadge, formatDateTime } from '@/components/rc/status';
 import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/app-layout';
-import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { RotateCcw, ShieldCheck } from 'lucide-react';
+import { Head, useForm, usePage } from '@inertiajs/react';
+import { ShieldCheck } from 'lucide-react';
 
 interface Props {
     institution: { name: string; preset: string; presetLabel: string };
@@ -132,16 +132,10 @@ export default function AdminIndex() {
                         </Panel>
                         {p.demoMode && (
                             <Panel title="Demo" id="demo-h">
-                                <p className="text-muted-foreground text-sm">Restore every institution to the synthetic seed. This signs everyone out.</p>
-                                <Button
-                                    variant="destructive"
-                                    className="mt-2"
-                                    onClick={() => {
-                                        if (confirm('Reset all demo data to the synthetic seed?')) router.post(route('admin.reset'));
-                                    }}
-                                >
-                                    <RotateCcw className="size-4" /> Reset demo
-                                </Button>
+                                <p className="text-muted-foreground text-sm">
+                                    Demo data can only be restored by an operator over SSH (<code>php artisan demo:reset</code>). There is no reset button: it would
+                                    erase every visitor&rsquo;s sandbox.
+                                </p>
                             </Panel>
                         )}
                     </div>
