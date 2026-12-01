@@ -119,7 +119,11 @@ function ActionForm({ a, props }: { a: WorkflowAction; props: Props }) {
                         </Button>
                     )}
                 </div>
-                {agentRunId && <p className="text-xs text-teal-800 dark:text-teal-300">Drafted by the assistant — review and edit before sending. A human sends it.</p>}
+                {agentRunId && (
+                    <p className="text-xs text-teal-800 dark:text-teal-300">
+                        Drafted by the assistant — review and edit before sending. A human sends it.
+                    </p>
+                )}
                 <FieldLabel htmlFor={`${id}-r`} hint="required">
                     Reason
                 </FieldLabel>
@@ -180,14 +184,25 @@ function ActionForm({ a, props }: { a: WorkflowAction; props: Props }) {
                 <FieldLabel htmlFor={`${id}-r`} hint="required; returned to the team">
                     Rationale
                 </FieldLabel>
-                <Textarea id={`${id}-r`} rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Your clinical reasoning (simulated decision)." />
+                <Textarea
+                    id={`${id}-r`}
+                    rows={3}
+                    value={reason}
+                    onChange={(e) => setReason(e.target.value)}
+                    placeholder="Your clinical reasoning (simulated decision)."
+                />
                 <EvidencePicker evidence={evidence} value={evidenceIds} onChange={setEvidenceIds} />
                 <p className="text-muted-foreground text-xs">Simulated decision for a research prototype. The AI does not decide or sign.</p>
                 <Button
                     size="sm"
                     disabled={busy || !decision || !reason.trim() || (needsProtocol && !protocolId)}
                     onClick={() =>
-                        post(caseId, a.name, { version, decision, reason, protocol_id: protocolId ? Number(protocolId) : null, evidence_ids: evidenceIds }, setBusy)
+                        post(
+                            caseId,
+                            a.name,
+                            { version, decision, reason, protocol_id: protocolId ? Number(protocolId) : null, evidence_ids: evidenceIds },
+                            setBusy,
+                        )
                     }
                 >
                     Record decision
@@ -218,7 +233,12 @@ function ActionForm({ a, props }: { a: WorkflowAction; props: Props }) {
                     {urgent ? 'Your assessment (what you checked and what was done)' : 'Reason'}
                 </FieldLabel>
                 <Textarea id={`${id}-r`} rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
-                <Button size="sm" variant={urgent ? 'destructive' : 'default'} disabled={busy || !!blocked || !reason.trim()} onClick={() => post(caseId, a.name, { version, reason }, setBusy)}>
+                <Button
+                    size="sm"
+                    variant={urgent ? 'destructive' : 'default'}
+                    disabled={busy || !!blocked || !reason.trim()}
+                    onClick={() => post(caseId, a.name, { version, reason }, setBusy)}
+                >
                     {a.label}
                 </Button>
             </div>

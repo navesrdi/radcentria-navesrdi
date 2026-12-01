@@ -43,11 +43,19 @@ function PatientRow({ p, busy, onImport }: { p: FhirPatient; busy: string | null
                 <p className="text-sm font-medium">{p.name}</p>
                 <p className="text-muted-foreground text-xs">
                     Patient/{p.id} · administrative gender: {p.gender} · born{' '}
-                    {p.birthDate ? `${p.birthDate}${p.birthDatePrecision && p.birthDatePrecision !== 'day' ? ` (${p.birthDatePrecision} only)` : ''}` : 'unknown (cannot import)'}
+                    {p.birthDate
+                        ? `${p.birthDate}${p.birthDatePrecision && p.birthDatePrecision !== 'day' ? ` (${p.birthDatePrecision} only)` : ''}`
+                        : 'unknown (cannot import)'}
                 </p>
             </div>
-            <Button size="sm" variant={p.source === 'fixture' ? 'outline' : 'default'} disabled={busy !== null || !p.birthDate} onClick={() => onImport(p)}>
-                <Download className="size-4" /> {busy === p.id ? 'Importing…' : p.source === 'fixture' ? 'Import fixture as new case' : 'Import as new case'}
+            <Button
+                size="sm"
+                variant={p.source === 'fixture' ? 'outline' : 'default'}
+                disabled={busy !== null || !p.birthDate}
+                onClick={() => onImport(p)}
+            >
+                <Download className="size-4" />{' '}
+                {busy === p.id ? 'Importing…' : p.source === 'fixture' ? 'Import fixture as new case' : 'Import as new case'}
             </Button>
         </li>
     );
@@ -71,9 +79,9 @@ export default function FhirPage() {
                         <FhirBadge mode={mode} />
                     </div>
                     <p className="text-muted-foreground mt-1 text-sm">
-                        Reads one synthetic Patient and their ImagingStudy resources from the SIIM Hackathon FHIR server ({baseUrl}) and opens a new case. Each imported
-                        fact shows where it came from and whether the read was complete. Checklist answers still come from the patient and nursing — missing items are never
-                        assumed negative. FHIR administrative gender is not used as clinical sex.
+                        Reads one synthetic Patient and their ImagingStudy resources from the SIIM Hackathon FHIR server ({baseUrl}) and opens a new
+                        case. Each imported fact shows where it came from and whether the read was complete. Checklist answers still come from the
+                        patient and nursing — missing items are never assumed negative. FHIR administrative gender is not used as clinical sex.
                     </p>
                 </div>
 
@@ -85,10 +93,13 @@ export default function FhirPage() {
                             ))}
                         </ul>
                     )}
-                    {liveStatus === 'empty' && <p className="text-muted-foreground text-sm">The server answered, but returned no patients for this search.</p>}
+                    {liveStatus === 'empty' && (
+                        <p className="text-muted-foreground text-sm">The server answered, but returned no patients for this search.</p>
+                    )}
                     {(liveStatus === 'failed' || liveStatus === 'unavailable') && (
                         <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">
-                            The live server is not available ({reason}). Nothing below is presented as live data. You can still import a labeled offline fixture.
+                            The live server is not available ({reason}). Nothing below is presented as live data. You can still import a labeled
+                            offline fixture.
                         </p>
                     )}
                 </Panel>

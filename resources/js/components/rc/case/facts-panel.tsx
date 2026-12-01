@@ -27,7 +27,9 @@ function FactRow({ item, caseId, version, canEdit }: { item: FactItem; caseId: n
     const confirm = () => {
         if (!cur) return;
         setBusy(true);
-        submitFacts(caseId, version, [{ key: item.key, value: cur.value, supersedes_id: cur.id, note: 'Confirmed with patient' }], () => setBusy(false));
+        submitFacts(caseId, version, [{ key: item.key, value: cur.value, supersedes_id: cur.id, note: 'Confirmed with patient' }], () =>
+            setBusy(false),
+        );
     };
     const save = () => {
         setBusy(true);
@@ -50,7 +52,15 @@ function FactRow({ item, caseId, version, canEdit }: { item: FactItem; caseId: n
                         {item.required && !cur && <span className="ml-1 text-xs font-semibold text-amber-700">· not answered</span>}
                     </p>
                     <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-sm">
-                        <span className={cur?.value === 'unknown' ? 'font-semibold text-amber-800 dark:text-amber-300' : cur ? 'font-semibold' : 'text-muted-foreground'}>
+                        <span
+                            className={
+                                cur?.value === 'unknown'
+                                    ? 'font-semibold text-amber-800 dark:text-amber-300'
+                                    : cur
+                                      ? 'font-semibold'
+                                      : 'text-muted-foreground'
+                            }
+                        >
                             {formatValue(cur?.value ?? null, cur?.unit)}
                         </span>
                         {cur?.observedOn && <span className="text-muted-foreground text-xs">(collected {formatDate(cur.observedOn)})</span>}
@@ -64,15 +74,22 @@ function FactRow({ item, caseId, version, canEdit }: { item: FactItem; caseId: n
                     </div>
                     {cur && (
                         <p className="text-muted-foreground mt-0.5 text-xs">
-                            {cur.author ? `${cur.author.name} (${cur.author.role})` : cur.sourceDetail ?? 'System'}
-                            {cur.source === 'imported' && cur.author && cur.sourceDetail ? ` · Imported · ${cur.sourceDetail}` : ''} · {formatDateTime(cur.createdAt)}
+                            {cur.author ? `${cur.author.name} (${cur.author.role})` : (cur.sourceDetail ?? 'System')}
+                            {cur.source === 'imported' && cur.author && cur.sourceDetail ? ` · Imported · ${cur.sourceDetail}` : ''} ·{' '}
+                            {formatDateTime(cur.createdAt)}
                             {cur.note ? ` · “${cur.note}”` : ''}
                         </p>
                     )}
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
                     {item.history.length > 1 && (
-                        <Button variant="ghost" size="sm" onClick={() => setShowHistory((s) => !s)} aria-expanded={showHistory} aria-label={`History for ${item.label}`}>
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setShowHistory((s) => !s)}
+                            aria-expanded={showHistory}
+                            aria-label={`History for ${item.label}`}
+                        >
                             <History className="size-4" />
                         </Button>
                     )}
@@ -82,7 +99,12 @@ function FactRow({ item, caseId, version, canEdit }: { item: FactItem; caseId: n
                         </Button>
                     )}
                     {canEdit && mode === 'view' && (
-                        <Button size="sm" variant="ghost" onClick={() => setMode('correct')} aria-label={cur ? `Correct ${item.label}` : `Add ${item.label}`}>
+                        <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => setMode('correct')}
+                            aria-label={cur ? `Correct ${item.label}` : `Add ${item.label}`}
+                        >
                             {cur ? <Pencil className="size-3.5" /> : <Plus className="size-3.5" />}
                         </Button>
                     )}
@@ -95,8 +117,8 @@ function FactRow({ item, caseId, version, canEdit }: { item: FactItem; caseId: n
                         <li key={h.id} className={h.id === cur?.id ? 'font-medium' : 'text-muted-foreground'}>
                             {formatValue(h.value, h.unit)}
                             {h.observedOn ? ` · collected ${formatDate(h.observedOn)}` : ''}
-                            {h.enteredUnit && h.enteredUnit !== h.unit ? ` · entered as ${h.enteredValue} ${h.enteredUnit}` : ''} · <ProvenanceChip source={h.source} /> ·{' '}
-                            {h.author?.name ?? h.sourceDetail ?? 'System'} · v{h.caseVersion}
+                            {h.enteredUnit && h.enteredUnit !== h.unit ? ` · entered as ${h.enteredValue} ${h.enteredUnit}` : ''} ·{' '}
+                            <ProvenanceChip source={h.source} /> · {h.author?.name ?? h.sourceDetail ?? 'System'} · v{h.caseVersion}
                             {h.note ? ` · “${h.note}”` : ''}
                             {h.id !== cur?.id && ' (preserved, superseded)'}
                         </li>
@@ -106,7 +128,14 @@ function FactRow({ item, caseId, version, canEdit }: { item: FactItem; caseId: n
 
             {mode === 'correct' && (
                 <div className="bg-muted/40 mt-2 space-y-2 rounded-lg border p-3">
-                    {item.type === 'tri' && <TriChoice name={item.label} value={value || null} onChange={setValue} labels={{ yes: 'Yes', no: 'No', unknown: 'Unknown' }} />}
+                    {item.type === 'tri' && (
+                        <TriChoice
+                            name={item.label}
+                            value={value || null}
+                            onChange={setValue}
+                            labels={{ yes: 'Yes', no: 'No', unknown: 'Unknown' }}
+                        />
+                    )}
                     {item.type === 'choice' && (
                         <NativeSelect value={value} onChange={(e) => setValue(e.target.value)} aria-label={item.label}>
                             <option value="">Select…</option>
@@ -135,7 +164,13 @@ function FactRow({ item, caseId, version, canEdit }: { item: FactItem; caseId: n
                                 <FieldLabel htmlFor={`d-${item.key}`} hint="required">
                                     Collection date
                                 </FieldLabel>
-                                <Input id={`d-${item.key}`} type="date" value={observedOn} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setObservedOn(e.target.value)} />
+                                <Input
+                                    id={`d-${item.key}`}
+                                    type="date"
+                                    value={observedOn}
+                                    max={new Date().toISOString().slice(0, 10)}
+                                    onChange={(e) => setObservedOn(e.target.value)}
+                                />
                             </div>
                         </div>
                     )}
@@ -143,7 +178,12 @@ function FactRow({ item, caseId, version, canEdit }: { item: FactItem; caseId: n
                         <FieldLabel htmlFor={`n-${item.key}`} hint="source / reason (original stays on record)">
                             Note
                         </FieldLabel>
-                        <Input id={`n-${item.key}`} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Confirmed with patient; outside lab report" />
+                        <Input
+                            id={`n-${item.key}`}
+                            value={note}
+                            onChange={(e) => setNote(e.target.value)}
+                            placeholder="e.g. Confirmed with patient; outside lab report"
+                        />
                     </div>
                     <div className="flex gap-2">
                         <Button size="sm" onClick={save} disabled={busy || value === '' || (item.type === 'lab' && !observedOn)}>
@@ -159,7 +199,19 @@ function FactRow({ item, caseId, version, canEdit }: { item: FactItem; caseId: n
     );
 }
 
-export function FactsPanel({ facts, caseId, version, canEdit, egfr }: { facts: FactItem[]; caseId: number; version: number; canEdit: boolean; egfr: Egfr }) {
+export function FactsPanel({
+    facts,
+    caseId,
+    version,
+    canEdit,
+    egfr,
+}: {
+    facts: FactItem[];
+    caseId: number;
+    version: number;
+    canEdit: boolean;
+    egfr: Egfr;
+}) {
     const groups = facts.reduce<Record<string, FactItem[]>>((acc, f) => ((acc[f.group] ??= []).push(f), acc), {});
     const [open, setOpen] = useState<Record<string, boolean>>({});
 

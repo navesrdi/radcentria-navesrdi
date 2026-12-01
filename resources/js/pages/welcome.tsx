@@ -119,7 +119,10 @@ export default function Welcome() {
 
                 <main className="mx-auto max-w-6xl px-4 sm:px-6">
                     {demoMode && institutions.length > 0 && (
-                        <section aria-labelledby="demo-heading" className="-mt-8 rounded-xl border bg-white p-4 shadow-sm sm:p-6 lg:p-8 dark:bg-neutral-900">
+                        <section
+                            aria-labelledby="demo-heading"
+                            className="-mt-8 rounded-xl border bg-white p-4 shadow-sm sm:p-6 lg:p-8 dark:bg-neutral-900"
+                        >
                             <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
                                 <div>
                                     <h2 id="demo-heading" className="text-xl font-semibold">
@@ -129,16 +132,20 @@ export default function Welcome() {
                                         One click, no sign-up. Each role sees only what it is allowed to see; permissions are enforced on the server.
                                     </p>
                                     <p className="text-muted-foreground mt-1 text-sm">
-                                        <strong className="text-foreground">Suggested path:</strong> start a fresh sandbox case (you become the patient) → complete pre-screening →
-                                        come back here and enter as your sandbox Nurse → Technologist → Radiologist. Each opens your sandbox case directly. The shared
-                                        team below works on the seeded example cases.
+                                        <strong className="text-foreground">Suggested path:</strong> start a fresh sandbox case (you become the
+                                        patient) → complete pre-screening → come back here and enter as your sandbox Nurse → Technologist →
+                                        Radiologist. Each opens your sandbox case directly. The shared team below works on the seeded example cases.
                                     </p>
                                 </div>
                             </div>
                             {sandbox && (
-                                <div id="sandbox-team" className="mt-4 rounded-lg border border-teal-300 bg-teal-50/60 p-4 dark:border-teal-800 dark:bg-teal-950/40">
+                                <div
+                                    id="sandbox-team"
+                                    className="mt-4 rounded-lg border border-teal-300 bg-teal-50/60 p-4 dark:border-teal-800 dark:bg-teal-950/40"
+                                >
                                     <p className="flex items-center gap-1.5 text-sm font-semibold text-teal-950 dark:text-teal-50">
-                                        <FlaskConical className="size-4" aria-hidden /> Your private sandbox · {sandbox.institution} · case {sandbox.reference}
+                                        <FlaskConical className="size-4" aria-hidden /> Your private sandbox · {sandbox.institution} · case{' '}
+                                        {sandbox.reference}
                                     </p>
                                     <p className="mt-1 text-sm text-teal-950/80 dark:text-teal-50/80">
                                         These synthetic identities exist only for you. Other visitors cannot see your case or enter as your team.
@@ -157,9 +164,12 @@ export default function Welcome() {
                                                     >
                                                         <Icon className="size-4 shrink-0 text-teal-800 dark:text-teal-300" aria-hidden="true" />
                                                         <span className="min-w-0 flex-1 truncate">
-                                                            <span className="font-medium">{u.roleLabel}</span> <span className="text-muted-foreground">· {u.name}</span>
+                                                            <span className="font-medium">{u.roleLabel}</span>{' '}
+                                                            <span className="text-muted-foreground">· {u.name}</span>
                                                         </span>
-                                                        <span className="text-xs font-medium text-teal-800 dark:text-teal-300">{entering === u.id ? 'Entering…' : 'Enter'}</span>
+                                                        <span className="text-xs font-medium text-teal-800 dark:text-teal-300">
+                                                            {entering === u.id ? 'Entering…' : 'Enter'}
+                                                        </span>
                                                     </button>
                                                 </li>
                                             );
@@ -169,8 +179,8 @@ export default function Welcome() {
                             )}
 
                             <p className="text-muted-foreground mt-4 text-xs">
-                                Illustrative workflow examples — not claims that every institution in either country follows the same process. Both run on the same
-                                code; an admin can switch the preset and toggles.
+                                Illustrative workflow examples — not claims that every institution in either country follows the same process. Both
+                                run on the same code; an admin can switch the preset and toggles.
                             </p>
                             <div className="mt-3 grid gap-6 lg:grid-cols-2">
                                 {institutions.map((inst) => (
@@ -213,13 +223,17 @@ export default function Welcome() {
                                                             </span>
                                                             <span className="min-w-0 flex-1">
                                                                 <span className="block text-sm font-medium">
-                                                                    {u.roleLabel} <span className="text-muted-foreground font-normal">· {u.name}</span>
+                                                                    {u.roleLabel}{' '}
+                                                                    <span className="text-muted-foreground font-normal">· {u.name}</span>
                                                                 </span>
                                                                 <span className="text-muted-foreground block truncate text-xs">{meta.blurb}</span>
                                                             </span>
                                                             <span className="text-brand-teal flex shrink-0 items-center gap-1 text-xs font-medium">
                                                                 {entering === u.id ? 'Entering…' : 'Enter'}
-                                                                <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                                                                <ArrowRight
+                                                                    className="size-3.5 transition-transform group-hover:translate-x-0.5"
+                                                                    aria-hidden="true"
+                                                                />
                                                             </span>
                                                         </button>
                                                     </li>
@@ -249,7 +263,12 @@ export default function Welcome() {
                             Brazilian Wave · RSNA 2026 Vibe Coding Hackathon. Research/demo prototype with synthetic data. Not a medical device; not
                             clinically validated. Not affiliated with or endorsed by RSNA.
                         </p>
-                        <a href={repositoryUrl} className="hover:text-foreground shrink-0 underline-offset-2 hover:underline" target="_blank" rel="noopener noreferrer">
+                        <a
+                            href={repositoryUrl}
+                            className="hover:text-foreground shrink-0 underline-offset-2 hover:underline"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                        >
                             Repository &amp; README
                         </a>
                     </div>

@@ -118,7 +118,11 @@ export default function CasePage() {
         </Panel>
     );
     const evidencePanel = (
-        <Panel title="Supporting evidence" id="evidence-h" actions={<span className="text-muted-foreground text-xs">Suggested by the rules — not yet reviewed</span>}>
+        <Panel
+            title="Supporting evidence"
+            id="evidence-h"
+            actions={<span className="text-muted-foreground text-xs">Suggested by the rules — not yet reviewed</span>}
+        >
             <div className="space-y-2">
                 {p.evidence.filter((e) => e.relevant).length === 0 && (
                     <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
@@ -147,7 +151,11 @@ export default function CasePage() {
         />
     );
     const timelinePanel = (
-        <Panel title="Timeline (audit)" id="timeline-h" actions={<span className="text-muted-foreground text-xs">Field names only — no medical payload</span>}>
+        <Panel
+            title="Timeline (audit)"
+            id="timeline-h"
+            actions={<span className="text-muted-foreground text-xs">Field names only — no medical payload</span>}
+        >
             <Timeline events={p.timeline} />
         </Panel>
     );
@@ -202,13 +210,22 @@ export default function CasePage() {
                         <p className="text-muted-foreground mt-2 flex items-center gap-1.5 text-xs">
                             <QrCode className="size-3.5" aria-hidden />
                             Imaging Passport issued {formatDateTime(p.passport.issuedAt)}
-                            {p.passport.redeemedAt ? ` · redeemed ${formatDateTime(p.passport.redeemedAt)}` : p.passport.revoked ? ' · revoked' : p.passport.expired ? ' · expired' : ' · not yet redeemed'}
+                            {p.passport.redeemedAt
+                                ? ` · redeemed ${formatDateTime(p.passport.redeemedAt)}`
+                                : p.passport.revoked
+                                  ? ' · revoked'
+                                  : p.passport.expired
+                                    ? ' · expired'
+                                    : ' · not yet redeemed'}
                         </p>
                     )}
                 </header>
 
                 {p.urgent.active && (
-                    <div role="alert" className="flex items-start gap-3 rounded-lg border-2 border-red-600 bg-red-50 p-3 text-red-950 dark:bg-red-950 dark:text-red-50">
+                    <div
+                        role="alert"
+                        className="flex items-start gap-3 rounded-lg border-2 border-red-600 bg-red-50 p-3 text-red-950 dark:bg-red-950 dark:text-red-50"
+                    >
                         <Siren className="mt-0.5 size-5 shrink-0" aria-hidden />
                         <div className="text-sm">
                             <p className="font-bold">Active urgent alert — routine progression is blocked</p>
@@ -230,9 +247,13 @@ export default function CasePage() {
                 )}
 
                 {stale && (
-                    <div role="alert" className="rounded-lg border-2 border-amber-500 bg-amber-50 p-3 text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-50">
+                    <div
+                        role="alert"
+                        className="rounded-lg border-2 border-amber-500 bg-amber-50 p-3 text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-50"
+                    >
                         <p className="flex items-center gap-2 font-semibold">
-                            <RefreshCw className="size-4" aria-hidden /> This case changed while you were working (v{baseVersion} → v{c.version}). Review before acting.
+                            <RefreshCw className="size-4" aria-hidden /> This case changed while you were working (v{baseVersion} → v{c.version}).
+                            Review before acting.
                         </p>
                         <ul className="mt-1 ml-6 list-disc">
                             {foreign.map((e) => (
@@ -249,8 +270,14 @@ export default function CasePage() {
                                 </li>
                             ))}
                         </ul>
-                        <p className="mt-1 text-xs">Your actions are paused so a decision is never submitted against information you have not seen.</p>
-                        <button type="button" className="mt-2 rounded-md border border-amber-600 bg-white px-3 py-1 text-xs font-semibold text-amber-950 dark:bg-neutral-900 dark:text-amber-50" onClick={() => setBaseVersion(c.version)}>
+                        <p className="mt-1 text-xs">
+                            Your actions are paused so a decision is never submitted against information you have not seen.
+                        </p>
+                        <button
+                            type="button"
+                            className="mt-2 rounded-md border border-amber-600 bg-white px-3 py-1 text-xs font-semibold text-amber-950 dark:bg-neutral-900 dark:text-amber-50"
+                            onClick={() => setBaseVersion(c.version)}
+                        >
                             I have reviewed these changes
                         </button>
                     </div>

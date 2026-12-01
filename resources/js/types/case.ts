@@ -181,7 +181,10 @@ export interface EscalationItem {
     status: string;
     createdBy: string;
     caseVersion: number;
-    snapshot: { screening?: { status: string; findings: Finding[] }; facts?: { key: string; label: string; value: string; unit: string | null; source: string }[] };
+    snapshot: {
+        screening?: { status: string; findings: Finding[] };
+        facts?: { key: string; label: string; value: string; unit: string | null; source: string }[];
+    };
     agentRunId: number | null;
     createdAt: string | null;
 }

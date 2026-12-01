@@ -17,7 +17,19 @@ interface Props {
     [key: string]: unknown;
 }
 
-function Section({ title, items, canEdit, canAcknowledge, empty }: { title: string; items: FollowupItemView[]; canEdit: boolean; canAcknowledge: boolean; empty: string }) {
+function Section({
+    title,
+    items,
+    canEdit,
+    canAcknowledge,
+    empty,
+}: {
+    title: string;
+    items: FollowupItemView[];
+    canEdit: boolean;
+    canAcknowledge: boolean;
+    empty: string;
+}) {
     return (
         <Panel title={`${title} (${items.length})`} id={title.replace(/\W+/g, '-').toLowerCase()}>
             {items.length === 0 ? (
@@ -46,8 +58,9 @@ export default function AfterSignDashboard() {
                 <div>
                     <h1 className="text-xl font-semibold">AfterSign — closing the imaging care loop</h1>
                     <p className="text-muted-foreground text-sm">
-                        From the signed report to an acknowledged, tracked follow-up. Drafts come from the AI or deterministic rules and always quote the report; a clinician
-                        approves every communication. Nothing leaves the platform: the referring physician is simulated by the labeled demo inbox below.
+                        From the signed report to an acknowledged, tracked follow-up. Drafts come from the AI or deterministic rules and always quote
+                        the report; a clinician approves every communication. Nothing leaves the platform: the referring physician is simulated by the
+                        labeled demo inbox below.
                     </p>
                 </div>
 
@@ -68,7 +81,13 @@ export default function AfterSignDashboard() {
                 </dl>
 
                 {p.amendmentFlags.length > 0 && (
-                    <Section title="Amended after communication — review" items={p.amendmentFlags} canEdit={isRad} canAcknowledge={p.canAcknowledge} empty="" />
+                    <Section
+                        title="Amended after communication — review"
+                        items={p.amendmentFlags}
+                        canEdit={isRad}
+                        canAcknowledge={p.canAcknowledge}
+                        empty=""
+                    />
                 )}
 
                 <Panel title={`Reports awaiting signature (${p.reportsPending.length})`} id="reports-pending">
@@ -86,10 +105,34 @@ export default function AfterSignDashboard() {
                         </ul>
                     )}
                 </Panel>
-                <Section title="Recommendations awaiting approval" items={p.awaitingApproval} canEdit={isRad} canAcknowledge={p.canAcknowledge} empty="Nothing to review." />
-                <Section title="Approved, not yet sent" items={p.readyToSend} canEdit={isRad} canAcknowledge={p.canAcknowledge} empty="Nothing waiting to be sent." />
-                <Section title="Communicated, awaiting acknowledgment" items={p.awaitingAck} canEdit={isRad} canAcknowledge={p.canAcknowledge} empty="No unacknowledged communications." />
-                <Section title="Follow-up responsibilities" items={p.followUpPending} canEdit={isRad} canAcknowledge={p.canAcknowledge} empty="No pending follow-up." />
+                <Section
+                    title="Recommendations awaiting approval"
+                    items={p.awaitingApproval}
+                    canEdit={isRad}
+                    canAcknowledge={p.canAcknowledge}
+                    empty="Nothing to review."
+                />
+                <Section
+                    title="Approved, not yet sent"
+                    items={p.readyToSend}
+                    canEdit={isRad}
+                    canAcknowledge={p.canAcknowledge}
+                    empty="Nothing waiting to be sent."
+                />
+                <Section
+                    title="Communicated, awaiting acknowledgment"
+                    items={p.awaitingAck}
+                    canEdit={isRad}
+                    canAcknowledge={p.canAcknowledge}
+                    empty="No unacknowledged communications."
+                />
+                <Section
+                    title="Follow-up responsibilities"
+                    items={p.followUpPending}
+                    canEdit={isRad}
+                    canAcknowledge={p.canAcknowledge}
+                    empty="No pending follow-up."
+                />
 
                 <Panel
                     title="Demo inbox — referring physician (simulated)"

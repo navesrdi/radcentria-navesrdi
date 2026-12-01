@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-11-30 ~22:45 BRT_
+_Last updated: 2026-12-01 BRT (final implementation sprint)_
 
 > Plan change (team, Mon ~17:30): build Phases 1–3 locally without waiting for deploys or checkpoints. Deploy steps live in [DEPLOY.md](DEPLOY.md); clinical review is batched in [REVIEW.md](REVIEW.md).
 
@@ -14,8 +14,10 @@ _Last updated: 2026-11-30 ~22:45 BRT_
   - Judge guide panel (P1), `docs/DEMO.md` 2–3 min script, README with architecture, safety design, limitations and real results.
   - Tests: **78 passed** (470 assertions).
 
+- **Final implementation sprint (Dec 1)**, tracked in [SPRINT.md](SPRINT.md): Block 1 (no web reset, sandbox isolation), Block 2 (central clinical guard, urgency, labs, concurrency, agent output, FHIR integrity, draft labeling), Block 3 (judge experience, accessibility, worklist priority, WAL), Block 4 (AfterSign Lite), Block 5 (validation, docs). Pest **136/136**; E2E PASS/PASS (offline AI, isolated DB). **Committed locally; not pushed, not deployed.**
+
 ## In progress
-- Waiting on the team: deploy the latest `main` (`deploy.sh` only — no new migrations), optional `SIIM_API_KEY`, clinical review (REVIEW.md), backup recording.
+- Waiting on the team: push + deploy the sprint ([DEPLOY.md §0](DEPLOY.md)), `SIIM_API_KEY` for the live FHIR test, clinical review (REVIEW.md, now with sections E–F), backup recording, optional paid live-AI re-check.
 
 ## Blockers
 - None.

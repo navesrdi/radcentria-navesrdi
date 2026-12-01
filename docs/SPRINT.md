@@ -60,7 +60,70 @@ Not verified: a live (paid) Claude call for report extraction — covered only w
 
 ## Block 5 — Final readiness
 
-⏳
+### 5.1 Scenario validation
+
+| # | Scenario | Result | How |
+|---|---|---|---|
+| 1 | Patient preparation and Imaging Passport | ✅ | E2E both presets; passport tests |
+| 2 | Nurse verification and fact correction | ✅ | E2E; `ClinicalIntegrityTest` (date/unit preservation, supersession) |
+| 3 | Routine CT protocol workflow | ✅ | `HeroJourneyTest` B; seeded `aftersign_example` goes through the real engine |
+| 4 | Contrast exception and radiologist escalation | ✅ | E2E SP; tests |
+| 5 | MRI safety exception | ⛔ not implemented | No MRI orders, protocols or MR rule set exist; documented as a limitation and P1 backlog |
+| 6 | Multimodality technical guidance | ⛔ not implemented | Assistant abstains on acquisition parameters (test J); documented |
+| 7 | FHIR import with provenance and failure handling | ✅ (mocked) | `SiimFhirTest` (live mocked; failed/empty/partial; no substitution). Live server pending `SIIM_API_KEY` |
+| 8 | Explicit patient urgency escalation | ✅ | `ClinicalIntegrityTest` (button, quota bypass, past vs current, staff resolution) |
+| 9 | Both institutional presets | ✅ | E2E PASS/PASS |
+| 10 | AfterSign communication workflow | ✅ | `AfterSignTest`; E2E SP full loop |
+
+Synthetic data only: seeds, fixtures and reports are synthetic and labeled; no external messaging.
+
+### 5.2 Resilience
+- E2E run with the AI **offline** (no key) and SIIM offline: every journey passes in the labeled offline modes.
+- AI errors fall back to the offline mode (test); AfterSign falls back to deterministic rules (test); FHIR failures never import fake "live" data (tests).
+
+### 5.4 Final checks (2026-12-01)
+
+| Check | Result |
+|---|---|
+| Pest | 136 passed, 931 assertions |
+| E2E both presets (isolated DB, offline AI) | PASS / PASS |
+| TypeScript (`npx tsc --noEmit`) | 0 errors |
+| ESLint | clean |
+| Production build | OK |
+| UI check | 13/13 |
+| Responsive / accessibility | 5/5 |
+| Live AI re-check | not run (paid; needs explicit approval) |
+| Production smoke | not applicable (not deployed) |
+
+## Backlog for the next sprint
+
+### P0
+- **Sandbox-scoped admin toggles**: today a visitor using the demo admin changes routing for the whole institution.
+- Passport redemption via **POST** (avoid consumption on GET/prefetch).
+- **Atomic AI budget** counters (cache increment with a lock, or a DB counter).
+- Revoke existing demo sessions when `DEMO_MODE` is turned off (session version stamp).
+- Clinical review of everything in `docs/REVIEW.md` (rules, unknown-answer policy, urgency roles, AfterSign wording).
+- Live checks: `SIIM_API_KEY` import, and a paid live-AI run of `live-ai-check.mjs` plus one AfterSign extraction.
+
+### P1
+- MRI safety screening (implant/device questions, MR-conditional workflow) as a second rule set, using the same guard.
+- Multimodality protocol library (MR, US) with order/protocol compatibility already in `ExamCatalog`.
+- Global SIIM request coordination (a cross-worker in-flight counter).
+- Deployment rollback script (tag previous release; `migrate:rollback` steps).
+- AfterSign: per-institution release policy setting; overdue notifications inside the platform.
+- E2E coverage for the urgent button and for the concurrency banner.
+
+### P2
+- Portuguese UI for the Brazil-style example.
+- Structured report templates; FHIR DiagnosticReport import.
+- Evidence catalog review workflow (REVIEWED status with reviewer and date).
+
+## Handoff for the next independent audit
+
+- Start with `app/Domain/Workflow/ClinicalGuard.php` and `WorkflowEngine::guard()` (every permissive transition), `app/Domain/Cases/CaseAccess.php` (tenant + sandbox), `app/Domain/Safety/UrgencyService.php`, `app/Domain/Agent/AgentRunner::finalize()`, `app/Domain/Fhir/FhirImporter.php`, `app/Domain/AfterSign/*`.
+- Tests by area: `tests/Feature/Security/SandboxIsolationTest.php`, `tests/Feature/Workflow/ClinicalIntegrityTest.php`, `tests/Feature/Agent/AgentIntegrityTest.php`, `tests/Feature/Fhir/SiimFhirTest.php`, `tests/Feature/AfterSign/AfterSignTest.php`, `tests/Feature/Demo/JudgeExperienceTest.php`.
+- Decisions D33–D51 in `docs/DECISIONS.md`; open clinical questions in `docs/REVIEW.md` §E–F.
+- Commits: `2cda482` (B1), `7d76f95` (B2), `3f82b90` (B3), `5974bf4` (B4), plus the final docs commit (B5).
 
 ## How tests are run in this sprint
 

@@ -50,17 +50,34 @@ function Rows({ rows, emptyText, sandboxCaseId }: { rows: WorklistRow[]; emptyTe
             <table className="w-full text-sm">
                 <thead className="bg-muted/60 text-muted-foreground text-left text-xs">
                     <tr>
-                        <th scope="col" className="px-3 py-2 font-medium">Patient (synthetic)</th>
-                        <th scope="col" className="hidden px-3 py-2 font-medium md:table-cell">Exam</th>
-                        <th scope="col" className="px-3 py-2 font-medium">Step</th>
-                        <th scope="col" className="hidden px-3 py-2 font-medium lg:table-cell">Screening</th>
-                        <th scope="col" className="hidden px-3 py-2 font-medium xl:table-cell">Updated</th>
-                        <th scope="col" className="px-3 py-2"><span className="sr-only">Open</span></th>
+                        <th scope="col" className="px-3 py-2 font-medium">
+                            Patient (synthetic)
+                        </th>
+                        <th scope="col" className="hidden px-3 py-2 font-medium md:table-cell">
+                            Exam
+                        </th>
+                        <th scope="col" className="px-3 py-2 font-medium">
+                            Step
+                        </th>
+                        <th scope="col" className="hidden px-3 py-2 font-medium lg:table-cell">
+                            Screening
+                        </th>
+                        <th scope="col" className="hidden px-3 py-2 font-medium xl:table-cell">
+                            Updated
+                        </th>
+                        <th scope="col" className="px-3 py-2">
+                            <span className="sr-only">Open</span>
+                        </th>
                     </tr>
                 </thead>
                 <tbody className="divide-y">
                     {rows.map((r) => (
-                        <tr key={r.id} className={r.priority === 0 ? 'bg-red-50 dark:bg-red-950/40' : r.id === sandboxCaseId ? 'bg-teal-50/60 dark:bg-teal-950/40' : ''}>
+                        <tr
+                            key={r.id}
+                            className={
+                                r.priority === 0 ? 'bg-red-50 dark:bg-red-950/40' : r.id === sandboxCaseId ? 'bg-teal-50/60 dark:bg-teal-950/40' : ''
+                            }
+                        >
                             <td className="px-3 py-2.5">
                                 <div className="font-medium">
                                     {r.patient}{' '}

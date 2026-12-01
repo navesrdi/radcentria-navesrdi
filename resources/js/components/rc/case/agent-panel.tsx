@@ -9,7 +9,11 @@ import { AlertTriangle, Bot, Send, ShieldAlert, UserRound } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 const suggestions: Record<string, string[]> = {
-    technologist: ['Is this patient cleared for the CT-AP-IV protocol?', 'What is unknown or conflicting in this case?', 'What kVp should I use on our scanner?'],
+    technologist: [
+        'Is this patient cleared for the CT-AP-IV protocol?',
+        'What is unknown or conflicting in this case?',
+        'What kVp should I use on our scanner?',
+    ],
     nurse: ['What still needs verification before routing?', 'Summarize the prior reaction history.'],
     radiologist: ['Summarize the context, unknowns and sources for my review.', 'What changed since intake?'],
 };
@@ -28,9 +32,7 @@ export function FinalAnswer({ final, evidence, mode }: { final: AgentFinal; evid
             </div>
             {final.deterministic && (
                 <div className="rounded-md border bg-neutral-50 p-2 text-xs dark:bg-neutral-800/60">
-                    <p className="font-semibold">
-                        From the rules engine (deterministic, not AI) · case v{final.deterministic.caseVersion}
-                    </p>
+                    <p className="font-semibold">From the rules engine (deterministic, not AI) · case v{final.deterministic.caseVersion}</p>
                     <p className="mt-0.5 flex items-center gap-1.5">
                         Screening: <ScreeningPill status={final.deterministic.screeningStatus} />
                     </p>
@@ -43,9 +45,15 @@ export function FinalAnswer({ final, evidence, mode }: { final: AgentFinal; evid
                     )}
                 </div>
             )}
-            {!final.deterministic && final.screeningStatus && final.screeningStatus !== 'NOT_EVALUATED' && <ScreeningPill status={final.screeningStatus} />}
+            {!final.deterministic && final.screeningStatus && final.screeningStatus !== 'NOT_EVALUATED' && (
+                <ScreeningPill status={final.screeningStatus} />
+            )}
             <div>
-                {final.deterministic && <p className="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">AI-generated explanation — not a clinical decision</p>}
+                {final.deterministic && (
+                    <p className="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">
+                        AI-generated explanation — not a clinical decision
+                    </p>
+                )}
                 <p className="whitespace-pre-line">{final.answer}</p>
             </div>
             {!!final.relevantCaseFacts?.length && (
@@ -90,7 +98,8 @@ export function FinalAnswer({ final, evidence, mode }: { final: AgentFinal; evid
             )}
             {!!final.removedReferences && (
                 <p className="flex items-center gap-1 text-xs font-medium text-amber-800">
-                    <AlertTriangle className="size-3.5" aria-hidden /> {final.removedReferences} unverified reference(s) removed (not retrieved in this run or not in the curated catalog).
+                    <AlertTriangle className="size-3.5" aria-hidden /> {final.removedReferences} unverified reference(s) removed (not retrieved in
+                    this run or not in the curated catalog).
                 </p>
             )}
             {!!final.limitations?.length && <p className="text-muted-foreground text-xs">Limitations: {final.limitations.join(' ')}</p>}
@@ -164,7 +173,9 @@ export function AgentPanel({ caseId, role, messages, evidence, canDraftEscalatio
         >
             <div className="space-y-3">
                 {messages.length === 0 && !pending && (
-                    <p className="text-muted-foreground text-sm">Ask a question about this case. Answers use only this case, the approved protocol library and the curated evidence catalog.</p>
+                    <p className="text-muted-foreground text-sm">
+                        Ask a question about this case. Answers use only this case, the approved protocol library and the curated evidence catalog.
+                    </p>
                 )}
                 <ol className="space-y-3">
                     {messages.map((m) => (
@@ -177,7 +188,11 @@ export function AgentPanel({ caseId, role, messages, evidence, canDraftEscalatio
                             ) : (
                                 <div className="space-y-2 rounded-lg border p-3">
                                     {m.payload?.trace && <AgentTrace steps={m.payload.trace as TraceStep[]} />}
-                                    {m.payload ? <FinalAnswer final={m.payload} evidence={evidence} mode={m.payload.mode} /> : <p className="text-sm">{m.body}</p>}
+                                    {m.payload ? (
+                                        <FinalAnswer final={m.payload} evidence={evidence} mode={m.payload.mode} />
+                                    ) : (
+                                        <p className="text-sm">{m.body}</p>
+                                    )}
                                 </div>
                             )}
                         </li>
@@ -196,7 +211,13 @@ export function AgentPanel({ caseId, role, messages, evidence, canDraftEscalatio
                 )}
                 <div className="flex flex-wrap gap-1.5">
                     {(suggestions[role] ?? []).map((s) => (
-                        <button key={s} type="button" disabled={busy} onClick={() => ask(s)} className="rounded-full border px-2.5 py-1 text-xs hover:bg-neutral-50 disabled:opacity-50 dark:hover:bg-neutral-800">
+                        <button
+                            key={s}
+                            type="button"
+                            disabled={busy}
+                            onClick={() => ask(s)}
+                            className="rounded-full border px-2.5 py-1 text-xs hover:bg-neutral-50 disabled:opacity-50 dark:hover:bg-neutral-800"
+                        >
                             {s}
                         </button>
                     ))}

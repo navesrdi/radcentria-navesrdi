@@ -23,7 +23,18 @@ interface Question {
 }
 
 interface Props {
-    case: { id: number; reference: string; examName: string; scheduledAt: string | null; institution: string; state: string; stateLabel: string; version: number; contrast: string; patientName: string };
+    case: {
+        id: number;
+        reference: string;
+        examName: string;
+        scheduledAt: string | null;
+        institution: string;
+        state: string;
+        stateLabel: string;
+        version: number;
+        contrast: string;
+        patientName: string;
+    };
     canEdit: boolean;
     questions: Question[];
     drafts: { id: number; key: string; label: string; value: string }[];
@@ -35,7 +46,16 @@ interface Props {
     aftersign: {
         reportStatus: 'pending' | 'in_progress' | 'signed_not_released' | 'available';
         report: { version: number; status: string; body: string; releasedAt: string | null; newerVersionPending: boolean } | null;
-        nextSteps: { id: number; kindLabel: string; message: string; communicatedAt: string | null; acknowledgedAt: string | null; dueDate: string | null; resolved: boolean; amended: boolean }[];
+        nextSteps: {
+            id: number;
+            kindLabel: string;
+            message: string;
+            communicatedAt: string | null;
+            acknowledgedAt: string | null;
+            dueDate: string | null;
+            resolved: boolean;
+            amended: boolean;
+        }[];
     } | null;
     messages: ChatMessage[];
     passport: { status: string; code: string | null; expiresAt: string | null; qrSvg: string | null } | null;
@@ -70,7 +90,13 @@ function PatientChat({ caseId, messages, onDone }: { caseId: number; messages: C
             <ol className="max-h-96 space-y-2 overflow-auto" aria-live="polite">
                 {messages.map((m) => (
                     <li key={m.id} className={m.author === 'user' ? 'flex justify-end' : 'flex'}>
-                        <div className={m.author === 'user' ? 'bg-brand-navy max-w-[85%] rounded-2xl rounded-br-sm px-3 py-2 text-sm text-white' : 'max-w-[90%] rounded-2xl rounded-bl-sm bg-neutral-100 px-3 py-2 text-sm dark:bg-neutral-800'}>
+                        <div
+                            className={
+                                m.author === 'user'
+                                    ? 'bg-brand-navy max-w-[85%] rounded-2xl rounded-br-sm px-3 py-2 text-sm text-white'
+                                    : 'max-w-[90%] rounded-2xl rounded-bl-sm bg-neutral-100 px-3 py-2 text-sm dark:bg-neutral-800'
+                            }
+                        >
                             {m.author === 'agent' && m.payload?.mode && (
                                 <div className="mb-1">
                                     <ModeBadge mode={m.payload.mode} />
@@ -112,7 +138,14 @@ function PatientChat({ caseId, messages, onDone }: { caseId: number; messages: C
                     send(input);
                 }}
             >
-                <Textarea rows={2} value={input} onChange={(e) => setInput(e.target.value)} placeholder="Type your answer or a question…" aria-label="Message to the assistant" maxLength={1000} />
+                <Textarea
+                    rows={2}
+                    value={input}
+                    onChange={(e) => setInput(e.target.value)}
+                    placeholder="Type your answer or a question…"
+                    aria-label="Message to the assistant"
+                    maxLength={1000}
+                />
                 <Button type="submit" disabled={busy || !input.trim()} aria-label="Send" className="h-11">
                     <Send className="size-4" />
                 </Button>
@@ -138,7 +171,11 @@ export default function PatientCase() {
 
     const save = (key: string, value: string) => {
         setSaving(key);
-        router.post(route('patient.intake', c.id), { version: c.version, items: [{ key, value }] }, { preserveScroll: true, onFinish: () => setSaving(null) });
+        router.post(
+            route('patient.intake', c.id),
+            { version: c.version, items: [{ key, value }] },
+            { preserveScroll: true, onFinish: () => setSaving(null) },
+        );
     };
 
     return (
@@ -168,8 +205,8 @@ export default function PatientCase() {
                             <Bot className="size-5 text-teal-700" aria-hidden /> Pre-screening assistant
                         </h2>
                         <p className="text-muted-foreground mb-3 text-sm">
-                            Chat in your own words — your answers fill in the checklist below. You can also answer the checklist directly. The assistant cannot clear you for
-                            the exam; your care team reviews everything.
+                            Chat in your own words — your answers fill in the checklist below. You can also answer the checklist directly. The
+                            assistant cannot clear you for the exam; your care team reviews everything.
                         </p>
                         <PatientChat caseId={c.id} messages={p.messages} onDone={reload} />
                     </section>
@@ -181,7 +218,10 @@ export default function PatientCase() {
                             </h2>
                             <ul className="mt-2 space-y-2">
                                 {p.drafts.map((d) => (
-                                    <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white p-2 text-sm dark:bg-neutral-900">
+                                    <li
+                                        key={d.id}
+                                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white p-2 text-sm dark:bg-neutral-900"
+                                    >
                                         <span>
                                             <span className="font-medium">{d.label}:</span> {formatValue(d.value)}
                                         </span>
@@ -235,7 +275,9 @@ export default function PatientCase() {
                         <Button
                             className="mt-3 h-11 w-full text-base"
                             disabled={answered < required}
-                            onClick={() => router.post(route('cases.action', [c.id, 'submit_intake']), { version: c.version }, { preserveScroll: true })}
+                            onClick={() =>
+                                router.post(route('cases.action', [c.id, 'submit_intake']), { version: c.version }, { preserveScroll: true })
+                            }
                         >
                             <CheckCircle2 className="size-5" /> Submit pre-screening
                         </Button>
@@ -244,18 +286,32 @@ export default function PatientCase() {
             ) : (
                 <>
                     {p.passport && (
-                        <section className="rounded-xl border-2 border-teal-500 bg-white p-4 text-center dark:bg-neutral-900" aria-labelledby="passport-h">
+                        <section
+                            className="rounded-xl border-2 border-teal-500 bg-white p-4 text-center dark:bg-neutral-900"
+                            aria-labelledby="passport-h"
+                        >
                             <h2 id="passport-h" className="flex items-center justify-center gap-1.5 text-base font-semibold">
                                 <QrCode className="size-5" aria-hidden /> Your Imaging Passport
                             </h2>
-                            <p className="text-muted-foreground mt-1 text-sm">Show this at the front desk. It contains no personal or medical information.</p>
+                            <p className="text-muted-foreground mt-1 text-sm">
+                                Show this at the front desk. It contains no personal or medical information.
+                            </p>
                             {p.passport.status === 'active' && p.passport.qrSvg ? (
                                 <>
-                                    <div className="mx-auto mt-3 w-56 rounded-lg bg-white p-2" role="img" aria-label="Imaging Passport QR code" dangerouslySetInnerHTML={{ __html: p.passport.qrSvg }} />
+                                    <div
+                                        className="mx-auto mt-3 w-56 rounded-lg bg-white p-2"
+                                        role="img"
+                                        aria-label="Imaging Passport QR code"
+                                        dangerouslySetInnerHTML={{ __html: p.passport.qrSvg }}
+                                    />
                                     <p className="mt-2 font-mono text-lg font-bold tracking-wider">{p.passport.code}</p>
                                     <p className="text-muted-foreground text-xs">Manual code · expires {formatDateTime(p.passport.expiresAt)}</p>
                                     <div className="mt-3 flex justify-center gap-2">
-                                        <Button size="sm" variant="outline" onClick={() => router.delete(route('patient.passport.revoke', c.id), { preserveScroll: true })}>
+                                        <Button
+                                            size="sm"
+                                            variant="outline"
+                                            onClick={() => router.delete(route('patient.passport.revoke', c.id), { preserveScroll: true })}
+                                        >
                                             Revoke
                                         </Button>
                                     </div>
@@ -267,7 +323,11 @@ export default function PatientCase() {
                                             ? 'Your passport was scanned by the staff. Thank you!'
                                             : 'No active passport on this device (expired, revoked or shown on another device).'}
                                     </p>
-                                    <Button className="mt-2" size="sm" onClick={() => router.post(route('patient.passport.issue', c.id), {}, { preserveScroll: true })}>
+                                    <Button
+                                        className="mt-2"
+                                        size="sm"
+                                        onClick={() => router.post(route('patient.passport.issue', c.id), {}, { preserveScroll: true })}
+                                    >
                                         <RefreshCw className="size-4" /> Issue a new passport
                                     </Button>
                                 </div>
@@ -277,7 +337,9 @@ export default function PatientCase() {
 
                     <section className="rounded-xl border bg-white p-4 dark:bg-neutral-900">
                         <h2 className="text-base font-semibold">Your answers</h2>
-                        <p className="text-muted-foreground text-sm">Submitted — still subject to verification and clinician review. Tell the staff about any change.</p>
+                        <p className="text-muted-foreground text-sm">
+                            Submitted — still subject to verification and clinician review. Tell the staff about any change.
+                        </p>
                         <ul className="mt-2 divide-y text-sm">
                             {p.questions.map((q) => (
                                 <li key={q.key} className="flex justify-between gap-2 py-1.5">
@@ -304,11 +366,14 @@ export default function PatientCase() {
 
             <section aria-labelledby="prep-h" className="space-y-2">
                 <h2 id="prep-h" className="text-base font-semibold">
-                    {p.prepAllReviewed ? 'How to prepare (reviewed general information)' : 'General preparation information — draft, not yet clinically reviewed'}
+                    {p.prepAllReviewed
+                        ? 'How to prepare (reviewed general information)'
+                        : 'General preparation information — draft, not yet clinically reviewed'}
                 </h2>
                 <p className="text-muted-foreground text-sm">
                     This is general background, not instructions for you personally.
-                    {!p.prepAllReviewed && ' It has not been reviewed by a clinician yet.'} Always follow the instructions your imaging center gives you.
+                    {!p.prepAllReviewed && ' It has not been reviewed by a clinician yet.'} Always follow the instructions your imaging center gives
+                    you.
                 </p>
                 {p.prep.map((e) => (
                     <EvidenceCardView key={e.id} card={e} />
@@ -353,7 +418,8 @@ function UrgentButton({ caseId, active, raisedAt }: { caseId: number; active: bo
                     {active
                         ? `Urgent alert active${raisedAt ? ` since ${formatDateTime(raisedAt)}` : ''}: your care team has been notified.`
                         : 'Trouble breathing, chest pain, swelling or feeling faint? Press to alert your care team.'}{' '}
-                    This app does not replace emergency services: in an emergency call your local emergency number (for example 911 in the US, 192 in Brazil).
+                    This app does not replace emergency services: in an emergency call your local emergency number (for example 911 in the US, 192 in
+                    Brazil).
                 </p>
             </div>
         </div>
@@ -363,7 +429,7 @@ function UrgentButton({ caseId, active, raisedAt }: { caseId: number; active: bo
 const reportStatusText = {
     pending: 'Your report is being prepared.',
     in_progress: 'Your report is being prepared.',
-    signed_not_released: 'Your report is complete. Your care team will share it with you according to your imaging center\'s policy.',
+    signed_not_released: "Your report is complete. Your care team will share it with you according to your imaging center's policy.",
     available: 'Your report is available below.',
 };
 
@@ -383,9 +449,15 @@ function AfterYourScan({ data }: { data: NonNullable<Props['aftersign']> }) {
                         <div key={n.id} className="rounded-lg border border-teal-300 bg-teal-50 p-3 text-sm dark:bg-teal-950">
                             <p>{n.message}</p>
                             {n.dueDate && <p className="mt-1 text-xs">Suggested by: {n.dueDate}</p>}
-                            {n.amended && <p className="mt-1 text-xs font-semibold">Your report was updated after this message. Your care team will contact you if anything changes.</p>}
+                            {n.amended && (
+                                <p className="mt-1 text-xs font-semibold">
+                                    Your report was updated after this message. Your care team will contact you if anything changes.
+                                </p>
+                            )}
                             {n.acknowledgedAt ? (
-                                <p className="mt-2 text-xs text-teal-900 dark:text-teal-100">You confirmed you read this on {formatDateTime(n.acknowledgedAt)}.</p>
+                                <p className="mt-2 text-xs text-teal-900 dark:text-teal-100">
+                                    You confirmed you read this on {formatDateTime(n.acknowledgedAt)}.
+                                </p>
                             ) : (
                                 <Button
                                     size="sm"
@@ -393,7 +465,11 @@ function AfterYourScan({ data }: { data: NonNullable<Props['aftersign']> }) {
                                     disabled={busy !== null}
                                     onClick={() => {
                                         setBusy(n.id);
-                                        router.post(route('followups.transition', [n.id, 'acknowledge-patient']), {}, { preserveScroll: true, onFinish: () => setBusy(null) });
+                                        router.post(
+                                            route('followups.transition', [n.id, 'acknowledge-patient']),
+                                            {},
+                                            { preserveScroll: true, onFinish: () => setBusy(null) },
+                                        );
                                     }}
                                 >
                                     I have read this
@@ -407,7 +483,9 @@ function AfterYourScan({ data }: { data: NonNullable<Props['aftersign']> }) {
                 <details className="text-sm">
                     <summary className="cursor-pointer font-medium">Read your report (version {data.report.version})</summary>
                     <pre className="bg-muted/40 mt-2 rounded-md border p-2 text-xs whitespace-pre-wrap">{data.report.body}</pre>
-                    <p className="text-muted-foreground mt-1 text-xs">Reports use medical language. Your doctor will explain what it means for you.</p>
+                    <p className="text-muted-foreground mt-1 text-xs">
+                        Reports use medical language. Your doctor will explain what it means for you.
+                    </p>
                 </details>
             )}
         </section>

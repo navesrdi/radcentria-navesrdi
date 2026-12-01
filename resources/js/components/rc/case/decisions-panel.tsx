@@ -3,7 +3,15 @@ import { ProvenanceChip, ScreeningPill, StatusPill, formatDateTime, formatValue 
 import { type Decision, type EscalationItem, type EvidenceCard, type Fact } from '@/types/case';
 import { AlertTriangle, ArrowRight, Stethoscope } from 'lucide-react';
 
-export function EscalationsAndDecisions({ escalations, decisions, evidence }: { escalations: EscalationItem[]; decisions: Decision[]; evidence: EvidenceCard[] }) {
+export function EscalationsAndDecisions({
+    escalations,
+    decisions,
+    evidence,
+}: {
+    escalations: EscalationItem[];
+    decisions: Decision[];
+    evidence: EvidenceCard[];
+}) {
     if (!escalations.length && !decisions.length) return null;
     const byId = Object.fromEntries(evidence.map((e) => [e.id, e]));
 
@@ -15,7 +23,9 @@ export function EscalationsAndDecisions({ escalations, decisions, evidence }: { 
                         <div className="flex flex-wrap items-center gap-2">
                             <AlertTriangle className="size-4 text-red-700" aria-hidden />
                             <span className="text-sm font-semibold">Escalation by {e.createdBy}</span>
-                            <StatusPill tone={e.status === 'OPEN' ? 'review' : e.status === 'ANSWERED' ? 'done' : 'pending'}>{e.status.replace('_', ' ').toLowerCase()}</StatusPill>
+                            <StatusPill tone={e.status === 'OPEN' ? 'review' : e.status === 'ANSWERED' ? 'done' : 'pending'}>
+                                {e.status.replace('_', ' ').toLowerCase()}
+                            </StatusPill>
                             <span className="text-muted-foreground text-xs">
                                 v{e.caseVersion} · {formatDateTime(e.createdAt)}
                             </span>
@@ -37,7 +47,10 @@ export function EscalationsAndDecisions({ escalations, decisions, evidence }: { 
                     </li>
                 ))}
                 {decisions.map((d) => (
-                    <li key={`d${d.id}`} className={`rounded-lg border p-3 ${d.isStale ? 'border-amber-400 bg-amber-50/60 dark:bg-amber-950/30' : 'border-teal-200 dark:border-teal-900'}`}>
+                    <li
+                        key={`d${d.id}`}
+                        className={`rounded-lg border p-3 ${d.isStale ? 'border-amber-400 bg-amber-50/60 dark:bg-amber-950/30' : 'border-teal-200 dark:border-teal-900'}`}
+                    >
                         <div className="flex flex-wrap items-center gap-2">
                             <Stethoscope className="size-4 text-teal-700" aria-hidden />
                             <span className="text-sm font-semibold">{d.decisionLabel}</span>
@@ -58,7 +71,13 @@ export function EscalationsAndDecisions({ escalations, decisions, evidence }: { 
                             <p className="mt-1 text-xs">
                                 Sources reviewed by the radiologist:{' '}
                                 {d.evidenceIds.map((id) => (
-                                    <a key={id} href={byId[id]?.url} target="_blank" rel="noopener noreferrer" className="text-brand-teal mr-2 hover:underline">
+                                    <a
+                                        key={id}
+                                        href={byId[id]?.url}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="text-brand-teal mr-2 hover:underline"
+                                    >
                                         {byId[id]?.title ?? id}
                                     </a>
                                 ))}
@@ -78,7 +97,11 @@ export function ChangesSinceIntake({ changes, sinceVersion = null }: { changes: 
     const material = changes.filter(isMaterial);
     const confirmed = changes.filter((c) => !isMaterial(c));
     return (
-        <Panel title="What changed since intake" id="diff-h" actions={<span className="text-muted-foreground text-xs">Staff and imported updates</span>}>
+        <Panel
+            title="What changed since intake"
+            id="diff-h"
+            actions={<span className="text-muted-foreground text-xs">Staff and imported updates</span>}
+        >
             {changes.length === 0 ? (
                 <p className="text-muted-foreground text-sm">No changes since the patient submitted.</p>
             ) : (
@@ -101,12 +124,17 @@ export function ChangesSinceIntake({ changes, sinceVersion = null }: { changes: 
                                         <ProvenanceChip source={c.source} />
                                         {isNew && <span className="text-xs font-medium text-sky-700">new</span>}
                                         {sinceVersion !== null && c.caseVersion > sinceVersion && (
-                                            <span className="rounded bg-red-100 px-1 text-[11px] font-bold text-red-900 dark:bg-red-900 dark:text-red-50">after the last decision</span>
+                                            <span className="rounded bg-red-100 px-1 text-[11px] font-bold text-red-900 dark:bg-red-900 dark:text-red-50">
+                                                after the last decision
+                                            </span>
                                         )}
                                         {(c.changes ?? [])
                                             .filter((k) => k !== 'new')
                                             .map((k) => (
-                                                <span key={k} className="rounded bg-amber-100 px-1 text-[11px] font-medium text-amber-900 dark:bg-amber-900 dark:text-amber-50">
+                                                <span
+                                                    key={k}
+                                                    className="rounded bg-amber-100 px-1 text-[11px] font-medium text-amber-900 dark:bg-amber-900 dark:text-amber-50"
+                                                >
                                                     {k} changed
                                                 </span>
                                             ))}
@@ -115,7 +143,9 @@ export function ChangesSinceIntake({ changes, sinceVersion = null }: { changes: 
                                     {(c.observedOn || c.previousObservedOn || (c.enteredUnit && c.enteredUnit !== c.unit) || c.previousEntered) && (
                                         <p className="text-muted-foreground mt-0.5 text-xs">
                                             {c.observedOn && `Collected ${formatDateTime(c.observedOn).split(',')[0]}`}
-                                            {c.previousObservedOn && c.previousObservedOn !== c.observedOn && ` (was ${formatDateTime(c.previousObservedOn).split(',')[0]})`}
+                                            {c.previousObservedOn &&
+                                                c.previousObservedOn !== c.observedOn &&
+                                                ` (was ${formatDateTime(c.previousObservedOn).split(',')[0]})`}
                                             {c.enteredUnit && c.enteredUnit !== c.unit && ` · entered as ${c.enteredValue} ${c.enteredUnit}`}
                                             {c.previousEntered && ` (was entered as ${c.previousEntered})`}
                                             {c.previousSource && ` · previously ${c.previousSource}`}
@@ -125,7 +155,9 @@ export function ChangesSinceIntake({ changes, sinceVersion = null }: { changes: 
                             );
                         })}
                     </ul>
-                    {confirmed.length > 0 && <p className="text-muted-foreground mt-2 text-xs">Confirmed unchanged: {confirmed.map((c) => c.label).join(', ')}.</p>}
+                    {confirmed.length > 0 && (
+                        <p className="text-muted-foreground mt-2 text-xs">Confirmed unchanged: {confirmed.map((c) => c.label).join(', ')}.</p>
+                    )}
                 </>
             )}
         </Panel>

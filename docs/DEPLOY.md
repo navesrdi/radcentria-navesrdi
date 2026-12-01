@@ -2,6 +2,17 @@
 
 Kept current by the coding agent. Paste each command as **one line** in the SSH session (right-click to paste).
 
+## 0. Next deploy — final sprint (Dec 1, 2026), not pushed or deployed yet
+
+The sprint commits are **local only** (the sprint brief said no push and no deploy). When the team decides to ship:
+
+1. On the PC: `git push origin main`
+2. On the server: `bash ~/radcentria.navesrdi.com/scripts/deploy.sh`. This runs four new migrations, all additive: sandbox keys, clinical integrity (backfills `body_region`), institution names (data only) and the AfterSign tables.
+3. Recommended, **before judging starts** (it drops all data): `cd ~/radcentria.navesrdi.com && php artisan demo:reset`. This removes sandbox cases created before isolation and seeds the AfterSign example cases.
+4. On the PC: `bash scripts/smoke.sh` (expect 7/7).
+
+New `.env` variables are all optional: `AFTERSIGN_ENABLED` (default `true`), `DB_JOURNAL_MODE` (default `wal`), `DB_BUSY_TIMEOUT` (5000), `DB_SYNCHRONOUS` (normal). If the host shows SQLite locking or WAL errors, set `DB_JOURNAL_MODE=delete` and run `deploy.sh` again. Rollback is manual: `git reset --hard <previous commit>` on the server, then `php artisan migrate:rollback --step=4` (drops the new tables and columns).
+
 ## 1. First deploy (once)
 
 ```

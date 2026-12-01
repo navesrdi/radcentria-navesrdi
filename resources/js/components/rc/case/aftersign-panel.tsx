@@ -62,7 +62,11 @@ export interface AfterSignData {
     kinds: Record<string, string>;
 }
 
-const recipientLabel = { referring_physician: 'Referring physician (demo inbox)', patient: 'Patient (portal)', both: 'Referring physician + patient' };
+const recipientLabel = {
+    referring_physician: 'Referring physician (demo inbox)',
+    patient: 'Patient (portal)',
+    both: 'Referring physician + patient',
+};
 const originLabel = { ai: 'AI draft', offline_rules: 'Rules draft (no AI)', manual: 'Entered by clinician' };
 
 function postTo(url: string, data: Record<string, unknown>, setBusy: (b: boolean) => void) {
@@ -70,7 +74,17 @@ function postTo(url: string, data: Record<string, unknown>, setBusy: (b: boolean
     router.post(url, data as never, { preserveScroll: true, onFinish: () => setBusy(false) });
 }
 
-export function FollowupCard({ item, canEdit, canAcknowledge, showCase = false }: { item: FollowupItemView; canEdit: boolean; canAcknowledge: boolean; showCase?: boolean }) {
+export function FollowupCard({
+    item,
+    canEdit,
+    canAcknowledge,
+    showCase = false,
+}: {
+    item: FollowupItemView;
+    canEdit: boolean;
+    canAcknowledge: boolean;
+    showCase?: boolean;
+}) {
     const [busy, setBusy] = useState(false);
     const [mode, setMode] = useState<'view' | 'approve' | 'reject' | 'resolve'>('view');
     const [recipient, setRecipient] = useState<string>(item.recipient);
@@ -113,9 +127,24 @@ export function FollowupCard({ item, canEdit, canAcknowledge, showCase = false }
             <blockquote className="mt-1.5 border-l-2 border-teal-600 pl-2 text-xs italic">&ldquo;{item.excerpt}&rdquo;</blockquote>
             <p className="mt-1.5 text-xs">
                 <span className="font-medium">To:</span> {recipientLabel[item.recipient]}
-                {item.dueInterval && <> · <span className="font-medium">Interval stated in report:</span> {item.dueInterval}</>}
-                {item.dueDate && <> · <span className="font-medium">Due:</span> {item.dueDate}</>}
-                {item.responsibleRole && <> · <span className="font-medium">Responsible:</span> {item.responsibleRole}</>}
+                {item.dueInterval && (
+                    <>
+                        {' '}
+                        · <span className="font-medium">Interval stated in report:</span> {item.dueInterval}
+                    </>
+                )}
+                {item.dueDate && (
+                    <>
+                        {' '}
+                        · <span className="font-medium">Due:</span> {item.dueDate}
+                    </>
+                )}
+                {item.responsibleRole && (
+                    <>
+                        {' '}
+                        · <span className="font-medium">Responsible:</span> {item.responsibleRole}
+                    </>
+                )}
             </p>
             {item.status !== 'AWAITING_REVIEW' && <p className="mt-1 text-xs whitespace-pre-line">{item.recommendation}</p>}
             {item.patientMessage && item.status !== 'AWAITING_REVIEW' && (
@@ -195,7 +224,10 @@ export function FollowupCard({ item, canEdit, canAcknowledge, showCase = false }
                             </NativeSelect>
                         </div>
                         <div>
-                            <FieldLabel htmlFor={`due-${item.id}`} hint={item.dueInterval ? `from "${item.dueInterval}"` : 'only if the report states one'}>
+                            <FieldLabel
+                                htmlFor={`due-${item.id}`}
+                                hint={item.dueInterval ? `from "${item.dueInterval}"` : 'only if the report states one'}
+                            >
                                 Due date
                             </FieldLabel>
                             <Input id={`due-${item.id}`} type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
@@ -204,9 +236,21 @@ export function FollowupCard({ item, canEdit, canAcknowledge, showCase = false }
                     <div className="flex gap-2">
                         <Button
                             size="sm"
-                            disabled={busy || !recommendation.trim() || !responsible || (recipient !== 'referring_physician' && !patientMessage.trim())}
+                            disabled={
+                                busy || !recommendation.trim() || !responsible || (recipient !== 'referring_physician' && !patientMessage.trim())
+                            }
                             onClick={() =>
-                                postTo(url('approve'), { recipient, recommendation, patient_message: patientMessage, responsible_role: responsible, due_date: dueDate || null }, setBusy)
+                                postTo(
+                                    url('approve'),
+                                    {
+                                        recipient,
+                                        recommendation,
+                                        patient_message: patientMessage,
+                                        responsible_role: responsible,
+                                        due_date: dueDate || null,
+                                    },
+                                    setBusy,
+                                )
                             }
                         >
                             Approve (not sent yet)
@@ -260,7 +304,11 @@ export function AfterSignPanel({ caseId, data }: { caseId: number; data: AfterSi
         <Panel
             title="AfterSign — report and follow-up loop"
             id="aftersign-h"
-            actions={<span className="text-muted-foreground text-xs">Synthetic reports · in-platform communication only · AI drafts, clinicians decide</span>}
+            actions={
+                <span className="text-muted-foreground text-xs">
+                    Synthetic reports · in-platform communication only · AI drafts, clinicians decide
+                </span>
+            }
         >
             <div className="space-y-4">
                 <section aria-label="Report">
@@ -269,17 +317,29 @@ export function AfterSignPanel({ caseId, data }: { caseId: number; data: AfterSi
                         <span className="font-semibold">Report:</span>
                         {latest ? (
                             <>
-                                v{latest.version} {latest.status} {latest.author && `· ${latest.author}`} · {formatDateTime(latest.signedAt ?? latest.createdAt)}
+                                v{latest.version} {latest.status} {latest.author && `· ${latest.author}`} ·{' '}
+                                {formatDateTime(latest.signedAt ?? latest.createdAt)}
                                 {latest.releasedAt ? ' · released to patient' : signed ? ' · not released to patient' : ''}
                             </>
                         ) : (
                             'pending'
                         )}
                     </p>
-                    {latest && <pre className="bg-muted/40 mt-2 max-h-56 overflow-auto rounded-md border p-2 text-xs whitespace-pre-wrap">{latest.body}</pre>}
-                    {latest?.amendmentReason && <p className="mt-1 text-xs"><span className="font-medium">Amendment reason:</span> {latest.amendmentReason}</p>}
+                    {latest && (
+                        <pre className="bg-muted/40 mt-2 max-h-56 overflow-auto rounded-md border p-2 text-xs whitespace-pre-wrap">{latest.body}</pre>
+                    )}
+                    {latest?.amendmentReason && (
+                        <p className="mt-1 text-xs">
+                            <span className="font-medium">Amendment reason:</span> {latest.amendmentReason}
+                        </p>
+                    )}
                     {data.reports.length > 1 && (
-                        <button type="button" className="text-brand-teal mt-1 text-xs underline" onClick={() => setShowVersions((v) => !v)} aria-expanded={showVersions}>
+                        <button
+                            type="button"
+                            className="text-brand-teal mt-1 text-xs underline"
+                            onClick={() => setShowVersions((v) => !v)}
+                            aria-expanded={showVersions}
+                        >
                             {showVersions ? 'Hide' : 'Show'} earlier versions ({data.reports.length - 1}, preserved)
                         </button>
                     )}
@@ -299,10 +359,14 @@ export function AfterSignPanel({ caseId, data }: { caseId: number; data: AfterSi
                                 Changes v{data.diff.from} → v{data.diff.to} (review for actionable impact)
                             </p>
                             {data.diff.removed.map((s, i) => (
-                                <p key={`r${i}`} className="text-red-800 line-through dark:text-red-300">− {s}</p>
+                                <p key={`r${i}`} className="text-red-800 line-through dark:text-red-300">
+                                    − {s}
+                                </p>
                             ))}
                             {data.diff.added.map((s, i) => (
-                                <p key={`a${i}`} className="text-teal-900 dark:text-teal-200">+ {s}</p>
+                                <p key={`a${i}`} className="text-teal-900 dark:text-teal-200">
+                                    + {s}
+                                </p>
                             ))}
                         </div>
                     )}
@@ -317,20 +381,36 @@ export function AfterSignPanel({ caseId, data }: { caseId: number; data: AfterSi
                             </div>
                             <Textarea id="report-body" rows={6} value={body} onChange={(e) => setBody(e.target.value)} />
                             <div className="flex flex-wrap gap-2">
-                                <Button size="sm" variant="outline" disabled={busy || !body.trim()} onClick={() => postTo(route('reports.save', caseId), { body, status: 'preliminary' }, setBusy)}>
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={busy || !body.trim()}
+                                    onClick={() => postTo(route('reports.save', caseId), { body, status: 'preliminary' }, setBusy)}
+                                >
                                     Save preliminary
                                 </Button>
-                                <Button size="sm" disabled={busy || !body.trim()} onClick={() => postTo(route('reports.save', caseId), { body, status: 'final' }, setBusy)}>
+                                <Button
+                                    size="sm"
+                                    disabled={busy || !body.trim()}
+                                    onClick={() => postTo(route('reports.save', caseId), { body, status: 'final' }, setBusy)}
+                                >
                                     Sign final report (simulated)
                                 </Button>
                             </div>
-                            <p className="text-muted-foreground text-xs">Signing runs a draft extraction of explicit recommendations. Nothing is sent without your approval.</p>
+                            <p className="text-muted-foreground text-xs">
+                                Signing runs a draft extraction of explicit recommendations. Nothing is sent without your approval.
+                            </p>
                         </div>
                     )}
                     {data.canEdit && signed && (
                         <div className="mt-2 flex flex-wrap gap-2">
                             {!latest.releasedAt && (
-                                <Button size="sm" variant="outline" disabled={busy} onClick={() => postTo(route('reports.release', caseId), {}, setBusy)}>
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={busy}
+                                    onClick={() => postTo(route('reports.release', caseId), {}, setBusy)}
+                                >
                                     Release signed report to patient portal
                                 </Button>
                             )}
@@ -365,7 +445,11 @@ export function AfterSignPanel({ caseId, data }: { caseId: number; data: AfterSi
                                 Reason for amendment
                             </FieldLabel>
                             <Textarea id="amend-reason" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
-                            <Button size="sm" disabled={busy || !body.trim() || !reason.trim()} onClick={() => postTo(route('reports.amend', caseId), { body, reason }, setBusy)}>
+                            <Button
+                                size="sm"
+                                disabled={busy || !body.trim() || !reason.trim()}
+                                onClick={() => postTo(route('reports.amend', caseId), { body, reason }, setBusy)}
+                            >
                                 Sign amendment (simulated)
                             </Button>
                         </div>
@@ -385,9 +469,19 @@ export function AfterSignPanel({ caseId, data }: { caseId: number; data: AfterSi
                             <FieldLabel htmlFor="m-excerpt" hint="copy exactly from the signed report">
                                 Supporting excerpt
                             </FieldLabel>
-                            <Textarea id="m-excerpt" rows={2} value={manual.excerpt} onChange={(e) => setManual({ ...manual, excerpt: e.target.value })} />
+                            <Textarea
+                                id="m-excerpt"
+                                rows={2}
+                                value={manual.excerpt}
+                                onChange={(e) => setManual({ ...manual, excerpt: e.target.value })}
+                            />
                             <FieldLabel htmlFor="m-rec">Communication</FieldLabel>
-                            <Textarea id="m-rec" rows={2} value={manual.recommendation} onChange={(e) => setManual({ ...manual, recommendation: e.target.value })} />
+                            <Textarea
+                                id="m-rec"
+                                rows={2}
+                                value={manual.recommendation}
+                                onChange={(e) => setManual({ ...manual, recommendation: e.target.value })}
+                            />
                             <FieldLabel htmlFor="m-rcp">Recipient</FieldLabel>
                             <NativeSelect id="m-rcp" value={manual.recipient} onChange={(e) => setManual({ ...manual, recipient: e.target.value })}>
                                 {Object.entries(recipientLabel).map(([v, l]) => (
@@ -396,7 +490,11 @@ export function AfterSignPanel({ caseId, data }: { caseId: number; data: AfterSi
                                     </option>
                                 ))}
                             </NativeSelect>
-                            <Button size="sm" disabled={busy || !manual.recommendation.trim()} onClick={() => postTo(route('followups.create', caseId), manual, setBusy)}>
+                            <Button
+                                size="sm"
+                                disabled={busy || !manual.recommendation.trim()}
+                                onClick={() => postTo(route('followups.create', caseId), manual, setBusy)}
+                            >
                                 Add as draft
                             </Button>
                         </div>
@@ -408,11 +506,14 @@ export function AfterSignPanel({ caseId, data }: { caseId: number; data: AfterSi
                         <p className="text-sm font-semibold">Actionable recommendations</p>
                         {latest.extractionStatus && (
                             <p className="text-muted-foreground text-xs">
-                                Draft extraction on v{latest.version}: {latest.extractionStatus.replace('_', ' ')} ({latest.extractionOrigin === 'ai' ? 'AI, validated against the report text' : 'deterministic rules, no AI'}).
-                                Every item quotes the report; intervals appear only when the report states them.
+                                Draft extraction on v{latest.version}: {latest.extractionStatus.replace('_', ' ')} (
+                                {latest.extractionOrigin === 'ai' ? 'AI, validated against the report text' : 'deterministic rules, no AI'}). Every
+                                item quotes the report; intervals appear only when the report states them.
                             </p>
                         )}
-                        {active.length === 0 && <p className="text-muted-foreground mt-1 text-sm">No open items. Add one manually if the report needs follow-up.</p>}
+                        {active.length === 0 && (
+                            <p className="text-muted-foreground mt-1 text-sm">No open items. Add one manually if the report needs follow-up.</p>
+                        )}
                         <ul className="mt-2 space-y-2">
                             {active.map((i) => (
                                 <FollowupCard key={i.id} item={i} canEdit={data.canEdit} canAcknowledge={data.canAcknowledge} />

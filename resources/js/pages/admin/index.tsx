@@ -20,7 +20,19 @@ interface Props {
     reviewFlagOptions: string[];
     unknownRules: { id: string; message: string }[];
     unknownOutcomeOptions: string[];
-    audit: { id: number; label: string; type: string; actor: string; role: string | null; caseId: number | null; fields: string[]; from: string | null; to: string | null; version: number | null; at: string }[];
+    audit: {
+        id: number;
+        label: string;
+        type: string;
+        actor: string;
+        role: string | null;
+        caseId: number | null;
+        fields: string[];
+        from: string | null;
+        to: string | null;
+        version: number | null;
+        at: string;
+    }[];
     protocols: { id: number; code: string; name: string; status: string; standing_eligible: boolean }[];
     evidence: { id: string; title: string; status: string; urlStatus: string }[];
     ruleset: { id: string; version: string; status: string; title: string };
@@ -45,7 +57,8 @@ export default function AdminIndex() {
                 <div>
                     <h1 className="text-xl font-semibold">{p.institution.name}</h1>
                     <p className="text-muted-foreground text-sm">
-                        Preset: {p.institution.presetLabel}. Admins configure workflow for their own institution only and have no access to clinical records.
+                        Preset: {p.institution.presetLabel}. Admins configure workflow for their own institution only and have no access to clinical
+                        records.
                     </p>
                 </div>
 
@@ -67,14 +80,20 @@ export default function AdminIndex() {
                                 />
                                 <span>
                                     <span className="font-medium">Nursing verification required</span>
-                                    <span className="text-muted-foreground block text-xs">When off, submitted pre-screening goes straight to protocol review.</span>
+                                    <span className="text-muted-foreground block text-xs">
+                                        When off, submitted pre-screening goes straight to protocol review.
+                                    </span>
                                 </span>
                             </label>
                             <div>
                                 <label htmlFor="actor" className="text-sm font-medium">
                                     Who assigns the protocol
                                 </label>
-                                <NativeSelect id="actor" value={form.data.protocol_assignment_actor} onChange={(e) => form.setData('protocol_assignment_actor', e.target.value)}>
+                                <NativeSelect
+                                    id="actor"
+                                    value={form.data.protocol_assignment_actor}
+                                    onChange={(e) => form.setData('protocol_assignment_actor', e.target.value)}
+                                >
                                     <option value="technologist">Technologist — standing protocol (Brazil-style)</option>
                                     <option value="radiologist">Radiologist — physician-first (US-style)</option>
                                 </NativeSelect>
@@ -83,7 +102,11 @@ export default function AdminIndex() {
                                 <label htmlFor="trigger" className="text-sm font-medium">
                                     Physician review trigger
                                 </label>
-                                <NativeSelect id="trigger" value={form.data.physician_review_trigger} onChange={(e) => form.setData('physician_review_trigger', e.target.value)}>
+                                <NativeSelect
+                                    id="trigger"
+                                    value={form.data.physician_review_trigger}
+                                    onChange={(e) => form.setData('physician_review_trigger', e.target.value)}
+                                >
                                     <option value="any_flag">Any clinician-review flag</option>
                                     <option value="specific_flags">Only specific flags</option>
                                 </NativeSelect>
@@ -96,7 +119,14 @@ export default function AdminIndex() {
                                             <input
                                                 type="checkbox"
                                                 checked={form.data.review_flags.includes(f)}
-                                                onChange={(e) => form.setData('review_flags', e.target.checked ? [...form.data.review_flags, f] : form.data.review_flags.filter((x) => x !== f))}
+                                                onChange={(e) =>
+                                                    form.setData(
+                                                        'review_flags',
+                                                        e.target.checked
+                                                            ? [...form.data.review_flags, f]
+                                                            : form.data.review_flags.filter((x) => x !== f),
+                                                    )
+                                                }
                                             />
                                             {f}
                                         </label>
@@ -105,7 +135,10 @@ export default function AdminIndex() {
                             )}
                             <fieldset className="space-y-2">
                                 <legend className="text-sm font-medium">When a safety answer is &ldquo;unknown&rdquo;</legend>
-                                <p className="text-muted-foreground text-xs">Unknown is never treated as negative. Choose whether nursing must obtain the information, or a radiologist must review it.</p>
+                                <p className="text-muted-foreground text-xs">
+                                    Unknown is never treated as negative. Choose whether nursing must obtain the information, or a radiologist must
+                                    review it.
+                                </p>
                                 {p.unknownRules.map((r) => (
                                     <div key={r.id}>
                                         <label htmlFor={`unk-${r.id}`} className="font-mono text-xs">
@@ -114,11 +147,15 @@ export default function AdminIndex() {
                                         <NativeSelect
                                             id={`unk-${r.id}`}
                                             value={form.data.unknown_outcomes[r.id] ?? 'INFORMATION_REQUIRED'}
-                                            onChange={(e) => form.setData('unknown_outcomes', { ...form.data.unknown_outcomes, [r.id]: e.target.value })}
+                                            onChange={(e) =>
+                                                form.setData('unknown_outcomes', { ...form.data.unknown_outcomes, [r.id]: e.target.value })
+                                            }
                                         >
                                             {p.unknownOutcomeOptions.map((o) => (
                                                 <option key={o} value={o}>
-                                                    {o === 'INFORMATION_REQUIRED' ? 'Information required (blocks until supplied)' : 'Clinician review required (radiologist decides)'}
+                                                    {o === 'INFORMATION_REQUIRED'
+                                                        ? 'Information required (blocks until supplied)'
+                                                        : 'Clinician review required (radiologist decides)'}
                                                 </option>
                                             ))}
                                         </NativeSelect>
@@ -127,11 +164,12 @@ export default function AdminIndex() {
                             </fieldset>
                             <p className="flex items-start gap-1.5 rounded-md bg-teal-50 p-2 text-xs text-teal-900 dark:bg-teal-950 dark:text-teal-100">
                                 <ShieldCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-                                Safety gates cannot be disabled: missing data is never assumed negative, urgent and out-of-scope cases always stop the routine path, and a clinician
-                                decision becomes stale when new safety information arrives.
+                                Safety gates cannot be disabled: missing data is never assumed negative, urgent and out-of-scope cases always stop the
+                                routine path, and a clinician decision becomes stale when new safety information arrives.
                             </p>
                             <p className="text-muted-foreground text-xs">
-                                Site placeholders (demo values, to be set by the site): lab recency {p.policy.lab_max_age_days} days · passport validity {p.policy.passport_ttl_hours} h.
+                                Site placeholders (demo values, to be set by the site): lab recency {p.policy.lab_max_age_days} days · passport
+                                validity {p.policy.passport_ttl_hours} h.
                             </p>
                             <Button type="submit" disabled={form.processing}>
                                 Save settings
@@ -166,15 +204,19 @@ export default function AdminIndex() {
                         {p.demoMode && (
                             <Panel title="Demo" id="demo-h">
                                 <p className="text-muted-foreground text-sm">
-                                    Demo data can only be restored by an operator over SSH (<code>php artisan demo:reset</code>). There is no reset button: it would
-                                    erase every visitor&rsquo;s sandbox.
+                                    Demo data can only be restored by an operator over SSH (<code>php artisan demo:reset</code>). There is no reset
+                                    button: it would erase every visitor&rsquo;s sandbox.
                                 </p>
                             </Panel>
                         )}
                     </div>
                 </div>
 
-                <Panel title="Audit log (latest 100)" id="audit-h" actions={<span className="text-muted-foreground text-xs">Event metadata and field names only — no medical payload</span>}>
+                <Panel
+                    title="Audit log (latest 100)"
+                    id="audit-h"
+                    actions={<span className="text-muted-foreground text-xs">Event metadata and field names only — no medical payload</span>}
+                >
                     <div className="overflow-x-auto">
                         <table className="w-full text-xs">
                             <thead className="text-muted-foreground text-left">

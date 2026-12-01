@@ -9,7 +9,8 @@
         "format:check": "prettier --check resources/",
         "lint": "eslint . --fix",
         "ui-check": "node scripts/ui-check.mjs",
-        "e2e": "node scripts/e2e-hero.mjs"
+        "e2e": "node scripts/e2e-hero.mjs",
+        "responsive-check": "node scripts/responsive-check.mjs"
     },
     "devDependencies": {
         "@eslint/js": "^9.19.0",

@@ -122,7 +122,11 @@ export function DemoGuide() {
                                 <div className="flex items-start gap-2">
                                     <span
                                         className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
-                                            s.done ? 'bg-brand-teal text-white' : isCurrent ? 'border-brand-teal text-brand-teal border-2' : 'border text-neutral-400'
+                                            s.done
+                                                ? 'bg-brand-teal text-white'
+                                                : isCurrent
+                                                  ? 'border-brand-teal text-brand-teal border-2'
+                                                  : 'border text-neutral-400'
                                         }`}
                                     >
                                         {s.done ? <Check className="size-3" aria-hidden /> : i + 1}
@@ -153,13 +157,22 @@ export function DemoGuide() {
                         );
                     })}
                 </ol>
-                {guide.current === null && guide.caseId && <p className="mt-2 rounded-md bg-teal-50 p-2 text-xs text-teal-900 dark:bg-teal-950 dark:text-teal-100">Journey complete. Try the other workflow preset below.</p>}
+                {guide.current === null && guide.caseId && (
+                    <p className="mt-2 rounded-md bg-teal-50 p-2 text-xs text-teal-900 dark:bg-teal-950 dark:text-teal-100">
+                        Journey complete. Try the other workflow preset below.
+                    </p>
+                )}
 
                 <p className="mt-3 text-xs font-semibold tracking-wide text-neutral-500 uppercase">Also try</p>
                 <ul className="mt-1 space-y-1">
                     {guide.extras.map((x) => (
                         <li key={x.key}>
-                            <button type="button" disabled={busy || !x.userId} onClick={() => go(x)} className="flex w-full items-start gap-1.5 rounded px-1 py-1 text-left text-xs hover:bg-neutral-50 disabled:opacity-50 dark:hover:bg-neutral-800">
+                            <button
+                                type="button"
+                                disabled={busy || !x.userId}
+                                onClick={() => go(x)}
+                                className="flex w-full items-start gap-1.5 rounded px-1 py-1 text-left text-xs hover:bg-neutral-50 disabled:opacity-50 dark:hover:bg-neutral-800"
+                            >
                                 <ExternalLink className="text-brand-teal mt-0.5 size-3.5 shrink-0" aria-hidden />
                                 <span>
                                     <span className="font-medium">{x.title}</span> <span className="text-muted-foreground">— {x.detail}</span>
@@ -169,16 +182,26 @@ export function DemoGuide() {
                     ))}
                     {guide.otherInstitution && (
                         <li>
-                            <button type="button" disabled={busy} onClick={() => startSandbox(guide.otherInstitution!.id)} className="flex w-full items-start gap-1.5 rounded px-1 py-1 text-left text-xs hover:bg-neutral-50 disabled:opacity-50 dark:hover:bg-neutral-800">
+                            <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => startSandbox(guide.otherInstitution!.id)}
+                                className="flex w-full items-start gap-1.5 rounded px-1 py-1 text-left text-xs hover:bg-neutral-50 disabled:opacity-50 dark:hover:bg-neutral-800"
+                            >
                                 <FlaskConical className="text-brand-teal mt-0.5 size-3.5 shrink-0" aria-hidden />
                                 <span>
-                                    <span className="font-medium">New sandbox at {guide.otherInstitution.name}</span> <span className="text-muted-foreground">— {guide.otherInstitution.presetLabel}</span>
+                                    <span className="font-medium">New sandbox at {guide.otherInstitution.name}</span>{' '}
+                                    <span className="text-muted-foreground">— {guide.otherInstitution.presetLabel}</span>
                                 </span>
                             </button>
                         </li>
                     )}
                 </ul>
-                <button type="button" onClick={() => toggle(false)} className="text-muted-foreground mt-3 flex items-center gap-1 text-xs hover:underline">
+                <button
+                    type="button"
+                    onClick={() => toggle(false)}
+                    className="text-muted-foreground mt-3 flex items-center gap-1 text-xs hover:underline"
+                >
                     <X className="size-3" aria-hidden /> Hide guide
                 </button>
             </div>

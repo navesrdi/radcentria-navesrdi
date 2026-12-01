@@ -16,17 +16,23 @@ Before a contrast CT, the same safety questions get asked again and again: by th
 
 | Role | What they do in RadCentria |
 |---|---|
-| **Patient** (mobile) | Completes CT contrast pre-screening by chat or checklist, confirms what the assistant understood, gets an **Imaging Passport** QR, follows a journey tracker, reads approved preparation information |
+| **Patient** (mobile) | Completes CT contrast pre-screening by chat or checklist, confirms what the assistant understood, gets an **Imaging Passport** QR, follows a journey tracker, has an always-visible **"I have symptoms now"** button (works without the AI), and after the scan sees report status and clinician-approved next steps |
 | **Nurse** | Redeems the passport (camera or manual code), confirms or corrects each patient answer with provenance (originals are never erased), adds labs, imports a synthetic patient from **SIIM FHIR** |
 | **Technologist** | Sees the protocol card and screening; asks technical questions with sources; when the safety check is blocked, the assistant **drafts an escalation** that a human reviews and sends |
-| **Radiologist** | Sees what changed since intake, conflicts and unknowns, the deterministic findings and the exact sources; records a simulated decision (approve / modify protocol / request information / decline) with a rationale that goes back to the team |
-| **Admin** | Switches the workflow preset and toggles for their institution, reads the audit log (metadata only), resets the demo |
+| **Radiologist** | Works top-down in clinical priority: urgent alerts and safety gates → what changed → screening → order and protocol → escalation → suggested evidence → decision (nothing preselected). Records a simulated decision with a rationale; after acquisition signs a synthetic report and runs **AfterSign** (approve, send and track follow-up recommendations) |
+| **Admin** | Switches the workflow preset and toggles for their institution (including how "unknown" answers are routed — never to clearance) and reads the audit log (metadata only) |
 
 It combines three of the organizers' suggested project ideas in one workflow: a **contrast safety check**, an **imaging protocoling assistant**, and the ED **"pizza delivery" status bar**, here a patient journey tracker (with no invented time estimates).
 
 ### Two workflow presets, one architecture
 - **Standing protocol (Brazil-style)**, Brazilian Medical Center: intake → nursing → technologist selects a pre-approved protocol → exceptions go to the radiologist → decision returns → acquisition.
-- **Physician-first (US-style)**, US Medical Center: intake → nursing → radiologist assigns the protocol → technologist safety check → acquisition.
+- **Physician-first (US-style)**, US Medical Center: intake → nursing → radiologist assigns the protocol (routine cases) or records an **explicit decision** when screening flags exist → technologist safety check / acknowledgment → acquisition.
+
+These are illustrative workflow examples, not claims that every institution in either country works this way.
+
+### AfterSign Lite: the loop after the report
+
+After the (simulated) acquisition, the radiologist signs a **synthetic** report on the same case. An extraction step drafts the explicit recommendations: one validated Claude call, with deterministic rules as fallback. Every item quotes the report verbatim, and an interval appears only if the report states it. The radiologist edits, rejects or approves each item, chooses the recipient and who owns the follow-up, then sends it **inside the platform** (a labeled demo inbox stands in for the referring physician; the patient portal shows a plain-language message). Approved, communicated, acknowledged and resolved are separate, audited events. An amendment keeps the original and shows a diff. Unsent items are superseded; communicated ones are flagged for review and never silently rewritten. A dashboard tracks pending approvals, acknowledgments, follow-up owners and overdue items. Feature flag: `AFTERSIGN_ENABLED`.
 
 ## Architecture
 
@@ -58,16 +64,21 @@ flowchart LR
     H -->|apikey header| SI[SIIM Hackathon FHIR R5]
 ```
 
-- **Domain modules** (`app/Domain/*`): Workflow, Cases (facts, access, presenters), Screening, Evidence, Agent, Passport, Fhir, Audit, Demo.
-- **Server-enforced authorization:** `ImagingCasePolicy` + `CaseAccess` (tenant + role + assignment scoping; admins get no clinical access) + a `role:` middleware. Permissions are never implemented by hiding buttons.
+- **Domain modules** (`app/Domain/*`): Workflow (engine + central `ClinicalGuard`), Cases (facts, access, presenters), Screening, Safety (urgency), Protocols (order/protocol compatibility), Evidence, Agent, AfterSign, Passport, Fhir, Audit, Demo (sandboxes, guide).
+- **Server-enforced authorization:** `ImagingCasePolicy` + `CaseAccess` (tenant + **sandbox** + role + assignment scoping; admins get no clinical access) + a `role:` middleware. Permissions are never implemented by hiding buttons.
+- **Visitor sandboxes:** each "fresh sandbox case" creates a private synthetic team (patient, nurse, technologist, radiologist) tagged with an unguessable key held in the visitor's session; other visitors cannot see the case, enter those identities or reach them by URL. There is no web route that resets the database.
 - **No long requests:** each assistant step is one HTTP request (measured 3–9 s with live Claude); the browser drives the loop and renders each tool step.
 
 ## Safety design
 
 - **Deterministic rules, separate from the LLM.** The CT iodinated-contrast screening rule set (`app/Domain/Screening/RuleSets/ct_iodinated_v1.php`) runs in code and outputs `SCREENING_COMPLETE` / `INFORMATION_REQUIRED` / `CLINICIAN_REVIEW_REQUIRED` / `OUT_OF_SCOPE` / `URGENT_HANDOFF`. Missing data is never assumed negative. eGFR uses the race-free **CKD-EPI 2021** equation (unit-tested). The rule set and the evidence cards are **DRAFT, pending review by the team radiologist** ([docs/REVIEW.md](docs/REVIEW.md)), and the UI says so.
 - **Server-enforced gates.** A state machine runs per preset; clients send action names, never states. Every transition is a transaction with an optimistic version check. A technologist can't bypass the radiologist. A new safety fact after a decision marks the decision **stale** and puts the case on **HOLD**.
+- **One central clinical guard.** Protocol selection, decision acknowledgment, safety check, acquisition and closing all ask `ClinicalGuard`. It blocks progression when an urgent alert is open, when a clinical exception (review flags, missing or unknown information, out of scope) lacks an explicit non-stale radiologist decision, or when the protocol does not match the order's modality, anatomical region or contrast. A routine protocol assignment never resolves an exception.
+- **Explicit urgency.** The patient's "I have symptoms now" button raises an alert without the chat, the AI or any message quota. The chat safety rule tells past from current symptoms (ambiguous phrasing counts as current). Only a nurse or radiologist can resolve an alert, and they must document the assessment. The absence of an alert is never treated as proof of safety.
+- **Labs and uncertainty.** eGFR thresholds compare the unrounded value. New lab values need an explicit collection date; corrections keep the original date and entry unit. Closed cases are read-only. A correction can supersede only the current value of the same item.
+- **No silent overwrites.** The staff case page keeps the version the clinician is working from. If someone else changes the case, it lists what changed and pauses actions until the clinician confirms they have reviewed it, and the server rejects stale versions.
 - **Provenance everywhere.** Facts are append-only (Patient-reported / Staff-confirmed / Imported / Calculated). A correction supersedes the earlier value, which stays on record.
-- **Grounded AI.** The assistant uses a fixed tool allowlist per role (read case, evaluate screening, find approved protocol, retrieve evidence, draft escalation). Its final answer must use a validated schema. Any reference that isn't in the curated catalog is removed and flagged. Retrieved text is treated as data. Hardware or acquisition-parameter questions outside the library get an **abstention**. Patient urgent symptoms trigger a deterministic "tell the staff now" handoff before any model call.
+- **Grounded AI.** The assistant uses a fixed tool allowlist per role (read case, evaluate screening, find approved protocol, retrieve evidence, draft escalation). Its final answer must pass schema validation. Free text outside the schema, or invalid output, becomes a neutral fallback. The screening status, the blockers and "requires review" shown with an answer come from the **rules engine**, labeled as such, never from the model. A reference survives only if its source was **retrieved during that same run**, and its section text comes from the catalog. Clearance-like wording in patient replies is blocked. Hardware or acquisition-parameter questions outside the library get an **abstention**.
 - **Imaging Passport.** The QR carries only an opaque token URL. Only HMAC hashes are stored. Passports are single-use, expiring and revocable, and work only for authorized staff at the same institution.
 
 ## AI implementation
@@ -79,19 +90,20 @@ flowchart LR
 
 ## SIIM FHIR integration
 
-Read-only, following the official SIIM docs (`apikey` header, `application/fhir+json`, `_count` paging, `Retry-After`, caching). A nurse lists `Patient?name=SIIM`, imports one synthetic Patient plus their `ImagingStudy` resources as a new case, with provenance **"Imported · SIIM FHIR (live)"**. If the server is unavailable (no key, 403, 429, 5xx), a **Live/Offline badge** shows it, and clearly labeled local fixtures keep the demo running. Fixture data is never presented as live.
+Read-only, following the official SIIM skill (`apikey` header, `application/fhir+json`, `_count` paging, `Retry-After`, 5xx back-off, caching). A nurse lists `Patient?name=SIIM` and imports one synthetic Patient plus their `ImagingStudy` resources as a new case. Live and fixture imports are **separate, explicit choices**: a failed live read imports nothing and never substitutes a fixture. The importer checks `resourceType`, `id` and `ImagingStudy.subject`, and classifies studies as retrieved, partial, empty or failed. Partial birth dates (year only) keep their precision, so the age becomes a range. FHIR administrative gender is stored separately and never used as clinical sex. Provenance reads **"Imported · SIIM FHIR (live)"**, "(live, partial)", or "offline fixture (not from server)".
 
 ## Try it
 
 A floating **Judge guide** (bottom right, demo mode only) follows your own sandbox case step by step, with one-click "Open as Nurse / Technologist / Radiologist" links. The manual path:
 
-1. Open the live URL. Under a hospital, click **Start a fresh sandbox case**. You become a synthetic patient with your own case, so concurrent visitors don't collide.
+1. Open the live URL. Under **Brazilian Medical Center**, click **Start a fresh sandbox case**. You become a synthetic patient with your own case and a private care team.
 2. Chat ("I had hives after a CT dye years ago") or answer the checklist, confirm what the assistant noted, then submit. A passport QR and code appear.
-3. Back on the home page, enter as **Nurse** of the same hospital (it opens your case). Use **Scan Imaging Passport** with the code, confirm the answers, add a creatinine, and complete the review.
-4. Enter as **Technologist**: select the standing protocol. The safety check is blocked, so click **Draft with assistant**, review the draft and send it.
-5. Enter as **Radiologist**: review the changes and sources, then record a decision with a rationale.
-6. Enter as **Technologist** again: acknowledge the returned decision, record the simulated acquisition, and close the case.
-7. Try **US Medical Center** to see the physician-first routing, and the nurse's **Import from SIIM FHIR**.
+3. Back on the home page, use **Your private sandbox** → **Nurse** (it opens your case). Use **Scan Imaging Passport** with the code, confirm the answers, add a creatinine with its collection date, and complete the review.
+4. Your sandbox **Technologist**: select the standing protocol. The safety check is blocked, so click **Draft with assistant**, review the draft and send it.
+5. Your sandbox **Radiologist**: review the changes and sources, then choose a decision and write a rationale.
+6. **Technologist** again: acknowledge the returned decision, record the simulated acquisition, and close the case.
+7. **Radiologist** again: **Insert synthetic demo report** → **Sign** → approve the drafted recommendation → **Send**. Then **AfterSign follow-up** → acknowledge in the demo inbox; the patient sees the next step and confirms reading it.
+8. Try **US Medical Center** (physician-first), the patient's **I have symptoms now** button, and the nurse's **Import from SIIM FHIR**.
 
 ## Stack
 
@@ -108,26 +120,53 @@ npm run build && php artisan serve
 
 Optional: set `ANTHROPIC_API_KEY` and `SIIM_API_KEY` in `.env` for live AI and live FHIR; without them the app runs in the labeled offline modes.
 
-## Test results (real runs, 2026-11-30)
+## Human oversight and data policy
+
+- The AI drafts and explains; every clinical decision, communication and resolution is a human action with a rationale, recorded in the audit trail. Decisions, acquisition and reports are **simulated**.
+- **Synthetic data only.** All patients, reports and protocols are synthetic. SIIM FHIR data is the hackathon's synthetic data. No real patient data is used or transmitted; no real email, SMS or messaging is sent.
+- Clinical content (rule set, evidence cards, synthetic reports, patient wording) is **DRAFT** until reviewed by the team radiologist ([docs/REVIEW.md](docs/REVIEW.md)).
+
+## Configuration
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `DEMO_MODE` | `false` | One-click synthetic demo entry and private sandboxes. Never with real data. |
+| `ANTHROPIC_API_KEY` | — | Live AI. Without it, the labeled offline mode runs the same tools. |
+| `SIIM_API_KEY` | — | Live SIIM FHIR (`siimrsna_…`). Without it, only labeled fixtures. |
+| `AFTERSIGN_ENABLED` | `true` | Feature flag for AfterSign Lite. |
+| `DB_JOURNAL_MODE` / `DB_BUSY_TIMEOUT` / `DB_SYNCHRONOUS` | `wal` / `5000` / `normal` | SQLite concurrency. Use `DB_JOURNAL_MODE=delete` if the filesystem does not support WAL. |
+| `AI_DAILY_CALL_CAP` / `AI_SESSION_CALL_CAP` | `500` / `60` | AI budget caps. |
+
+Deployment steps and the server change log are in [docs/DEPLOY.md](docs/DEPLOY.md).
+
+## Test results (real runs, 2026-12-01, final sprint)
 
 | Suite | Command | Result |
 |---|---|---|
-| Feature + unit tests (Pest) | `./vendor/bin/pest` | **78 passed, 470 assertions**. Covers acceptance A hero, B routine, C missing/stale labs, D stale decision → HOLD, E both presets + toggles, F/L cross-tenant, cross-patient and guessed-ID access + doctor bypass, G passport expired/revoked/replayed/cross-tenant, H SIIM 429/403/503, I fabricated references, injected instructions and disallowed tools, J out-of-library abstention, K urgent handoff; eGFR reference values; guided-demo deep-link whitelist. Claude and SIIM are mocked with `Http::fake`. |
-| Live AI (real Claude calls) | `node scripts/live-ai-check.mjs` | **6/6 PASS** in live mode: patient chat (proposals, no clearance), technologist clearance question (clinician review + ACR source), hardware question (abstained), escalation draft, radiologist summary. Max 9 s per request. This run found two bugs, now fixed: escalation tools blocked; leaked markup in patient answers. |
-| Browser E2E, both presets | `npm run e2e` | **PASS / PASS** with live Claude: São Paulo (standing protocol: escalation → decision → close) and US Medical Center (physician-first: radiologist assigns → safety check → close). |
-| UI check | `npm run ui-check` | **12/12** pages for every role render with no console errors. |
-| Production smoke | `bash scripts/smoke.sh` | **7/7 PASS** on https://radcentria.navesrdi.com: 200, banner, no debug, `/.env` blocked (mod_security 406, no content), HTTP→HTTPS 301 with path and query kept, `/.well-known/` reachable for AutoSSL, `/up` healthy. Let's Encrypt certificate valid until 2027-02-27. |
+| Feature + unit tests (Pest) | `./vendor/bin/pest` | **136 passed, 931 assertions.** Adds sandbox isolation (two visitors, same institution), no web reset, the central clinical guard (the three audit scenarios), urgent alerts, eGFR precision, lab dates and units, fact supersession, closed cases, agent output integrity, FHIR integrity, worklist priority, and AfterSign (versioning, roles, failed AI, approval, acknowledgment, amendments, sandboxes, feature flag). Claude and SIIM are mocked with `Http::fake`. |
+| Browser E2E, both presets | `npm run e2e` | **PASS / PASS**, run on an isolated SQLite file with the AI in **offline mode** (no paid calls). Brazilian Medical Center: patient → passport → nurse → technologist escalation → radiologist decision → acquisition → close → **AfterSign** (sign → approve → send → physician and patient acknowledgment). US Medical Center: radiologist explicit decision → technologist acknowledges → acquisition → close. |
+| UI check | `npm run ui-check` | **13/13** pages across every role render with no console errors. |
+| Responsive / accessibility | `node scripts/responsive-check.mjs` | **5/5**: no horizontal overflow at 320, 390, 768 or 1280 px; the Judge guide closes on Escape and returns focus. |
+| Static checks | `npx tsc --noEmit`, `npx eslint resources/js`, `npm run build` | Clean, clean, OK. |
+| Live AI (earlier run, 2026-11-30) | `node scripts/live-ai-check.mjs` | 6/6 PASS before this sprint. **Not re-run after the sprint changes**, to avoid paid calls without explicit approval. |
+| Production smoke (earlier run, 2026-11-30) | `bash scripts/smoke.sh` | 7/7 PASS on the deployed version **before** this sprint. The sprint is not deployed. |
 
 ## Known limitations
 
-- The rule set and evidence summaries are **drafts** pending clinician review; thresholds must be confirmed against the current ACR Manual edition.
-- Protocols are synthetic; acquisition parameters are intentionally not provided.
-- Decisions and acquisition are **simulated**. There are no orders, no medication advice and no scheduling.
-- Demo users enter through one-click demo mode; production authentication and identity proofing are out of scope.
-- Adult CT with IV iodinated contrast only. No MR safety, pediatrics or gadolinium.
-- English UI only.
-- SIIM FHIR has been verified only against mocked responses and the offline path; live reads need a team member's `SIIM_API_KEY` (expires Dec 2, 2026, 18:00 CT).
-- With live AI, the patient-chat wording varies between runs; safety behavior is enforced by the deterministic rules and server-side validation, not by the wording.
+- The rule set, evidence summaries, synthetic reports and patient wording are **drafts** pending clinician review. Thresholds must be confirmed against the current ACR Manual edition.
+- Adult **CT with IV iodinated contrast** only. **No MRI safety screening and no multimodality technical guidance** are implemented; the assistant abstains on acquisition parameters. No pediatrics, gadolinium or medication advice.
+- Protocols are synthetic; acquisition parameters are intentionally not provided. Decisions, acquisition and reports are **simulated**; there are no orders and no scheduling.
+- Demo identities enter by one-click demo mode; production authentication and identity proofing are out of scope.
+- **Admin workflow toggles are institution-wide**, including for visitors' sandboxes: a visitor acting as the demo admin changes routing for everyone at that institution until it is changed back.
+- Known limitations from the independent audit, not resolved in this sprint:
+  - the Imaging Passport is redeemed (consumed) through a GET request when a staff member opens the QR URL;
+  - the AI usage budget counters are not atomic, so concurrent requests can slightly exceed the caps;
+  - there is no global coordination of SIIM requests across PHP workers beyond the shared cache cooldown (the 4-in-flight limit is respected by design, not enforced);
+  - demo sessions that already exist are not revoked when `DEMO_MODE` is turned off;
+  - deployment has no automated rollback.
+- SIIM FHIR has been verified only against mocked responses and the offline path. Live reads need `SIIM_API_KEY` (expires Dec 2, 2026, 18:00 CT).
+- AfterSign's live AI extraction is covered by mocked tests only. The deterministic path is verified end to end.
+- English UI only. With live AI, the chat wording varies between runs; safety behavior is enforced by the deterministic rules and server-side validation.
 
 ## Docs
 
