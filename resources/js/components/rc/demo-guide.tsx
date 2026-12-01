@@ -1,5 +1,6 @@
+import { switchDemoRole } from '@/lib/demo-switch';
 import { useT } from '@/lib/i18n';
-import { router, usePage } from '@inertiajs/react';
+import { usePage } from '@inertiajs/react';
 import { Check, ChevronDown, Compass, ExternalLink, FlaskConical, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
@@ -58,7 +59,7 @@ export function DemoGuide() {
 
     const startSandbox = (institutionId: number) => {
         setBusy(true);
-        router.post(route('demo.sandbox'), { institution_id: institutionId }, { onFinish: () => setBusy(false) });
+        switchDemoRole(route('demo.sandbox'), { institution_id: institutionId }, () => setBusy(false));
     };
     const go = (s: GuideStep) => {
         if (s.key === 'sandbox') {
@@ -67,7 +68,7 @@ export function DemoGuide() {
         }
         if (!s.userId) return;
         setBusy(true);
-        router.post(route('demo.enter', s.userId), { case_id: guide.caseId, redirect: s.path }, { onFinish: () => setBusy(false) });
+        switchDemoRole(route('demo.enter', s.userId), { case_id: guide.caseId, redirect: s.path }, () => setBusy(false));
     };
 
     if (!open) {

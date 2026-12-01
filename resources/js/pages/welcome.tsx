@@ -5,10 +5,11 @@ import { DemoGuide } from '@/components/rc/demo-guide';
 import { MarieAvatar } from '@/components/rc/marie';
 import { AccessibilityButton, LanguageSelect } from '@/components/rc/preferences';
 import { CREATORS } from '@/content/about';
+import { switchDemoRole } from '@/lib/demo-switch';
 import { useT } from '@/lib/i18n';
 import { roleMeta } from '@/lib/roles';
 import { type Role, type SharedData } from '@/types';
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import {
     ArrowDown,
     ArrowRight,
@@ -180,12 +181,12 @@ export default function Welcome() {
 
     const startSandbox = (institutionId: number, scenario: 'ct' | 'mri' = 'ct') => {
         setEntering(scenario === 'mri' ? -institutionId - 100000 : -institutionId);
-        router.post(route('demo.sandbox'), { institution_id: institutionId, scenario }, { onFinish: () => setEntering(null) });
+        switchDemoRole(route('demo.sandbox'), { institution_id: institutionId, scenario }, () => setEntering(null));
     };
 
     const enter = (userId: number) => {
         setEntering(userId);
-        router.post(route('demo.enter', userId), {}, { onFinish: () => setEntering(null) });
+        switchDemoRole(route('demo.enter', userId), {}, () => setEntering(null));
     };
 
     const h2 = 'text-2xl font-semibold tracking-tight';
