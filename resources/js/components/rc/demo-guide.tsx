@@ -1,6 +1,6 @@
 import { router, usePage } from '@inertiajs/react';
 import { Check, ChevronDown, Compass, ExternalLink, FlaskConical, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 interface GuideStep {
     key: string;
@@ -33,10 +33,24 @@ export function DemoGuide() {
         const stored = localStorage.getItem('demo-guide-open');
         setOpen(stored === null ? window.innerWidth >= 1024 : stored === 'true');
     }, []);
+    const toggleButton = useRef<HTMLButtonElement>(null);
+    const returnFocus = useRef(false);
     const toggle = (v: boolean) => {
         setOpen(v);
         localStorage.setItem('demo-guide-open', String(v));
+        returnFocus.current = !v;
     };
+    // Escape closes the guide; focus goes back to the button that reopens it.
+    useEffect(() => {
+        if (!open) {
+            if (returnFocus.current) toggleButton.current?.focus();
+            returnFocus.current = false;
+            return;
+        }
+        const onKey = (e: KeyboardEvent) => e.key === 'Escape' && toggle(false);
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [open]);
 
     if (!guide) return null;
 
@@ -57,6 +71,7 @@ export function DemoGuide() {
     if (!open) {
         return (
             <button
+                ref={toggleButton}
                 type="button"
                 onClick={() => toggle(true)}
                 className="bg-brand-navy fixed right-4 bottom-4 z-50 flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold text-white shadow-lg hover:opacity-90 focus-visible:ring-2 focus-visible:ring-teal-400 focus-visible:outline-none"
@@ -75,7 +90,12 @@ export function DemoGuide() {
                 <p className="flex items-center gap-1.5 font-semibold">
                     <Compass className="size-4 text-teal-300" aria-hidden /> Judge guide
                 </p>
-                <button type="button" onClick={() => toggle(false)} aria-label="Minimize guide" className="opacity-80 hover:opacity-100">
+                <button
+                    type="button"
+                    onClick={() => toggle(false)}
+                    aria-label="Minimize guide (Escape)"
+                    className="rounded opacity-80 hover:opacity-100 focus-visible:ring-2 focus-visible:ring-teal-400 focus-visible:outline-none"
+                >
                     <ChevronDown className="size-4" />
                 </button>
             </div>

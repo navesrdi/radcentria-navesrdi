@@ -406,6 +406,7 @@ class CasePresenter
             'reference' => $case->reference,
             'urgent' => $urgent,
             'priority' => self::priority($case, $urgent),
+            'priorityLabel' => self::priorityLabel(self::priority($case, $urgent)),
             'patient' => $case->patient->name,
             'age' => $case->patient->ageOn(),
             'sex' => $case->patient->sex,

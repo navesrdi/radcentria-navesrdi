@@ -56,7 +56,7 @@ export function EscalationsAndDecisions({ escalations, decisions, evidence }: { 
                         </p>
                         {d.evidenceIds.length > 0 && (
                             <p className="mt-1 text-xs">
-                                Sources:{' '}
+                                Sources reviewed by the radiologist:{' '}
                                 {d.evidenceIds.map((id) => (
                                     <a key={id} href={byId[id]?.url} target="_blank" rel="noopener noreferrer" className="text-brand-teal mr-2 hover:underline">
                                         {byId[id]?.title ?? id}
@@ -74,7 +74,7 @@ export function EscalationsAndDecisions({ escalations, decisions, evidence }: { 
 /** A change is material when the value, the collection date or the entry unit changed (provenance-only = confirmed). */
 const isMaterial = (c: Fact) => (c.changes ?? (c.changed ? ['value'] : [])).some((k) => k !== 'provenance');
 
-export function ChangesSinceIntake({ changes }: { changes: Fact[] }) {
+export function ChangesSinceIntake({ changes, sinceVersion = null }: { changes: Fact[]; sinceVersion?: number | null }) {
     const material = changes.filter(isMaterial);
     const confirmed = changes.filter((c) => !isMaterial(c));
     return (
@@ -100,6 +100,9 @@ export function ChangesSinceIntake({ changes }: { changes: Fact[] }) {
                                         <span className="font-semibold">{formatValue(c.value, c.unit)}</span>
                                         <ProvenanceChip source={c.source} />
                                         {isNew && <span className="text-xs font-medium text-sky-700">new</span>}
+                                        {sinceVersion !== null && c.caseVersion > sinceVersion && (
+                                            <span className="rounded bg-red-100 px-1 text-[11px] font-bold text-red-900 dark:bg-red-900 dark:text-red-50">after the last decision</span>
+                                        )}
                                         {(c.changes ?? [])
                                             .filter((k) => k !== 'new')
                                             .map((k) => (
@@ -109,11 +112,11 @@ export function ChangesSinceIntake({ changes }: { changes: Fact[] }) {
                                             ))}
                                         <span className="text-muted-foreground text-xs">— {c.author?.name ?? c.sourceDetail}</span>
                                     </div>
-                                    {(c.observedOn || c.previousObservedOn || c.enteredUnit || c.previousEntered) && (
+                                    {(c.observedOn || c.previousObservedOn || (c.enteredUnit && c.enteredUnit !== c.unit) || c.previousEntered) && (
                                         <p className="text-muted-foreground mt-0.5 text-xs">
                                             {c.observedOn && `Collected ${formatDateTime(c.observedOn).split(',')[0]}`}
                                             {c.previousObservedOn && c.previousObservedOn !== c.observedOn && ` (was ${formatDateTime(c.previousObservedOn).split(',')[0]})`}
-                                            {c.enteredUnit && ` · entered as ${c.enteredValue} ${c.enteredUnit}`}
+                                            {c.enteredUnit && c.enteredUnit !== c.unit && ` · entered as ${c.enteredValue} ${c.enteredUnit}`}
                                             {c.previousEntered && ` (was entered as ${c.previousEntered})`}
                                             {c.previousSource && ` · previously ${c.previousSource}`}
                                         </p>

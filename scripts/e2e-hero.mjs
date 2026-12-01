@@ -10,7 +10,7 @@ import fs from 'node:fs';
 const base = process.argv[2] ?? 'http://127.0.0.1:8765';
 const outRoot = process.argv[3] ?? 'ui-check-output/e2e';
 const which = process.argv[4] ?? 'both';
-const presets = { sp: 'Demo Hospital São Paulo', us: 'Demo Medical Center' };
+const presets = { sp: 'Brazilian Medical Center', us: 'US Medical Center' };
 
 const executablePath = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find((p) => fs.existsSync(p));
 const browser = await chromium.launch({ executablePath, headless: true });

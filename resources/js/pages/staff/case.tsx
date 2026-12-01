@@ -23,7 +23,7 @@ import {
     type UrgentAlertItem,
     type WorkflowAction,
 } from '@/types/case';
-import { Head, router, usePage, usePoll } from '@inertiajs/react';
+import { Head, usePage, usePoll } from '@inertiajs/react';
 import { Ban, Info, QrCode, RefreshCw, ShieldCheck, Siren } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
@@ -75,6 +75,79 @@ export default function CasePage() {
     const canEditFacts = role === 'nurse';
     const isRadiologist = role === 'radiologist';
     const hasEscalate = p.actions.some((a) => a.name === 'escalate');
+
+    const lastDecisionVersion = p.decisions.length ? p.decisions[p.decisions.length - 1].caseVersion : null;
+    const actionsPanel = (
+        <ActionsPanel
+            caseId={c.id}
+            version={baseVersion}
+            locked={stale}
+            actions={p.actions}
+            protocols={p.protocols}
+            currentProtocolId={c.protocol?.id ?? null}
+            evidence={p.evidence}
+            role={role}
+            escalationDraft={draft}
+            drafting={drafting}
+            onRequestDraft={hasEscalate ? () => draftRequest.current?.() : undefined}
+        />
+    );
+    const orderPanel = (
+        <Panel title="Imaging order & protocol" id="protocol-h">
+            <p className="text-sm">
+                <span className="font-semibold">Order:</span> {c.examName} · {c.modality} · {c.bodyRegion ?? 'region not recorded'} ·{' '}
+                {c.contrast === 'none' ? 'no contrast' : 'IV iodinated contrast'}
+            </p>
+            {c.protocol ? (
+                <>
+                    <p className="mt-2 text-sm font-semibold">
+                        {c.protocol.code} — {c.protocol.name}
+                    </p>
+                    <p className="text-muted-foreground mt-1 text-sm">{c.protocol.indications}</p>
+                    <p className="text-muted-foreground mt-1 text-xs">
+                        {c.protocol.bodyRegion} · Contrast: {c.protocol.contrast === 'none' ? 'none' : 'IV iodinated'} · {c.protocol.notes}
+                    </p>
+                    <p className="mt-1 text-xs font-medium text-amber-800 dark:text-amber-300">Demo protocol — synthetic</p>
+                </>
+            ) : (
+                <p className="text-muted-foreground mt-1 text-sm">No protocol assigned yet.</p>
+            )}
+        </Panel>
+    );
+    const evidencePanel = (
+        <Panel title="Supporting evidence" id="evidence-h" actions={<span className="text-muted-foreground text-xs">Suggested by the rules — not yet reviewed</span>}>
+            <div className="space-y-2">
+                {p.evidence.filter((e) => e.relevant).length === 0 && (
+                    <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
+                        <Info className="size-3.5" aria-hidden /> No rule-linked sources for the current findings.
+                    </p>
+                )}
+                {p.evidence
+                    .filter((e) => e.relevant)
+                    .map((e) => (
+                        <EvidenceCardView key={e.id} card={e} />
+                    ))}
+            </div>
+        </Panel>
+    );
+    const factsPanel = <FactsPanel facts={p.facts} caseId={c.id} version={baseVersion} canEdit={canEditFacts && !stale} egfr={p.screening.egfr} />;
+    const agentPanel = (
+        <AgentPanel
+            caseId={c.id}
+            role={role}
+            messages={p.messages}
+            evidence={p.evidence}
+            canDraftEscalation={hasEscalate}
+            onDraft={(d) => setDraft(d)}
+            registerDraftTrigger={(fn) => (draftRequest.current = fn)}
+            onDraftingChange={setDrafting}
+        />
+    );
+    const timelinePanel = (
+        <Panel title="Timeline (audit)" id="timeline-h" actions={<span className="text-muted-foreground text-xs">Field names only — no medical payload</span>}>
+            <Timeline events={p.timeline} />
+        </Panel>
+    );
 
     return (
         <AppLayout
@@ -196,74 +269,46 @@ export default function CasePage() {
                     </div>
                 )}
 
-                <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_420px]">
-                    <div className="flex min-w-0 flex-col gap-4">
-                        <ActionsPanel
-                            caseId={c.id}
-                            version={baseVersion}
-                            locked={stale}
-                            actions={p.actions}
-                            protocols={p.protocols}
-                            currentProtocolId={c.protocol?.id ?? null}
-                            evidence={p.evidence}
-                            role={role}
-                            escalationDraft={draft}
-                            drafting={drafting}
-                            onRequestDraft={hasEscalate ? () => draftRequest.current?.() : undefined}
-                        />
-
-                        {c.protocol && (
-                            <Panel title="Protocol card" id="protocol-h">
-                                <p className="text-sm font-semibold">
-                                    {c.protocol.code} — {c.protocol.name}
-                                </p>
-                                <p className="text-muted-foreground mt-1 text-sm">{c.protocol.indications}</p>
-                                <p className="text-muted-foreground mt-1 text-xs">
-                                    Contrast: {c.protocol.contrast === 'none' ? 'none' : 'IV iodinated'} · {c.protocol.notes}
-                                </p>
-                                <p className="mt-1 text-xs font-medium text-amber-800">Demo protocol — synthetic</p>
-                            </Panel>
-                        )}
-
-                        {(isRadiologist || p.escalations.length > 0) && <ChangesSinceIntake changes={p.changesSinceIntake} />}
-
-                        <EscalationsAndDecisions escalations={p.escalations} decisions={p.decisions} evidence={p.evidence} />
-
-                        <AgentPanel
-                            caseId={c.id}
-                            role={role}
-                            messages={p.messages}
-                            evidence={p.evidence}
-                            canDraftEscalation={hasEscalate}
-                            onDraft={(d) => setDraft(d)}
-                            registerDraftTrigger={(fn) => (draftRequest.current = fn)}
-                            onDraftingChange={setDrafting}
-                        />
-
-                        <Panel title="Timeline (audit)" id="timeline-h" actions={<span className="text-muted-foreground text-xs">Field names only — no medical payload</span>}>
-                            <Timeline events={p.timeline} />
-                        </Panel>
+                {isRadiologist ? (
+                    /* Radiologist: clinical priority order. Urgent alerts and safety gates are shown above. */
+                    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_420px]">
+                        <div className="flex min-w-0 flex-col gap-4">
+                            {/* 2. Relevant changes since the previous review */}
+                            <ChangesSinceIntake changes={p.changesSinceIntake} sinceVersion={lastDecisionVersion} />
+                            {/* 3. Screening and conflicting / unknown information */}
+                            <ScreeningPanel screening={p.screening} evidence={p.evidence} />
+                            {/* 4. Imaging order and proposed protocol */}
+                            {orderPanel}
+                            {/* 5. Escalation summary (and earlier decisions) */}
+                            <EscalationsAndDecisions escalations={p.escalations} decisions={p.decisions} evidence={p.evidence} />
+                            {/* 6. Supporting evidence (suggested by the rules, not yet reviewed) */}
+                            {evidencePanel}
+                            {/* 7. Clinical decision (nothing preselected) */}
+                            {actionsPanel}
+                            {agentPanel}
+                            {timelinePanel}
+                        </div>
+                        <aside className="flex min-w-0 flex-col gap-4" aria-label="Case facts">
+                            {factsPanel}
+                        </aside>
                     </div>
-
-                    <aside className="flex min-w-0 flex-col gap-4" aria-label="Case context">
-                        <ScreeningPanel screening={p.screening} evidence={p.evidence} />
-                        <FactsPanel facts={p.facts} caseId={c.id} version={baseVersion} canEdit={canEditFacts && !stale} egfr={p.screening.egfr} />
-                        <Panel title="Evidence cards" id="evidence-h">
-                            <div className="space-y-2">
-                                {p.evidence.filter((e) => e.relevant).length === 0 && (
-                                    <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
-                                        <Info className="size-3.5" aria-hidden /> No rule-linked sources for the current findings.
-                                    </p>
-                                )}
-                                {p.evidence
-                                    .filter((e) => e.relevant)
-                                    .map((e) => (
-                                        <EvidenceCardView key={e.id} card={e} />
-                                    ))}
-                            </div>
-                        </Panel>
-                    </aside>
-                </div>
+                ) : (
+                    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_420px]">
+                        <div className="flex min-w-0 flex-col gap-4">
+                            {actionsPanel}
+                            {orderPanel}
+                            {p.escalations.length > 0 && <ChangesSinceIntake changes={p.changesSinceIntake} sinceVersion={lastDecisionVersion} />}
+                            <EscalationsAndDecisions escalations={p.escalations} decisions={p.decisions} evidence={p.evidence} />
+                            {agentPanel}
+                            {timelinePanel}
+                        </div>
+                        <aside className="flex min-w-0 flex-col gap-4" aria-label="Case context">
+                            <ScreeningPanel screening={p.screening} evidence={p.evidence} />
+                            {factsPanel}
+                            {evidencePanel}
+                        </aside>
+                    </div>
+                )}
             </div>
         </AppLayout>
     );

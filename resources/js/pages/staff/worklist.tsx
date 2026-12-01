@@ -3,7 +3,7 @@ import AppLayout from '@/layouts/app-layout';
 import { type SharedData } from '@/types';
 import { type WorklistRow } from '@/types/case';
 import { Head, Link, usePage, usePoll } from '@inertiajs/react';
-import { ArrowRight, FlaskConical, Inbox } from 'lucide-react';
+import { ArrowRight, FlaskConical, Inbox, PauseCircle, Siren, Stethoscope } from 'lucide-react';
 
 interface Props {
     queue: WorklistRow[];
@@ -12,6 +12,29 @@ interface Props {
     policy: { presetLabel: string; protocol_assignment_actor: string; nursing_verification_required: boolean };
     sandboxCaseId: number | null;
     [key: string]: unknown;
+}
+
+/** Visible priority marker (icon + text, never color alone). Rows are already sorted by priority on the server. */
+function PriorityBadge({ r }: { r: WorklistRow }) {
+    if (r.priority === 0)
+        return (
+            <span className="mb-1 inline-flex items-center gap-1 rounded bg-red-700 px-1.5 py-0.5 text-[11px] font-bold text-white">
+                <Siren className="size-3" aria-hidden /> Urgent alert
+            </span>
+        );
+    if (r.priority === 1)
+        return (
+            <span className="mb-1 inline-flex items-center gap-1 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-950 ring-1 ring-amber-400 dark:bg-amber-900 dark:text-amber-50">
+                <PauseCircle className="size-3" aria-hidden /> On hold — re-review
+            </span>
+        );
+    if (r.priority === 2)
+        return (
+            <span className="mb-1 inline-flex items-center gap-1 rounded bg-sky-50 px-1.5 py-0.5 text-[11px] font-semibold text-sky-950 ring-1 ring-sky-300 dark:bg-sky-950 dark:text-sky-50">
+                <Stethoscope className="size-3" aria-hidden /> Needs a clinician
+            </span>
+        );
+    return null;
 }
 
 function Rows({ rows, emptyText, sandboxCaseId }: { rows: WorklistRow[]; emptyText: string; sandboxCaseId: number | null }) {
@@ -37,7 +60,7 @@ function Rows({ rows, emptyText, sandboxCaseId }: { rows: WorklistRow[]; emptyTe
                 </thead>
                 <tbody className="divide-y">
                     {rows.map((r) => (
-                        <tr key={r.id} className={r.id === sandboxCaseId ? 'bg-teal-50/60 dark:bg-teal-950/40' : ''}>
+                        <tr key={r.id} className={r.priority === 0 ? 'bg-red-50 dark:bg-red-950/40' : r.id === sandboxCaseId ? 'bg-teal-50/60 dark:bg-teal-950/40' : ''}>
                             <td className="px-3 py-2.5">
                                 <div className="font-medium">
                                     {r.patient}{' '}
@@ -61,7 +84,10 @@ function Rows({ rows, emptyText, sandboxCaseId }: { rows: WorklistRow[]; emptyTe
                                 {r.protocol && <div className="text-muted-foreground text-xs">Protocol {r.protocol}</div>}
                             </td>
                             <td className="px-3 py-2.5">
-                                <StatusPill tone={r.stateTone}>{r.stateLabel}</StatusPill>
+                                <PriorityBadge r={r} />
+                                <div>
+                                    <StatusPill tone={r.stateTone}>{r.stateLabel}</StatusPill>
+                                </div>
                                 {r.nextAction && <div className="text-muted-foreground mt-1 text-xs">Next: {r.nextAction}</div>}
                             </td>
                             <td className="hidden px-3 py-2.5 lg:table-cell">

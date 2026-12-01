@@ -9,7 +9,7 @@ it('shares a guided demo that follows the visitor sandbox case', function () {
     $this->post(route('demo.sandbox'), ['institution_id' => $sp->id])->assertRedirect();
 
     $this->get(route('home'))->assertInertia(fn ($p) => $p
-        ->where('demoGuide.institution.name', 'Demo Hospital São Paulo')
+        ->where('demoGuide.institution.name', 'Brazilian Medical Center')
         ->where('demoGuide.steps.0.done', true)   // sandbox created
         ->where('demoGuide.steps.1.done', false)  // patient step is current
         ->where('demoGuide.current', 1)

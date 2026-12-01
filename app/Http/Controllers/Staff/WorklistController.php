@@ -36,6 +36,11 @@ class WorklistController extends Controller
             }
         }
 
+        // Deterministic priority: urgent alert > on hold > needs a clinician > routine; then scheduled time, then id.
+        $order = fn (array $rows) => collect($rows)->sortBy([['priority', 'asc'], ['scheduledAt', 'asc'], ['id', 'asc']])->values()->all();
+        $mine = $order($mine);
+        $others = $order($others);
+
         return Inertia::render('staff/worklist', [
             'queue' => $mine,
             'others' => $others,

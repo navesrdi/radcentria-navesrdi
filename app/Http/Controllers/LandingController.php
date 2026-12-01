@@ -21,7 +21,8 @@ class LandingController extends Controller
             ? Institution::query()
                 // Only the fixed, intended demo identities — never visitors' sandbox identities.
                 ->with(['users' => fn ($q) => $q->where('is_demo', true)->whereNull('sandbox_key')])
-                ->orderBy('id')
+                // US-style (physician-first) on the left, Brazil-style (standing protocol) on the right.
+                ->orderByRaw("CASE WHEN preset = 'physician_first' THEN 0 ELSE 1 END")->orderBy('id')
                 ->get()
                 ->map(fn (Institution $i) => [
                     'id' => $i->id,
@@ -29,6 +30,7 @@ class LandingController extends Controller
                     'country' => $i->country,
                     'preset' => $i->preset->value,
                     'presetLabel' => $i->preset->label(),
+                    'exampleLabel' => $i->preset->exampleLabel(),
                     'presetSummary' => $i->preset->summary(),
                     'users' => $i->users
                         ->sortBy(fn ($u) => array_search($u->role->value, $roleOrder, true))

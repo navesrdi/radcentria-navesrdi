@@ -22,7 +22,7 @@
 | 1:35 | **Draft with assistant** → show the tool-step trace, then **Send escalation** | "The agent reads the case, runs the rule set and retrieves the ACR source, then drafts the escalation. A human sends it." Optional: ask *"What kVp should I use?"* → it abstains: site-defined, not in the library. |
 | 1:55 | Guide → **Open as Radiologist** | "The radiologist sees what changed since intake, the unknowns and the exact sources." Choose **Modify protocol → CT-AP-NC**, type a one-line rationale, **Record decision**. "The AI doesn't decide. This is a simulated, documented decision." |
 | 2:15 | Guide → **Open as Technologist** → **Acknowledge** → **Record acquisition** → **Close** | "The decision comes back, the loop closes, and the timeline audits every step without storing medical payload." |
-| 2:25 | Guide → **New sandbox at Demo Medical Center** (just show the guide steps) | "Same scenario, **physician-first** US preset: the radiologist assigns the protocol first. Same architecture, configurable per institution." |
+| 2:25 | Guide → **New sandbox at US Medical Center** (just show the guide steps) | "Same scenario, **physician-first** US preset: the radiologist assigns the protocol first. Same architecture, configurable per institution." |
 | 2:35 | Guide → **SIIM FHIR import** (nurse) | "It reads synthetic patients and imaging studies from the SIIM FHIR server, with a Live/Offline badge, so we never fake an integration." |
 | 2:45 | Back to the landing page | "It runs on ordinary PHP hosting any hospital IT team already has, and it combines three of the organizers' ideas: a contrast safety check, a protocoling assistant and a patient journey tracker. **One patient. One journey. One connected care team.**" |
 

@@ -21,6 +21,7 @@ interface DemoInstitution {
     country: string;
     preset: string;
     presetLabel: string;
+    exampleLabel: string;
     presetSummary: string;
     users: DemoUser[];
 }
@@ -85,7 +86,7 @@ export default function Welcome() {
             <DemoBanner />
             <div className="bg-background text-foreground min-h-screen">
                 <header className="bg-brand-navy text-white">
-                    <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-5">
+                    <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-5 sm:px-6">
                         <div className="flex items-center gap-2.5">
                             <AppLogoIcon className="size-8 text-teal-300" />
                             <span className="text-lg font-semibold tracking-tight">{name}</span>
@@ -103,7 +104,7 @@ export default function Welcome() {
                         </nav>
                     </div>
 
-                    <div className="mx-auto max-w-6xl px-6 pt-8 pb-16 lg:pt-14 lg:pb-20">
+                    <div className="mx-auto max-w-6xl px-4 pt-8 pb-16 sm:px-6 lg:pt-14 lg:pb-20">
                         <p className="text-sm font-medium tracking-wide text-teal-300 uppercase">Patient-centered · Radiologist-led · AI-powered</p>
                         <h1 className="mt-3 max-w-3xl text-3xl font-semibold tracking-tight text-balance sm:text-5xl">
                             Intelligence at the center of imaging care.
@@ -116,9 +117,9 @@ export default function Welcome() {
                     </div>
                 </header>
 
-                <main className="mx-auto max-w-6xl px-6">
+                <main className="mx-auto max-w-6xl px-4 sm:px-6">
                     {demoMode && institutions.length > 0 && (
-                        <section aria-labelledby="demo-heading" className="-mt-8 rounded-xl border bg-white p-6 shadow-sm lg:p-8 dark:bg-neutral-900">
+                        <section aria-labelledby="demo-heading" className="-mt-8 rounded-xl border bg-white p-4 shadow-sm sm:p-6 lg:p-8 dark:bg-neutral-900">
                             <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
                                 <div>
                                     <h2 id="demo-heading" className="text-xl font-semibold">
@@ -167,14 +168,21 @@ export default function Welcome() {
                                 </div>
                             )}
 
-                            <div className="mt-6 grid gap-6 lg:grid-cols-2">
+                            <p className="text-muted-foreground mt-4 text-xs">
+                                Illustrative workflow examples — not claims that every institution in either country follows the same process. Both run on the same
+                                code; an admin can switch the preset and toggles.
+                            </p>
+                            <div className="mt-3 grid gap-6 lg:grid-cols-2">
                                 {institutions.map((inst) => (
-                                    <div key={inst.id} className="rounded-lg border">
+                                    <div key={inst.id} className="min-w-0 rounded-lg border">
                                         <div className="border-b p-4">
-                                            <div className="flex items-center justify-between gap-2">
-                                                <h3 className="font-semibold">{inst.name}</h3>
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <div className="min-w-0">
+                                                    <h3 className="font-semibold">{inst.name}</h3>
+                                                    <p className="text-muted-foreground text-xs">{inst.exampleLabel}</p>
+                                                </div>
                                                 <span className="bg-accent text-accent-foreground rounded-full px-2.5 py-0.5 text-xs font-medium">
-                                                    {inst.presetLabel}
+                                                    {inst.preset === 'physician_first' ? 'Physician-first preset' : 'Standing-protocol preset'}
                                                 </span>
                                             </div>
                                             <p className="text-muted-foreground mt-1 text-sm">{inst.presetSummary}</p>
@@ -209,7 +217,7 @@ export default function Welcome() {
                                                                 </span>
                                                                 <span className="text-muted-foreground block truncate text-xs">{meta.blurb}</span>
                                                             </span>
-                                                            <span className="text-brand-teal flex items-center gap-1 text-xs font-medium">
+                                                            <span className="text-brand-teal flex shrink-0 items-center gap-1 text-xs font-medium">
                                                                 {entering === u.id ? 'Entering…' : 'Enter'}
                                                                 <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
                                                             </span>
@@ -236,7 +244,7 @@ export default function Welcome() {
                 </main>
 
                 <footer className="border-t">
-                    <div className="text-muted-foreground mx-auto flex max-w-6xl flex-col gap-2 px-6 py-6 text-xs sm:flex-row sm:items-center sm:justify-between">
+                    <div className="text-muted-foreground mx-auto flex max-w-6xl flex-col gap-2 px-4 py-6 text-xs sm:flex-row sm:items-center sm:justify-between sm:px-6">
                         <p>
                             Brazilian Wave · RSNA 2026 Vibe Coding Hackathon. Research/demo prototype with synthetic data. Not a medical device; not
                             clinically validated. Not affiliated with or endorsed by RSNA.

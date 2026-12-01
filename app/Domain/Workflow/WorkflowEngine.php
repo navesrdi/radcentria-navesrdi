@@ -197,8 +197,11 @@ class WorkflowEngine
                         return 'Screening shows a clinical exception: use "Record decision" (approve or modify protocol, with a rationale) instead of a routine assignment.';
                     }
                 }
-                if (! array_key_exists('protocol_id', $input)) {
-                    return null; // availability check only
+                if ($input === []) {
+                    return null; // availability check only (no submission)
+                }
+                if (empty($input['protocol_id'])) {
+                    return 'Choose a protocol from this institution\'s library.';
                 }
 
                 return $this->protocolGuard($case, $input['protocol_id'] ?? null, standing: $policy->protocolActor() === Role::Technologist, allowContrastChange: false);
@@ -210,10 +213,10 @@ class WorkflowEngine
                 return $blockers ? implode(' ', $blockers) : null;
 
             case 'record_decision':
-                if (! array_key_exists('decision', $input)) {
-                    return null;
+                if ($input === []) {
+                    return null; // availability check only (no submission)
                 }
-                $decision = DecisionType::tryFrom((string) $input['decision']);
+                $decision = DecisionType::tryFrom((string) ($input['decision'] ?? ''));
                 if (! $decision || $decision === DecisionType::AssignProtocol) {
                     return 'Choose a valid decision.';
                 }

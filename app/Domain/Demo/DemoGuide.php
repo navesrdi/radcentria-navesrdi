@@ -23,7 +23,7 @@ class DemoGuide
             return null;
         }
         $case = Sandbox::case($request);
-        $institution = $case?->institution ?? Institution::orderBy('id')->first();
+        $institution = $case?->institution ?? Institution::orderByRaw("CASE WHEN preset = 'physician_first' THEN 0 ELSE 1 END")->orderBy('id')->first();
         if (! $institution) {
             return null;
         }
@@ -59,8 +59,8 @@ class DemoGuide
             ['key' => 'nurse', 'title' => 'Nurse: redeem the Imaging Passport and validate facts', 'detail' => 'Scan Imaging Passport → enter the code. Confirm each answer (originals preserved), add a creatinine, complete the review.', 'done' => $past(CaseState::IntakeSubmitted, CaseState::NursingReview)] + $go('nurse', '/passport/scan'),
         ];
         if ($physicianFirst) {
-            $steps[] = ['key' => 'rad-assign', 'title' => 'Radiologist: assign the protocol with a rationale', 'detail' => 'Physician-first: the radiologist protocols before the technologist acquires.', 'done' => $reached(CaseState::ProtocolAssigned, ...$late)] + $go('radiologist');
-            $steps[] = ['key' => 'tech-close', 'title' => 'Technologist: safety check, simulated acquisition, close', 'detail' => 'The safety check passes because a valid radiologist decision exists.', 'done' => $reached(CaseState::Complete)] + $go('technologist');
+            $steps[] = ['key' => 'rad-assign', 'title' => 'Radiologist: record an explicit decision (approve or modify) with a rationale', 'detail' => 'Physician-first: the radiologist protocols first. With screening flags, a routine assignment is blocked: only an explicit, documented decision resolves the exception.', 'done' => $reached(CaseState::ProtocolAssigned, ...$late)] + $go('radiologist');
+            $steps[] = ['key' => 'tech-close', 'title' => 'Technologist: acknowledge the decision, simulated acquisition, close', 'detail' => 'The central safety guard re-checks urgency, exceptions and protocol compatibility at every step.', 'done' => $reached(CaseState::Complete)] + $go('technologist');
         } else {
             $steps[] = ['key' => 'tech-escalate', 'title' => 'Technologist: select protocol → blocked → assistant drafts escalation', 'detail' => 'Watch the tool steps and sources. Ask "What kVp should I use?" to see the assistant abstain. A human sends the escalation.', 'done' => $reached(CaseState::Escalated, CaseState::Hold, CaseState::InformationRequired, ...$late)] + $go('technologist');
             $steps[] = ['key' => 'rad-decide', 'title' => 'Radiologist: review changes and sources, record a decision', 'detail' => 'Simulated decision with rationale — the AI never decides.', 'done' => $reached(...$late)] + $go('radiologist');

@@ -29,7 +29,7 @@ function post(caseId: number, action: string, data: Record<string, unknown>, set
 function EvidencePicker({ evidence, value, onChange }: { evidence: EvidenceCard[]; value: string[]; onChange: (v: string[]) => void }) {
     return (
         <fieldset>
-            <legend className="mb-1 text-xs font-medium">Sources consulted (from the curated catalog only)</legend>
+            <legend className="mb-1 text-xs font-medium">Sources you reviewed (tick only what you actually consulted; curated catalog only)</legend>
             <div className="max-h-36 space-y-1 overflow-auto rounded-md border p-2">
                 {evidence.map((e) => (
                     <label key={e.id} className="flex items-start gap-2 text-xs">
@@ -40,7 +40,7 @@ function EvidencePicker({ evidence, value, onChange }: { evidence: EvidenceCard[
                             onChange={(ev) => onChange(ev.target.checked ? [...value, e.id] : value.filter((x) => x !== e.id))}
                         />
                         <span>
-                            {e.title} {e.relevant && <span className="font-medium text-teal-700">(relevant)</span>}
+                            {e.title} {e.relevant && <span className="font-medium text-teal-800 dark:text-teal-300">(suggested by the rules)</span>}
                         </span>
                     </label>
                 ))}
@@ -60,7 +60,8 @@ function ActionForm({ a, props }: { a: WorkflowAction; props: Props }) {
     const [protocolId, setProtocolId] = useState<string>(currentProtocolId ? String(currentProtocolId) : '');
     // No clinical decision is preselected.
     const [decision, setDecision] = useState('');
-    const [evidenceIds, setEvidenceIds] = useState<string[]>(evidence.filter((e) => e.relevant).map((e) => e.id));
+    // Suggested sources are shown, never pre-ticked: only references the clinician actually reviewed are recorded.
+    const [evidenceIds, setEvidenceIds] = useState<string[]>([]);
     const [agentRunId, setAgentRunId] = useState<number | null>(null);
 
     useEffect(() => {

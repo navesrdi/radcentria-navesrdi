@@ -34,11 +34,12 @@ Status legend: ✅ done and tested · 🟡 partial · ⏳ not started · ⛔ blo
 
 | # | Item | Status | Evidence |
 |---|---|---|---|
-| 3.1 | US Medical Center (left) / Brazilian Medical Center (right) | ⏳ | |
-| 3.2 | Radiologist workspace order | ⏳ | |
-| 3.3 | Landing overflow / contrast / Escape | ⏳ | |
-| 3.4 | Worklist priority ordering | ⏳ | |
-| 3.5 | TS errors, SQLite WAL | ⏳ | |
+| 3.1 | US Medical Center (left) / Brazilian Medical Center (right), "-style example" labels, disclaimer | ✅ | `DemoSeeder`, migration `2026_12_01_000300`, `LandingController`, `welcome.tsx`; `JudgeExperienceTest` |
+| 3.2 | Radiologist workspace in clinical priority order; no preselected decision; suggested vs reviewed sources | ✅ | `pages/staff/case.tsx`, `actions-panel.tsx`; test (no decision → nothing recorded; evidence ids empty unless ticked) |
+| 3.3 | No overflow at 320/390 px; teal contrast ≥ 4.5:1; guide closes on Escape, focus returns | ✅ | `scripts/responsive-check.mjs` 5/5 PASS |
+| 3.4 | Worklist priority ordering (urgent > hold > clinician > routine), badges | ✅ | `WorklistController`, `worklist.tsx`; test |
+| 3.5 | TS errors in login/reset-password fixed; SQLite WAL enabled (env-overridable) | ✅ | `npx tsc --noEmit` clean; `config/database.php`; test |
+| gate | Pest, E2E both presets, tsc, build | ✅ | Pest 125/125; E2E PASS/PASS; tsc 0 errors; eslint clean; build OK; ui-check 12/12; responsive 5/5 |
 
 ## Block 4 — AfterSign Lite
 

@@ -18,6 +18,15 @@ enum WorkflowPreset: string
         };
     }
 
+    /** Illustrative example only — not a claim about every institution in that country. */
+    public function exampleLabel(): string
+    {
+        return match ($this) {
+            self::StandingProtocol => 'Brazil-style example',
+            self::PhysicianFirst => 'US-style example',
+        };
+    }
+
     public function summary(): string
     {
         return match ($this) {

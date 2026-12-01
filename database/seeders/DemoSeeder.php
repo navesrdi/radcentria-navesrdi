@@ -19,20 +19,7 @@ class DemoSeeder extends Seeder
     {
         $institutions = [
             [
-                'name' => 'Demo Hospital São Paulo',
-                'slug' => 'demo-sp',
-                'country' => 'BR',
-                'preset' => WorkflowPreset::StandingProtocol,
-                'users' => [
-                    [Role::Patient, 'Maria Exemplo', null],
-                    [Role::Nurse, 'Carla Lima', 'RN'],
-                    [Role::Technologist, 'Rafael Costa', 'CT Technologist'],
-                    [Role::Radiologist, 'Dr. Helena Prado', 'Radiologist'],
-                    [Role::Admin, 'Paulo Admin', 'Imaging Admin'],
-                ],
-            ],
-            [
-                'name' => 'Demo Medical Center',
+                'name' => 'US Medical Center',
                 'slug' => 'demo-us',
                 'country' => 'US',
                 'preset' => WorkflowPreset::PhysicianFirst,
@@ -42,6 +29,19 @@ class DemoSeeder extends Seeder
                     [Role::Technologist, 'Sam Rivera', 'CT Technologist'],
                     [Role::Radiologist, 'Dr. Morgan Hale', 'Radiologist'],
                     [Role::Admin, 'Casey Admin', 'Imaging Admin'],
+                ],
+            ],
+            [
+                'name' => 'Brazilian Medical Center',
+                'slug' => 'demo-sp',
+                'country' => 'BR',
+                'preset' => WorkflowPreset::StandingProtocol,
+                'users' => [
+                    [Role::Patient, 'Maria Exemplo', null],
+                    [Role::Nurse, 'Carla Lima', 'RN'],
+                    [Role::Technologist, 'Rafael Costa', 'CT Technologist'],
+                    [Role::Radiologist, 'Dr. Helena Prado', 'Radiologist'],
+                    [Role::Admin, 'Paulo Admin', 'Imaging Admin'],
                 ],
             ],
         ];

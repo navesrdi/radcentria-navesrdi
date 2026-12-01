@@ -58,7 +58,7 @@ for (const [role, paths] of [
     ['Admin', ['/admin']],
 ]) {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
-    const page = await enterAs(ctx, role, 'Demo Hospital São Paulo');
+    const page = await enterAs(ctx, role, 'Brazilian Medical Center');
     for (const p of paths) await visit(page, p, `${role.toLowerCase()}-${p.replaceAll('/', '_')}`);
     if (role !== 'Admin') {
         await page.goto(base + '/worklist', { waitUntil: 'networkidle' });
@@ -70,7 +70,7 @@ for (const [role, paths] of [
 }
 
 const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true });
-const patient = await enterAs(mobile, 'Patient', 'Demo Hospital São Paulo');
+const patient = await enterAs(mobile, 'Patient', 'Brazilian Medical Center');
 await visit(patient, new URL(patient.url()).pathname, 'patient-mobile');
 
 await browser.close();

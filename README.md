@@ -25,8 +25,8 @@ Before a contrast CT, the same safety questions get asked again and again: by th
 It combines three of the organizers' suggested project ideas in one workflow: a **contrast safety check**, an **imaging protocoling assistant**, and the ED **"pizza delivery" status bar**, here a patient journey tracker (with no invented time estimates).
 
 ### Two workflow presets, one architecture
-- **Standing protocol (Brazil-style)**, Demo Hospital São Paulo: intake → nursing → technologist selects a pre-approved protocol → exceptions go to the radiologist → decision returns → acquisition.
-- **Physician-first (US-style)**, Demo Medical Center: intake → nursing → radiologist assigns the protocol → technologist safety check → acquisition.
+- **Standing protocol (Brazil-style)**, Brazilian Medical Center: intake → nursing → technologist selects a pre-approved protocol → exceptions go to the radiologist → decision returns → acquisition.
+- **Physician-first (US-style)**, US Medical Center: intake → nursing → radiologist assigns the protocol → technologist safety check → acquisition.
 
 ## Architecture
 
@@ -91,7 +91,7 @@ A floating **Judge guide** (bottom right, demo mode only) follows your own sandb
 4. Enter as **Technologist**: select the standing protocol. The safety check is blocked, so click **Draft with assistant**, review the draft and send it.
 5. Enter as **Radiologist**: review the changes and sources, then record a decision with a rationale.
 6. Enter as **Technologist** again: acknowledge the returned decision, record the simulated acquisition, and close the case.
-7. Try **Demo Medical Center** to see the physician-first routing, and the nurse's **Import from SIIM FHIR**.
+7. Try **US Medical Center** to see the physician-first routing, and the nurse's **Import from SIIM FHIR**.
 
 ## Stack
 
@@ -114,7 +114,7 @@ Optional: set `ANTHROPIC_API_KEY` and `SIIM_API_KEY` in `.env` for live AI and l
 |---|---|---|
 | Feature + unit tests (Pest) | `./vendor/bin/pest` | **78 passed, 470 assertions**. Covers acceptance A hero, B routine, C missing/stale labs, D stale decision → HOLD, E both presets + toggles, F/L cross-tenant, cross-patient and guessed-ID access + doctor bypass, G passport expired/revoked/replayed/cross-tenant, H SIIM 429/403/503, I fabricated references, injected instructions and disallowed tools, J out-of-library abstention, K urgent handoff; eGFR reference values; guided-demo deep-link whitelist. Claude and SIIM are mocked with `Http::fake`. |
 | Live AI (real Claude calls) | `node scripts/live-ai-check.mjs` | **6/6 PASS** in live mode: patient chat (proposals, no clearance), technologist clearance question (clinician review + ACR source), hardware question (abstained), escalation draft, radiologist summary. Max 9 s per request. This run found two bugs, now fixed: escalation tools blocked; leaked markup in patient answers. |
-| Browser E2E, both presets | `npm run e2e` | **PASS / PASS** with live Claude: São Paulo (standing protocol: escalation → decision → close) and Demo Medical Center (physician-first: radiologist assigns → safety check → close). |
+| Browser E2E, both presets | `npm run e2e` | **PASS / PASS** with live Claude: São Paulo (standing protocol: escalation → decision → close) and US Medical Center (physician-first: radiologist assigns → safety check → close). |
 | UI check | `npm run ui-check` | **12/12** pages for every role render with no console errors. |
 | Production smoke | `bash scripts/smoke.sh` | **7/7 PASS** on https://radcentria.navesrdi.com: 200, banner, no debug, `/.env` blocked (mod_security 406, no content), HTTP→HTTPS 301 with path and query kept, `/.well-known/` reachable for AutoSSL, `/up` healthy. Let's Encrypt certificate valid until 2027-02-27. |
 
