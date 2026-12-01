@@ -18,6 +18,8 @@ _Last updated: 2026-12-01 BRT (Sprint 4.0)_
 
 - **Sprint 4.0 (Dec 1)**, tracked at the top of [SPRINT.md](SPRINT.md): sandbox-private admin toggles and read-only shared admin, scoped audit, passport GET without side effects; Marie (identity, unified chat, response origins and details); English / Português / Español across the platform; Accessibility & Appearance (themes, text size, high contrast, reduce motion) with axe-core checks; care timeline and "What to do now"; guide continues to report + AfterSign; multimodality library structure; controlled live-AI check (7 calls). **Deployed by the team at `6797585`; production smoke 7/7 PASS** (served bundle matches the committed build; pt-BR / es-419 chunks served).
 
+- **Sprint 5.0 (Dec 1)**, tracked at the top of [SPRINT.md](SPRINT.md): per-finding clinical guard, unknown/conflict states, Marie output integrity, pinned policy versions; legacy quarantine, demo session revocation, atomic passport and AI budget, safer deploy/rollback; patient portal redesign with floating Marie and calm urgency; MRI Safety rule set + Navigator; Knowledge Hub sources; i18n/a11y pass (66 checks); AfterSign coherence and PT/ES extraction; About page and verifiable version; **live SIIM FHIR verified**. Pest **216/216**; E2E PASS/PASS. **Pushed; not deployed.**
+
 ## In progress
 - Waiting on the team: `demo:reset` before judging (not during) if not yet run, clinical review (REVIEW.md, now with §G for translations and Marie), `SIIM_API_KEY` for the live FHIR test, backup recording.
 

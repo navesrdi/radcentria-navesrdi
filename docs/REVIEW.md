@@ -120,3 +120,16 @@ _Reviewer:_ ______________________  _Date:_ ____________
 
 **Care timeline.**
 - [ ] Patients see "Your care team" as the next owner and simplified stage names. Confirm that showing "Report: being prepared" before release is acceptable under your result-release policy.
+
+## H. Sprint 5.0 — items that need clinical review
+
+1. **Unknown answers** (`required.unknown_answer`): which unknowns a recent eGFR may cover (currently kidney disease, diabetes, treated hypertension; metformin only with eGFR ≥ 30 and AKI = no; never dialysis or AKI).
+2. **Mandatory review set**: every CLINICIAN_REVIEW rule (prior reaction, dialysis, AKI, eGFR < 30, metformin + renal, possible pregnancy) can no longer be waived by an institution toggle. Confirm.
+3. **Conflicting answers** (`facts.conflicting`): a yes/no disagreement between sources blocks until staff confirm one value.
+4. **MRI safety rule set (DRAFT)**: implant must be recorded; exact make and model; status transcribed from documentation; MR Unsafe blocks in-app; MR Conditional requires conditions + local scanner, verification by the MR safety reviewer (radiologist in the demo) and an explicit radiologist decision; metal fragments → review per local policy. Wording of patient MRI questions and "why we ask" texts.
+5. **Gadolinium (experimental)**: one mandatory radiologist decision per order; prior GBCA reaction question.
+6. **Patient education texts** in the portal ("About your exam", "What to expect", FAQ) are generic and DRAFT; preparation explicitly deferred to the imaging center.
+7. **Urgent-symptom examples** shown in the FAQ and help text (trouble breathing, chest pain, swelling of face/throat, feeling faint).
+8. **Translations** added this round (pt-BR / es-419), including MRI terminology (MR Safe / MR Conditional / MR Unsafe kept in English as labeling terms).
+9. **AfterSign PT/ES extraction patterns** (recommendation verbs, negations, intervals).
+10. **Creator name**: confirm "Victor Guerra Martins" (addendum) vs "Vitor Guerra" (earlier materials).

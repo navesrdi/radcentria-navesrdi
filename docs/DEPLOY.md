@@ -2,7 +2,19 @@
 
 Kept current by the coding agent. Paste each command as **one line** in the SSH session (right-click to paste).
 
-## 0. Deploy — final sprint + Sprint 4.0 (Dec 1, 2026): **deployed by the team** (`6797585`), production smoke 7/7
+## 0. Next deploy — Sprint 5.0 (Dec 1, 2026): pushed to GitHub, **not deployed**
+
+Three **additive** migrations: `2026_12_03_000100_sprint5_integrity` (policy snapshot per case, decision binding, run pinning, AI reservations, care tasks, **quarantine of legacy sandbox rows**), `2026_12_03_000200_create_mri_safety_tables`, `2026_12_03_000300_knowledge_hub_sources` (catalog metadata + MRI/GBCA sources). Optional new `.env`: `AI_SANDBOX_DAILY_CALL_CAP` (default 80). `SIIM_API_KEY` must be set on the server for live FHIR (never print it).
+
+1. **Before deploying** (read-only, on the server): `cd ~/radcentria.navesrdi.com && git fetch origin && git show origin/main:scripts/deploy.sh > /tmp/rc-deploy.sh && git show origin/main:scripts/rollback.sh > /tmp/rc-rollback.sh` — this uses the new, safer deploy script for this first Sprint 5 deploy (the old one has no snapshot).
+2. **Deploy**: `bash /tmp/rc-deploy.sh` (it is self-contained: maintenance mode → consistent `VACUUM INTO` snapshot in `storage/app/backups/` with integrity + foreign-key checks → code → migrations → `db:verify` → `storage/app/release.json` → up). From the next deploy on, `bash scripts/deploy.sh` is enough.
+3. **Check legacy rows**: `php artisan legacy:audit` (read-only). Expect "legacy sandbox cases without owner" = "quarantined".
+4. **Smoke from the PC**: `bash scripts/smoke.sh https://radcentria.navesrdi.com <expected-commit-sha>` (now also checks `/version`, the SHA and `/about`).
+5. `php artisan demo:reset` **only before judging, never during** (adds the MRI example cases and Knowledge Hub sources to seeded data; the migration already adds the sources).
+
+**Rollback** (code + data together; `migrate:rollback` alone is not a recovery): `bash scripts/rollback.sh storage/app/backups/<stamp>-<sha>.sqlite <previous-sha>`. Writes after the snapshot are kept aside as `database/database.sqlite.before-rollback-<stamp>`. The procedure was drilled on an isolated database (`Sprint5SecurityTest`).
+
+## 0b. Previous deploy — final sprint + Sprint 4.0 (Dec 1, 2026): **deployed by the team** (`6797585`), production smoke 7/7
 
 The code on `origin/main` includes the final sprint (Blocks 1–5) and Sprint 4.0 (isolation fixes, Marie, three languages, accessibility, multimodality structure). Nothing was deployed by the agent. When the team decides to ship:
 

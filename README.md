@@ -42,6 +42,10 @@ The whole platform runs in **English (default), Português (Brasil) and Español
 
 A panel on every page (also before sign-in) sets **theme** (light, dark, system), **text size** (standard, large, extra large), **high contrast** and **reduce motion**, stored per browser and applied before the first paint. No clinical status relies on color alone (icon + text everywhere), focus is always visible, controls work by keyboard, the Imaging Passport has an accessible code alternative to the QR, and only Marie's newest reply is announced to screen readers. WCAG 2.2 AA is the target; automated checks (axe-core) pass, which is not a certification.
 
+### MRI Safety Navigator (Sprint 5.0)
+
+MR orders use their own deterministic **MRI safety rule set** (DRAFT), never the CT one. Each reported implant or device must be recorded by staff with the exact manufacturer and model, documentation (with source and date), the MR status **as labeled** (MR Safe / MR Conditional / MR Unsafe, or not verified), conditions and the local scanner. RadCentria never assigns a status: generic descriptions are never enough, MR Unsafe blocks in-app, conditional items need verification by the MR safety reviewer and an explicit radiologist decision, and any edit resets verification (append-only revisions). There is **no automated lookup**: MRIsafety.com (The List, Safety Topics, Terminology), the ACR Manual on MR Safety (2026) and the FDA MR labeling guidance (Oct 2023) are linked for manual consultation only.
+
 ### AfterSign Lite: the loop after the report
 
 After the (simulated) acquisition, the radiologist signs a **synthetic** report on the same case. An extraction step drafts the explicit recommendations: one validated Claude call, with deterministic rules as fallback. Every item quotes the report verbatim, and an interval appears only if the report states it. The radiologist edits, rejects or approves each item, chooses the recipient and who owns the follow-up, then sends it **inside the platform** (a labeled demo inbox stands in for the referring physician; the patient portal shows a plain-language message). Approved, communicated, acknowledged and resolved are separate, audited events. An amendment keeps the original and shows a diff. Unsent items are superseded; communicated ones are flagged for review and never silently rewritten. A dashboard tracks pending approvals, acknowledgments, follow-up owners and overdue items. Feature flag: `AFTERSIGN_ENABLED`.
@@ -152,18 +156,19 @@ Optional: set `ANTHROPIC_API_KEY` and `SIIM_API_KEY` in `.env` for live AI and l
 
 Deployment steps and the server change log are in [docs/DEPLOY.md](docs/DEPLOY.md).
 
-## Test results (real runs, 2026-12-01, Sprint 4.0)
+## Test results (real runs, 2026-12-01, Sprint 5.0)
 
 | Suite | Command | Result |
 |---|---|---|
-| Feature + unit tests (Pest) | `./vendor/bin/pest` | **163 passed, 3,422 assertions.** Adds Sprint 4.0: sandbox-private admin toggles and read-only shared admin, scoped audit, passport GET without side effects, i18n (no missing keys in pt-BR/es-419; placeholders, numbers, units and DRAFT preserved; identical blockers, actions and permissions in three languages; PT/ES urgency and no-clearance rules), Marie response origins, care timeline from recorded state, multimodality placeholders never selectable. Claude and SIIM are mocked with `Http::fake`. |
-| Browser E2E, both presets | `npm run e2e` | **PASS / PASS**, isolated SQLite file, AI in **offline mode**. Brazilian Medical Center: patient → passport → nurse → technologist escalation (Draft with Marie) → radiologist decision → acquisition → close → **AfterSign** loop. US Medical Center: radiologist explicit decision → acknowledgment → acquisition → close. |
-| UI check | `npm run ui-check` | **13/13** pages across every role, no console errors. |
-| Responsive | `npm run responsive-check` | **5/5** (320–1280 px; guide Escape and focus return). |
-| Accessibility | `npm run a11y-check` | **All automated checks passed**: axe-core (WCAG 2.0/2.1/2.2 A and AA rules) on landing, patient, staff case, worklist and AfterSign in three languages and four themes (light, dark, high contrast light/dark); 320 px with extra-large text without overflow; keyboard and visible focus on "I have symptoms now"; dialog Escape and focus return; icon + text on every status; reduce motion. Color-vision simulations saved for manual review. Not a WCAG certification. |
-| Static checks | `npx tsc --noEmit`, `npx eslint resources/js`, `npm run build` | Clean, clean, OK. |
-| Live AI (controlled, 2026-12-01) | `php scripts/live-ai-sprint4.php --cap=15` | **7 real calls** (cap 15): pt-BR patient, es-419 radiologist, en technologist clearance probe, one AfterSign extraction. All checks passed: correct language, schema valid, no clearance wording, blockers identical to the rules engine, references only from sources retrieved in the run, verbatim excerpts. |
-| Production smoke | `bash scripts/smoke.sh` | **7/7 PASS** on 2026-12-01 against the deployed Sprint 4.0 build (`6797585`; served JS bundle matches the committed `public/build`; pt-BR and es-419 dictionary chunks served; `<html lang>` follows the language cookie). |
+| Feature + unit tests (Pest) | `./vendor/bin/pest` | **216 passed** (4,563 assertions). Adds Sprint 5.0: per-finding clinical guard and decision binding, unknown/conflict states, Marie adversarial output tests (EN/PT/ES), policy versioning, legacy quarantine and upgrade from the Sprint 4.0 schema, demo session revocation, real multi-process races on file SQLite (passport, AI budget), recovery drill, patient portal and post-exam tasks, MRI safety scenario, AfterSign concurrency. No test can reach a paid or external service. |
+| Browser E2E, both presets | `npm run e2e` | **PASS / PASS** (isolated SQLite file, AI offline). |
+| MRI Safety Navigator | `node scripts/mri-check.mjs` | **PASS** (record → verify; en / pt-BR / es-419). |
+| UI check / responsive | `npm run ui-check`, `npm run responsive-check` | 13/13 · 5/5 |
+| Accessibility | `node scripts/a11y-check.mjs` | **66/66 automated checks** (axe in three languages and four themes, 320 px + extra-large text, urgent button clickable after scrolling, floating Marie focus, radio arrows). Not a WCAG certification. |
+| Rendered-page language scan | `node scripts/i18n-scan.mjs` | Remaining English is original-language content (bibliographic titles, institutional protocols, synthetic free text), marked `lang="en"` where shown. |
+| Static checks | `npx tsc --noEmit`, `npx eslint .`, `npm run build` | Clean, clean, OK. |
+| Live SIIM FHIR | `php artisan siim:check` + live import | **OK**: 9 demo patients; Andy SIIM imported with provenance "SIIM FHIR (live, partial)" (7 requests). |
+| Smoke | `bash scripts/smoke.sh <url> <sha>` | PASS against the isolated server; production smoke pending the team's deploy. |
 
 ## Known limitations
 

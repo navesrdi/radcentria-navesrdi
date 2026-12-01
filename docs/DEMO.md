@@ -27,6 +27,9 @@
 | 2:40 | Demo inbox → **Acknowledge as referring physician (simulated)** → the item moves to **Follow-up pending** | "Sent, acknowledged and resolved are separate, audited events, with an owner and a due date. If the report is amended, unsent items are superseded and sent ones are flagged; nothing is silently rewritten." |
 | 2:50 | **Accessibility & Appearance** → Extra large text + High contrast (then Restore defaults). Landing page (point at **US Medical Center**) | "Accessibility is a product requirement: themes, text size, high contrast and reduced motion, and no status is shown by color alone. The same code runs a physician-first, US-style workflow, reads SIIM FHIR with honest Live/Offline labels, and runs on ordinary PHP hosting. **One patient. One journey. One connected care team.**" |
 
+### Optional 40 s: MRI safety (Sprint 5.0)
+Landing → **MRI safety sandbox (implant)** (or the seeded *Rafael Implante* case as Nurse) → answer "Yes" to implant → as Nurse open the case → **Open the MRI Safety Navigator** → record the (synthetic) device with documentation → **Refer to the MR safety team** → as Radiologist **Verify as MR safety reviewer**. Say: "RadCentria never assigns an MR status: staff transcribe the labeling for the exact model, a reviewer verifies, and a radiologist still decides. No database is scraped; sources are linked." Point at **About RadCentria** in the landing footer for the team and the implemented / experimental / planned map.
+
 ## If something goes wrong
 
 | Problem | Do |

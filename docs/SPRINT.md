@@ -1,3 +1,76 @@
+# Sprint 5.0 — clinical intelligence, patient experience & MRI Safety Navigator (2026-12-01)
+
+Rules: autonomous, commit per block, push after green tests (no force push), **no deploy, no `demo:reset` on the public database, no new paid AI calls**, synthetic data only. Audited base: `67975857` (+ docs `72243f6`).
+Legend: ✅ done and tested · 🟡 partial · ⏳ not started · ⛔ deferred.
+
+| Block | Item | Status | Evidence |
+|---|---|---|---|
+| 1.1 | Findings evaluated one by one; decisions bound to reviewed findings + facts fingerprint + policy version; mandatory review rules cannot be waived | ✅ | `ClinicalGuard`, `WorkflowPolicy::findingNeedsResolution`; `Sprint5ClinicalTest` |
+| 1.2 | Positive / negative / unknown / not collected / conflicting; unknown dialysis, AKI, metformin never negative | ✅ | `required.unknown_answer`, `facts.conflicting`, `factStates`; REVIEW §H |
+| 1.3 | Marie output integrity: full schema, all text fields + drafts (EN/PT/ES, negation-aware), contradiction with engine, deterministic next step, canonical links, locale/rule set/policy pinned per run, provenance in handoffs | ✅ | `OutputGuard`; `OutputIntegrityTest` (10 tests, adversarial corpus) |
+| 1.4 | Policy pinned per case; changes applied explicitly (version, audit, revalidation, HOLD) | ✅ | `PolicyVersioning`; standing ↔ physician-first tests |
+| 2.1 | Legacy sandbox rows quarantined; read-only `legacy:audit`; upgrade tested from the Sprint 4.0 schema | ✅ | migration `2026_12_03_000100`; `Sprint5SecurityTest` |
+| 2.2 | DEMO_MODE off revokes demo sessions; shared demo admin always read-only | ✅ | `RevokeDemoSessions` |
+| 2.3 | Passport: one conditional UPDATE (consumed, expiry, revocation, tenant); denials audited outside transactions; token in URL fragment | ✅ | real two-process races on file SQLite |
+| 2.4 | Atomic AI budget (global / sandbox / user, idempotent per step, failures kept); step lock; Marie + AfterSign | ✅ | `BudgetGuard::reserve`; 4-process race |
+| 2.5 | deploy.sh (SHAs, maintenance, VACUUM INTO snapshot, integrity/FK checks, release.json); rollback.sh; recovery drill | ✅ | `db:snapshot`, `db:verify`; isolated drill test |
+| 3 | Patient portal redesign, step-by-step questionnaire, floating Marie, calm urgency (no sticky overlap at 320 px), post-exam tasks, plain-language info sections | ✅ | `Sprint5PatientTest`; E2E; a11y-check |
+| 4 | Rendered-page i18n scan and fixes; RASCUNHO/BORRADOR (DRAFT); radio APG; 66 automated a11y checks | ✅ | `scripts/i18n-scan.mjs`, `Sprint5I18nTest`, `scripts/a11y-check.mjs` |
+| 5 | MRI Safety rule set + MRI Safety Navigator (manual, structured, append-only, verification by authorized reviewer, referral to MR safety team) | ✅ | `MriSafetyTest` (9), `scripts/mri-check.mjs` |
+| 6.1 | Gadolinium | 🟡 experimental | every order needs an explicit radiologist decision; no thresholds/doses |
+| 6.2 | Protocol Intelligence | 🟡 structure | DRAFT placeholders (MR/US/XR) never selectable; compatibility by modality/region/contrast/status enforced; no concrete XR/US protocols written (needs reviewed sources) |
+| 6.3 | Knowledge Hub | ✅ (structure) | category, modality, language, storage mode, restrictions, edition on the catalog; MRI/GBCA sources link-only |
+| 7 | Journey projection (signed ≠ released; follow-up not applicable), worklist (urgent before limit, real owner, no blocked suggestions), AfterSign concurrency, PT/ES offline extraction | ✅ | `Sprint5JourneyTest`, `Sprint5I18nTest` |
+| 8 | About RadCentria, verifiable version (`/version`), smoke with expected SHA | ✅ | `AboutTest`; smoke against the isolated server |
+| 9 | FHIR OperationOutcome / non-Bundle handling, R5 series modality, lint (Node scripts), live-AI script hardening | ✅ | `SiimFhirTest`; `npx eslint .` clean |
+| — | **Live SIIM FHIR test** (team key, 7 sequential requests per the official skill) | ✅ | 9 demo patients listed; Andy SIIM imported (isolated DB) |
+
+## Validation (2026-12-01, real runs)
+
+| Check | Result |
+|---|---|
+| Pest | **216 passed** (4,563 assertions) |
+| E2E both presets (isolated DB, offline AI) | Brazilian Medical Center PASS (with AfterSign) · US Medical Center PASS |
+| MRI browser check (`scripts/mri-check.mjs`) | PASS (record → verify; en / pt-BR / es-419) |
+| UI check / responsive | 13/13 · 5/5 |
+| Accessibility (`scripts/a11y-check.mjs`) | **66/66 automated checks** (not a WCAG certification) |
+| TypeScript / ESLint (whole repo) / build | 0 errors / clean / OK |
+| Smoke (`scripts/smoke.sh` against the isolated server, expected SHA) | PASS (/version, SHA match, /about) |
+| Live SIIM FHIR | OK (HTTP 200; import with provenance "SIIM FHIR (live, partial)") |
+| Paid AI calls this round (intended) | **0** |
+
+### Incident: unintended paid AI calls from the test suite
+A test added on 2026-12-01 (`7d76f95`, `ClinicalIntegrityTest`) called Marie without an HTTP fake while a real `ANTHROPIC_API_KEY` sat in `.env`; each full Pest run therefore made **one real Haiku call** (first step only). In this round that happened in about 10 full runs, plus **2 Sonnet calls** from a new MRI test before the fix. Earlier sessions since `7d76f95` were affected the same way (count not recorded). Fixed in `b7a76d3`: `phpunit.xml` forces empty AI/SIIM keys and every test runs with `Http::preventStrayRequests()`.
+
+## Backlog after Sprint 5.0
+
+### P0
+- Clinical review of REVIEW §H (unknown/conflict rules, mandatory review set, MRI safety rules and wording, translations).
+- Deploy this round (DEPLOY §0, new deploy.sh) and smoke with the expected SHA; `demo:reset` only before judging.
+- Confirm the creator name spelling (README/landing previously said "Vitor Guerra"; the addendum says "Victor Guerra Martins").
+
+### P1
+- Concrete, reviewed XR and US protocol examples (ACR/AIUM practice parameters) and an MR protocol for acquisition simulation.
+- Gadolinium module beyond experimental (agent, group, context) after clinical review.
+- Real screen-reader sessions (NVDA/VoiceOver); native clinical review of pt-BR / es-419.
+- Global SIIM request coordination across workers.
+
+### P2
+- Licensed device-database integration (only if officially authorized).
+- Floating Marie in professional views (evaluated: the staff case page already has a larger Marie workspace; not added).
+- Semantic i18n keys instead of English-source keys.
+
+## Handoff for the next independent audit (Sprint 5.0)
+- Clinical guard: `app/Domain/Workflow/ClinicalGuard.php`, `WorkflowPolicy.php`, `PolicyVersioning.php`, rule set `app/Domain/Screening/RuleSets/ct_iodinated_v1.php`, `ScreeningEngine.php`, `MriSafetyEngine.php`.
+- Marie integrity: `app/Domain/Agent/OutputGuard.php`, `AgentRunner::finalize()`, `BudgetGuard.php`.
+- Security: `RevokeDemoSessions`, `PassportService::redeem()`, migration `2026_12_03_000100`, `scripts/deploy.sh`, `scripts/rollback.sh`, `routes/console.php` (`legacy:audit`, `db:snapshot`, `db:verify`).
+- MRI: `app/Domain/Mri/MriSafetyService.php`, `MriSafetyController.php`, `resources/js/pages/staff/mri-safety.tsx`, migration `2026_12_03_000200`, sources `database/seeders/data/knowledge-sprint5.json`.
+- Patient: `resources/js/pages/patient/case.tsx`, `components/rc/questionnaire.tsx`, `marie-floating.tsx`, `fields.tsx` (TriChoice).
+- Tests: `tests/Feature/{Workflow/Sprint5ClinicalTest,Agent/OutputIntegrityTest,Security/Sprint5SecurityTest,Patient/Sprint5PatientTest,Mri/MriSafetyTest,AfterSign/Sprint5JourneyTest,I18n/Sprint5I18nTest,AboutTest}.php`.
+- Decisions D65–D78.
+
+---
+
 # Sprint 4.0 — product identity, i18n, accessibility and UX (2026-12-01)
 
 Rules for this round: commit per block, **push allowed after green tests (no force push), no deploy, no `demo:reset` on the public database**, synthetic data only, at most **15 paid AI calls**.
