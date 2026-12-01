@@ -1,7 +1,7 @@
 import { useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import * as React from 'react';
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 export function Textarea({ className, ...props }: React.ComponentProps<'textarea'>) {
     return (
@@ -89,10 +89,17 @@ export function TriChoice({
     const t = useT();
     const text = labels ?? { yes: t('Yes'), no: t('No'), unknown: t("I don't know") };
     const refs = useRef<(HTMLButtonElement | null)[]>([]);
-    const current = TRI.indexOf((value ?? '') as (typeof TRI)[number]);
+    // Optimistic selection: shown immediately (APG), replaced by the saved value when the server confirms it.
+    const [pending, setPending] = useState<string | null>(null);
+    useEffect(() => setPending(null), [value]);
+    const shown = pending ?? value;
+    const current = TRI.indexOf((shown ?? '') as (typeof TRI)[number]);
     const choose = (i: number) => {
         refs.current[i]?.focus();
-        if (!disabled && TRI[i] !== value) onChange(TRI[i]);
+        if (!disabled && TRI[i] !== shown) {
+            setPending(TRI[i]);
+            onChange(TRI[i]);
+        }
     };
     const onKey = (e: React.KeyboardEvent, i: number) => {
         const next = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1, Home: 0, End: TRI.length - 1 }[e.key];
@@ -117,18 +124,18 @@ export function TriChoice({
                     }}
                     type="button"
                     role="radio"
-                    aria-checked={value === opt}
+                    aria-checked={shown === opt}
                     tabIndex={(current === -1 ? i === 0 : current === i) ? 0 : -1}
                     onKeyDown={(e) => onKey(e, i)}
                     onClick={() => choose(i)}
                     className={cn(
                         'focus-visible:ring-ring min-h-11 min-w-20 rounded-md border px-3 py-2 text-sm font-medium focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none aria-disabled:opacity-60 motion-safe:transition-colors',
-                        value === opt
+                        shown === opt
                             ? 'border-brand-navy bg-brand-navy text-white dark:border-teal-400 dark:bg-teal-400 dark:text-neutral-950'
                             : 'bg-card hover:bg-neutral-50 dark:hover:bg-neutral-800',
                     )}
                 >
-                    {value === opt && <span aria-hidden="true">✓ </span>}
+                    {shown === opt && <span aria-hidden="true">✓ </span>}
                     {text[opt]}
                 </button>
             ))}

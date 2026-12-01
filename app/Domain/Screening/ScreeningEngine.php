@@ -47,7 +47,7 @@ class ScreeningEngine
                 'version' => $r['version'],
                 'inputs' => $r['inputs'],
                 'outcome' => $r['outcome']->value,
-                'message' => $r['message'],
+                'message' => __($r['message']),
                 'sources' => $r['sources'],
                 'status' => $r['status'],
             ], $set['rules']),

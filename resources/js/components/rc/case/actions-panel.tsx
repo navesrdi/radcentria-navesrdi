@@ -44,7 +44,7 @@ function EvidencePicker({ evidence, value, onChange }: { evidence: EvidenceCard[
                             onChange={(ev) => onChange(ev.target.checked ? [...value, e.id] : value.filter((x) => x !== e.id))}
                         />
                         <span>
-                            {e.title}{' '}
+                            <span lang="en">{e.title}</span>{' '}
                             {e.relevant && <span className="font-medium text-teal-800 dark:text-teal-300">{t('(suggested by the rules)')}</span>}
                         </span>
                     </label>

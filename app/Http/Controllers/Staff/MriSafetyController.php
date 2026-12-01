@@ -32,7 +32,7 @@ class MriSafetyController extends Controller
         $implants = MriImplant::where('imaging_case_id', $case->id)->orderBy('record_no')->orderBy('revision')->get();
 
         return Inertia::render('staff/mri-safety', [
-            'case' => ['id' => $case->id, 'reference' => $case->reference, 'examName' => $case->exam_name, 'patient' => $case->patient->name,
+            'case' => ['id' => $case->id, 'reference' => $case->reference, 'examName' => __($case->exam_name), 'patient' => $case->patient->name,
                 'state' => $case->state->value, 'stateLabel' => $case->state->label(), 'version' => $case->version, 'contrast' => $case->contrast],
             'patientReport' => [
                 'implant' => $current['mr_implant']->value ?? null,

@@ -205,6 +205,69 @@ for (const locale of ['en', 'pt-BR', 'es-419']) {
     await ctx.close();
 }
 
+// 6) Sprint 5 interactions: radio arrows, urgent button after scrolling at 320 px / extra-large text with Marie
+//    open and closed, floating Marie (closed by default, focus, Escape), judge guide open, MRI Navigator axe.
+for (const locale of ['en', 'pt-BR', 'es-419']) {
+    const ctx = await context({ locale, width: 320, prefs: { textSize: 'xlarge' } });
+    const page = await ctx.newPage();
+    await sandboxPatient(page, HOSP);
+    const urgent = page.getByRole('button', { name: /I have symptoms now|Estou com sintomas agora|Tengo síntomas ahora/ });
+    await page.mouse.wheel(0, 4000);
+    await page.waitForTimeout(200);
+    // Real click after scrolling: Playwright fails if anything (sticky bar, launcher) covers the button.
+    const clicked = await urgent
+        .click({ trial: true, timeout: 4000 })
+        .then(() => true)
+        .catch(() => false);
+    pass(clicked, `urgent button clickable after scrolling at 320px xlarge [${locale}]`);
+    const launcher = page.getByRole('button', { name: /Ask Marie|Pergunte à Marie|Pregúntele a Marie/ });
+    pass(await launcher.isVisible(), `Marie closed by default with a visible launcher [${locale}]`);
+    await launcher.click();
+    const input = page.getByRole('textbox', { name: /Message to Marie|Mensagem para a Marie|Mensaje para Marie/ });
+    pass(await input.isVisible(), `Marie opens on demand [${locale}]`);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(150);
+    const back = await launcher.evaluate((el) => el === document.activeElement).catch(() => false);
+    pass(back, `Escape minimizes Marie and returns focus to the launcher [${locale}]`);
+    await noOverflow(page, `patient after Marie 320px xlarge [${locale}]`);
+    await ctx.close();
+}
+{
+    const ctx = await context();
+    const page = await ctx.newPage();
+    await sandboxPatient(page, HOSP);
+    const group = page.locator('[role="radiogroup"]').first();
+    await group.locator('[role="radio"]').first().focus();
+    await page.keyboard.press('ArrowRight');
+    await page.waitForTimeout(600);
+    const st = await group.evaluate((g) => {
+        const radios = [...g.querySelectorAll('[role="radio"]')];
+        return { checked: radios.findIndex((r) => r.getAttribute('aria-checked') === 'true'), focused: radios.indexOf(document.activeElement), tabbable: radios.filter((r) => r.tabIndex === 0).length };
+    });
+    pass(st.checked === 1 && st.focused === 1 && st.tabbable === 1, `radio group: arrow moves focus and selection, one tab stop (${JSON.stringify(st)})`);
+    await axe(page, 'patient questionnaire step');
+    // Judge guide open: still no axe violation and no overlap with the Marie launcher.
+    await page.evaluate(() => localStorage.setItem('demo-guide-open', 'true'));
+    await page.reload({ waitUntil: 'networkidle' });
+    await axe(page, 'patient with judge guide open');
+    await page.getByRole('button', { name: /Ask Marie/ }).click();
+    await axe(page, 'patient with Marie open');
+    await ctx.close();
+}
+{
+    const ctx = await context();
+    const page = await ctx.newPage();
+    await enterShared(page, HOSP, 'Nurse');
+    await page.goto(base + '/worklist', { waitUntil: 'networkidle' });
+    const link = page.getByRole('link', { name: /Rafael Implante/ }).first();
+    if (await link.count()) {
+        await Promise.all([page.waitForURL(/\/cases\/\d+$/), link.click()]);
+        await page.goto(page.url() + '/mri-safety', { waitUntil: 'networkidle' });
+        await axe(page, 'MRI Safety Navigator');
+    } else pass(false, 'MRI example case not found in the nurse worklist');
+    await ctx.close();
+}
+
 // 5) Status never by color alone + reduce motion + color-vision simulations.
 {
     const ctx = await context({ prefs: { reduceMotion: true } });

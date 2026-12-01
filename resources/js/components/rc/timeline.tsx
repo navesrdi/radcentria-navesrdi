@@ -14,7 +14,7 @@ export function Timeline({ events }: { events: TimelineEvent[] }) {
                     />
                     <p className="text-sm font-medium">
                         {e.label}
-                        {e.to && <span className="text-muted-foreground font-normal"> → {e.to.replaceAll('_', ' ').toLowerCase()}</span>}
+                        {e.to && <span className="text-muted-foreground font-normal"> → {e.toLabel ?? e.to}</span>}
                     </p>
                     <p className="text-muted-foreground text-xs">
                         {e.actor}

@@ -111,7 +111,9 @@ export default function CasePage() {
                     <p className="mt-2 text-sm font-semibold">
                         {c.protocol.code} — {c.protocol.name}
                     </p>
-                    <p className="text-muted-foreground mt-1 text-sm">{c.protocol.indications}</p>
+                    <p lang="en" className="text-muted-foreground mt-1 text-sm">
+                        {c.protocol.indications}
+                    </p>
                     <p className="text-muted-foreground mt-1 text-xs">
                         {c.protocol.bodyRegion} · {t('Contrast')}: {c.protocol.contrast === 'none' ? t('none') : t('IV iodinated')} ·{' '}
                         {c.protocol.notes && t(c.protocol.notes)}

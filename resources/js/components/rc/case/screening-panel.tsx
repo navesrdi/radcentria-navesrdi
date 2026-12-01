@@ -43,7 +43,7 @@ export function ScreeningPanel({ screening, evidence }: { screening: Screening; 
                             }`}
                         >
                             <p className="text-xs font-semibold">
-                                {outcomeLabel[f.outcome] ?? f.outcome} · <code className="font-mono text-[11px]">{f.ruleId}</code>
+                                {t(outcomeLabel[f.outcome] ?? f.outcome)} · <code className="font-mono text-[11px]">{f.ruleId}</code>
                             </p>
                             <p className="mt-0.5">{f.message}</p>
                             {f.sources.length > 0 && (
@@ -56,7 +56,9 @@ export function ScreeningPanel({ screening, evidence }: { screening: Screening; 
                                             rel="noopener noreferrer"
                                             className="text-brand-teal mr-2 hover:underline"
                                         >
-                                            {byId[s.sourceId]?.organization.split(' — ')[0] ?? s.sourceId}: {s.section}
+                                            <span lang="en">
+                                                {byId[s.sourceId]?.organization.split(' — ')[0] ?? s.sourceId}: {s.section}
+                                            </span>
                                         </a>
                                     ))}
                                 </p>

@@ -30,9 +30,12 @@ Rules:
 Call the report_recommendations tool exactly once.
 TXT;
 
-    private const RULE_PATTERN = '/\b(recommend(ed|s|ation)?|follow[- ]?up|suggest(ed|s)?|advis(e|ed)|correlat(e|ion)|consider|referral|refer)\b/i';
+    // English, Portuguese and Spanish report language (Sprint 5). (*UCP) makes \b and \w Unicode-aware.
+    private const RULE_PATTERN = '/(*UCP)\b(recommend(ed|s|ation)?|follow[- ]?up|suggest(ed|s)?|advis(e|ed)|correlat(e|ion)|consider|referral|refer'
+        .'|recomend(a|ado|ada|ação|amos|am)|sugere|sugerid[oa]|seguimento|controle evolutivo|correlação|considerar|encaminhamento|encaminhar'
+        .'|recomiend[ao]|recomendad[oa]|recomendación|sugiere|seguimiento|control evolutivo|correlación|derivación|derivar)\b/iu';
 
-    private const INTERVAL_PATTERN = '/\b(?:in|within|after)?\s*\d+(?:\s*(?:-|–|to)\s*\d+)?\s*(?:days?|weeks?|months?|years?)\b/i';
+    private const INTERVAL_PATTERN = '/(*UCP)\b(?:(?:in|within|after|em|dentro de|após|en|tras|después de)\s+)?\d+(?:\s*(?:-|–|to|a)\s*\d+)?\s*(?:days?|weeks?|months?|years?|dias?|semanas?|meses|mês|anos?|días?|años?)\b/iu';
 
     public function __construct(private readonly BudgetGuard $budget) {}
 
@@ -105,11 +108,11 @@ TXT;
                 continue;
             }
             // Explicit negations ("No imaging follow-up is required") are not recommendations.
-            if (preg_match('/\b(no|not|without)\b[^.]*\b(follow[- ]?up|required|needed|necessary|recommended|indicated)\b/i', $s)) {
+            if (preg_match('/(*UCP)\b(no|not|without|não|sem|sin)\b[^.]*\b(follow[- ]?up|required|needed|necessary|recommended|indicated|seguimento|necessári[oa]|recomendad[oa]|indicad[oa]|seguimiento|necesari[oa]|requiere)\b/iu', $s)) {
                 continue;
             }
-            $kind = preg_match('/\b(correlat\w*|referral|refer|consult\w*|clinical evaluation)\b/i', $s) ? 'clinical_evaluation'
-                : (preg_match('/\b(ct|mri?|ultrasound|imaging|scan|radiograph|x-ray)\b/i', $s) ? 'follow_up_imaging' : 'actionable_finding');
+            $kind = preg_match('/(*UCP)\b(correlat\w*|referral|refer|consult\w*|clinical evaluation|correlação|encaminh\w*|avaliação clínica|correlación|deriva\w*|evaluación clínica)\b/iu', $s) ? 'clinical_evaluation'
+                : (preg_match('/(*UCP)\b(ct|mri?|ultrasound|imaging|scan|radiograph|x-ray|tc|rm|tomografia|ressonância|ultrassom|ultrassonografia|ecografia|radiografia|imagem|tomografía|resonancia|ultrasonido|ecografía|imagen)\b/iu', $s) ? 'follow_up_imaging' : 'actionable_finding');
             $interval = preg_match(self::INTERVAL_PATTERN, $s, $m) ? trim($m[0]) : null;
             $out[] = $this->item($kind, $s, $interval, 'extracted');
         }
@@ -119,7 +122,7 @@ TXT;
 
     private function item(string $kind, string $excerpt, ?string $interval, string $aiStatus): array
     {
-        $label = mb_strtolower(FollowupItem::KINDS[$kind]);
+        $label = mb_strtolower(__(FollowupItem::KINDS[$kind]));
 
         return [
             'kind' => $kind,
@@ -127,8 +130,9 @@ TXT;
             'due_interval' => $interval,
             'ai_status' => $aiStatus,
             'recipient' => 'referring_physician',
-            'recommendation' => 'The signed radiology report includes this recommendation: "'.mb_substr($excerpt, 0, 600).'" Please review and arrange as appropriate.',
-            'patient_message' => "Your radiology report recommends {$label}".($interval ? " ({$interval})" : '').'. Your care team will contact you about next steps. If you have questions, ask your doctor.',
+            // Drafts in the language of the person who ran the extraction; the quoted excerpt stays verbatim.
+            'recommendation' => __('The signed radiology report includes this recommendation: ":excerpt" Please review and arrange as appropriate.', ['excerpt' => mb_substr($excerpt, 0, 600)]),
+            'patient_message' => __('Your radiology report recommends :what:interval. Your care team will contact you about next steps. If you have questions, ask your doctor.', ['what' => $label, 'interval' => $interval ? " ({$interval})" : '']),
         ];
     }
 

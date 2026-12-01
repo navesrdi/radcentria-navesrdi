@@ -154,7 +154,8 @@ export function FollowupCard({
                 </p>
             )}
             <blockquote className="mt-1.5 border-l-2 border-teal-600 pl-2 text-xs italic">
-                <span className="sr-only">{t('Quoted from the signed report:')} </span>&ldquo;{item.excerpt}&rdquo;
+                <span className="sr-only">{t('Quoted from the signed report:')} </span>
+                <span data-i18n-skip>&ldquo;{item.excerpt}&rdquo;</span>
             </blockquote>
             <p className="mt-1.5 text-xs">
                 <span className="font-medium">{t('To:')}</span> {t(recipientLabel[item.recipient])}

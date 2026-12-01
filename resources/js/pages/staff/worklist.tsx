@@ -53,7 +53,7 @@ function CareTasks({ tasks }: { tasks: CareTaskRow[] }) {
                                 <p className="font-medium">
                                     {task.status === 'OPEN' ? (
                                         <span className="mr-1.5 inline-flex items-center gap-1 rounded bg-red-700 px-1.5 py-0.5 text-[11px] font-bold text-white">
-                                            <Siren className="size-3" aria-hidden /> {t('Open')}
+                                            <Siren className="size-3" aria-hidden /> {t('Open item')}
                                         </span>
                                     ) : (
                                         <span className="mr-1.5 inline-flex items-center gap-1 rounded bg-teal-50 px-1.5 py-0.5 text-[11px] font-semibold text-teal-900 ring-1 ring-teal-300 dark:bg-teal-950 dark:text-teal-100">

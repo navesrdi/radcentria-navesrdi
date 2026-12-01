@@ -36,7 +36,7 @@ class PatientCaseController extends Controller
         }
 
         return Inertia::render('patient/home', [
-            'cases' => $cases->map(fn ($c) => ['id' => $c->id, 'examName' => $c->exam_name, 'stateLabel' => $c->state->label(), 'scheduledAt' => $c->scheduled_at?->toIso8601String()]),
+            'cases' => $cases->map(fn ($c) => ['id' => $c->id, 'examName' => __($c->exam_name), 'stateLabel' => $c->state->label(), 'scheduledAt' => $c->scheduled_at?->toIso8601String()]),
         ]);
     }
 

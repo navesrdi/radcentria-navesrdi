@@ -60,7 +60,7 @@ export default function Evidence() {
                                         <td className="px-3 py-2 text-xs">{r.outcome}</td>
                                         <td className="px-3 py-2 text-xs">{r.message}</td>
                                         <td className="px-3 py-2 text-xs">{r.sources.map((s) => s.sourceId).join(', ') || '—'}</td>
-                                        <td className="px-3 py-2 text-xs">{r.status}</td>
+                                        <td className="px-3 py-2 text-xs">{r.status === 'DRAFT' ? t('DRAFT') : r.status}</td>
                                     </tr>
                                 ))}
                             </tbody>

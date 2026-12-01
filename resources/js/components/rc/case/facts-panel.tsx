@@ -89,7 +89,7 @@ function FactRow({ item, caseId, version, canEdit }: { item: FactItem; caseId: n
                             size="sm"
                             onClick={() => setShowHistory((s) => !s)}
                             aria-expanded={showHistory}
-                            aria-label={`History for ${item.label}`}
+                            aria-label={t('History for :item', { item: item.label })}
                         >
                             <History className="size-4" />
                         </Button>

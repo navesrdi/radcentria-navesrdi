@@ -139,14 +139,17 @@ export function FinalAnswer({ final, evidence }: { final: AgentFinal; evidence: 
                                     {card && (
                                         <span className="text-muted-foreground">
                                             {' '}
-                                            · {card.organization} · {card.versionLabel}
+                                            ·{' '}
+                                            <span lang="en">
+                                                {card.organization} · {card.versionLabel}
+                                            </span>
                                             {card.status !== 'REVIEWED' && ` · ${t('pending clinical review')}`}
                                         </span>
                                     )}
                                     {r.section && (
                                         <span className="text-muted-foreground">
                                             {' '}
-                                            — {t('section')}: {r.section}
+                                            — {t('section')}: <span lang="en">{r.section}</span>
                                         </span>
                                     )}
                                 </li>

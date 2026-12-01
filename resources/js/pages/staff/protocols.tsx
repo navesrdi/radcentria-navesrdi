@@ -138,8 +138,12 @@ export default function Protocols() {
                                                 <p className="font-mono text-xs font-semibold text-teal-700">{p.code}</p>
                                                 <StatusBadge status={p.status} />
                                             </div>
-                                            <h3 className="mt-1 font-semibold">{p.name}</h3>
-                                            <p className="text-muted-foreground mt-1 text-sm">{t(p.indications)}</p>
+                                            <h3 lang="en" className="mt-1 font-semibold">
+                                                {p.name}
+                                            </h3>
+                                            <p lang="en" className="text-muted-foreground mt-1 text-sm">
+                                                {p.indications}
+                                            </p>
                                             <dl className="mt-2 grid grid-cols-2 gap-1 text-xs">
                                                 <dt className="text-muted-foreground">{t('Region')}</dt>
                                                 <dd>{p.bodyRegion}</dd>

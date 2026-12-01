@@ -163,6 +163,7 @@ export interface TimelineEvent {
     fields: string[];
     from: string | null;
     to: string | null;
+    toLabel?: string | null;
     version: number | null;
     at: string | null;
 }

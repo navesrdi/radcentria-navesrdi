@@ -67,10 +67,11 @@ export function MarieFloating({
                     onClick={show}
                     aria-expanded={false}
                     aria-controls={panelId}
-                    className="marie-launcher bg-card focus-visible:ring-ring fixed right-4 bottom-4 z-40 flex items-center gap-2 rounded-full border p-1.5 pr-3 shadow-lg focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
+                    className="marie-launcher bg-card focus-visible:ring-ring fixed right-4 bottom-4 z-40 flex items-center gap-2 rounded-full border p-1.5 shadow-lg focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none sm:pr-3"
                 >
                     <MarieAvatar size={40} />
-                    <span className="text-sm font-semibold">{t('Ask Marie')}</span>
+                    {/* Avatar only on small screens (no overlap with other floating controls); the accessible name stays. */}
+                    <span className="sr-only sm:not-sr-only sm:text-sm sm:font-semibold">{t('Ask Marie')}</span>
                     <span className="sr-only">{t('Opens the assistant panel. Marie is software and cannot clear you for the exam.')}</span>
                 </button>
             )}

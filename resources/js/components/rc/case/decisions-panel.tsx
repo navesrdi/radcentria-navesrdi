@@ -25,7 +25,16 @@ export function EscalationsAndDecisions({
                             <AlertTriangle className="size-4 text-red-700" aria-hidden />
                             <span className="text-sm font-semibold">{t('Escalation by :name', { name: e.createdBy })}</span>
                             <StatusPill tone={e.status === 'OPEN' ? 'review' : e.status === 'ANSWERED' ? 'done' : 'pending'}>
-                                {e.status.replace('_', ' ').toLowerCase()}
+                                {t(
+                                    (
+                                        {
+                                            OPEN: 'Open item',
+                                            ANSWERED: 'Answered',
+                                            INFO_REQUESTED: 'Information requested',
+                                            CANCELED: 'Canceled',
+                                        } as Record<string, string>
+                                    )[e.status] ?? e.status,
+                                )}
                             </StatusPill>
                             <span className="text-muted-foreground text-xs">
                                 {t('v')}
