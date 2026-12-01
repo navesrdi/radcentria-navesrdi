@@ -45,7 +45,7 @@ class WorklistController extends Controller
             'queue' => $mine,
             'others' => $others,
             'completed' => $cases->filter(fn ($c) => $c->state->isTerminal())->take(20)->map(fn ($c) => $presenter->worklistRow($c))->values(),
-            'policy' => WorkflowPolicy::forInstitution($user->institution)->toArray(),
+            'policy' => WorkflowPolicy::forUser($user)->toArray(),
             'sandboxCaseId' => \App\Domain\Demo\Sandbox::case($request)?->id,
         ]);
     }

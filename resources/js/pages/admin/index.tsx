@@ -7,6 +7,8 @@ import { ShieldCheck } from 'lucide-react';
 
 interface Props {
     institution: { name: string; preset: string; presetLabel: string };
+    scope: 'sandbox' | 'institution';
+    readOnly: boolean;
     policy: {
         nursing_verification_required: boolean;
         protocol_assignment_actor: string;
@@ -62,116 +64,137 @@ export default function AdminIndex() {
                     </p>
                 </div>
 
+                {p.scope === 'sandbox' && (
+                    <p
+                        role="note"
+                        className="rounded-md border border-teal-300 bg-teal-50 px-3 py-2 text-sm text-teal-900 dark:bg-teal-950 dark:text-teal-100"
+                    >
+                        Your sandbox: these toggles apply only to your private sandbox team and case. Other visitors and the shared demo are not
+                        affected.
+                    </p>
+                )}
+                {p.readOnly && (
+                    <p
+                        role="note"
+                        className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100"
+                    >
+                        Read-only on the public demo: this shared admin&rsquo;s settings would change the workflow for every visitor. Start a fresh
+                        sandbox case from the home page to try the toggles with your own private admin.
+                    </p>
+                )}
+
                 <div className="grid gap-4 lg:grid-cols-2">
                     <Panel title="Workflow toggles" id="toggles-h">
                         <form
                             className="space-y-4"
                             onSubmit={(e) => {
                                 e.preventDefault();
-                                form.put(route('admin.settings'), { preserveScroll: true });
+                                if (!p.readOnly) form.put(route('admin.settings'), { preserveScroll: true });
                             }}
                         >
-                            <label className="flex items-start gap-2 text-sm">
-                                <input
-                                    type="checkbox"
-                                    className="mt-1"
-                                    checked={form.data.nursing_verification_required}
-                                    onChange={(e) => form.setData('nursing_verification_required', e.target.checked)}
-                                />
-                                <span>
-                                    <span className="font-medium">Nursing verification required</span>
-                                    <span className="text-muted-foreground block text-xs">
-                                        When off, submitted pre-screening goes straight to protocol review.
+                            <fieldset disabled={p.readOnly} className="space-y-4 disabled:opacity-70">
+                                <label className="flex items-start gap-2 text-sm">
+                                    <input
+                                        type="checkbox"
+                                        className="mt-1"
+                                        checked={form.data.nursing_verification_required}
+                                        onChange={(e) => form.setData('nursing_verification_required', e.target.checked)}
+                                    />
+                                    <span>
+                                        <span className="font-medium">Nursing verification required</span>
+                                        <span className="text-muted-foreground block text-xs">
+                                            When off, submitted pre-screening goes straight to protocol review.
+                                        </span>
                                     </span>
-                                </span>
-                            </label>
-                            <div>
-                                <label htmlFor="actor" className="text-sm font-medium">
-                                    Who assigns the protocol
                                 </label>
-                                <NativeSelect
-                                    id="actor"
-                                    value={form.data.protocol_assignment_actor}
-                                    onChange={(e) => form.setData('protocol_assignment_actor', e.target.value)}
-                                >
-                                    <option value="technologist">Technologist — standing protocol (Brazil-style)</option>
-                                    <option value="radiologist">Radiologist — physician-first (US-style)</option>
-                                </NativeSelect>
-                            </div>
-                            <div>
-                                <label htmlFor="trigger" className="text-sm font-medium">
-                                    Physician review trigger
-                                </label>
-                                <NativeSelect
-                                    id="trigger"
-                                    value={form.data.physician_review_trigger}
-                                    onChange={(e) => form.setData('physician_review_trigger', e.target.value)}
-                                >
-                                    <option value="any_flag">Any clinician-review flag</option>
-                                    <option value="specific_flags">Only specific flags</option>
-                                </NativeSelect>
-                            </div>
-                            {form.data.physician_review_trigger === 'specific_flags' && (
-                                <fieldset className="space-y-1">
-                                    <legend className="text-sm font-medium">Flags that require a radiologist</legend>
-                                    {p.reviewFlagOptions.map((f) => (
-                                        <label key={f} className="flex items-center gap-2 font-mono text-xs">
-                                            <input
-                                                type="checkbox"
-                                                checked={form.data.review_flags.includes(f)}
+                                <div>
+                                    <label htmlFor="actor" className="text-sm font-medium">
+                                        Who assigns the protocol
+                                    </label>
+                                    <NativeSelect
+                                        id="actor"
+                                        value={form.data.protocol_assignment_actor}
+                                        onChange={(e) => form.setData('protocol_assignment_actor', e.target.value)}
+                                    >
+                                        <option value="technologist">Technologist — standing protocol (Brazil-style)</option>
+                                        <option value="radiologist">Radiologist — physician-first (US-style)</option>
+                                    </NativeSelect>
+                                </div>
+                                <div>
+                                    <label htmlFor="trigger" className="text-sm font-medium">
+                                        Physician review trigger
+                                    </label>
+                                    <NativeSelect
+                                        id="trigger"
+                                        value={form.data.physician_review_trigger}
+                                        onChange={(e) => form.setData('physician_review_trigger', e.target.value)}
+                                    >
+                                        <option value="any_flag">Any clinician-review flag</option>
+                                        <option value="specific_flags">Only specific flags</option>
+                                    </NativeSelect>
+                                </div>
+                                {form.data.physician_review_trigger === 'specific_flags' && (
+                                    <fieldset className="space-y-1">
+                                        <legend className="text-sm font-medium">Flags that require a radiologist</legend>
+                                        {p.reviewFlagOptions.map((f) => (
+                                            <label key={f} className="flex items-center gap-2 font-mono text-xs">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={form.data.review_flags.includes(f)}
+                                                    onChange={(e) =>
+                                                        form.setData(
+                                                            'review_flags',
+                                                            e.target.checked
+                                                                ? [...form.data.review_flags, f]
+                                                                : form.data.review_flags.filter((x) => x !== f),
+                                                        )
+                                                    }
+                                                />
+                                                {f}
+                                            </label>
+                                        ))}
+                                    </fieldset>
+                                )}
+                                <fieldset className="space-y-2">
+                                    <legend className="text-sm font-medium">When a safety answer is &ldquo;unknown&rdquo;</legend>
+                                    <p className="text-muted-foreground text-xs">
+                                        Unknown is never treated as negative. Choose whether nursing must obtain the information, or a radiologist
+                                        must review it.
+                                    </p>
+                                    {p.unknownRules.map((r) => (
+                                        <div key={r.id}>
+                                            <label htmlFor={`unk-${r.id}`} className="font-mono text-xs">
+                                                {r.id}
+                                            </label>
+                                            <NativeSelect
+                                                id={`unk-${r.id}`}
+                                                value={form.data.unknown_outcomes[r.id] ?? 'INFORMATION_REQUIRED'}
                                                 onChange={(e) =>
-                                                    form.setData(
-                                                        'review_flags',
-                                                        e.target.checked
-                                                            ? [...form.data.review_flags, f]
-                                                            : form.data.review_flags.filter((x) => x !== f),
-                                                    )
+                                                    form.setData('unknown_outcomes', { ...form.data.unknown_outcomes, [r.id]: e.target.value })
                                                 }
-                                            />
-                                            {f}
-                                        </label>
+                                            >
+                                                {p.unknownOutcomeOptions.map((o) => (
+                                                    <option key={o} value={o}>
+                                                        {o === 'INFORMATION_REQUIRED'
+                                                            ? 'Information required (blocks until supplied)'
+                                                            : 'Clinician review required (radiologist decides)'}
+                                                    </option>
+                                                ))}
+                                            </NativeSelect>
+                                        </div>
                                     ))}
                                 </fieldset>
-                            )}
-                            <fieldset className="space-y-2">
-                                <legend className="text-sm font-medium">When a safety answer is &ldquo;unknown&rdquo;</legend>
-                                <p className="text-muted-foreground text-xs">
-                                    Unknown is never treated as negative. Choose whether nursing must obtain the information, or a radiologist must
-                                    review it.
+                                <p className="flex items-start gap-1.5 rounded-md bg-teal-50 p-2 text-xs text-teal-900 dark:bg-teal-950 dark:text-teal-100">
+                                    <ShieldCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+                                    Safety gates cannot be disabled: missing data is never assumed negative, urgent and out-of-scope cases always stop
+                                    the routine path, and a clinician decision becomes stale when new safety information arrives.
                                 </p>
-                                {p.unknownRules.map((r) => (
-                                    <div key={r.id}>
-                                        <label htmlFor={`unk-${r.id}`} className="font-mono text-xs">
-                                            {r.id}
-                                        </label>
-                                        <NativeSelect
-                                            id={`unk-${r.id}`}
-                                            value={form.data.unknown_outcomes[r.id] ?? 'INFORMATION_REQUIRED'}
-                                            onChange={(e) =>
-                                                form.setData('unknown_outcomes', { ...form.data.unknown_outcomes, [r.id]: e.target.value })
-                                            }
-                                        >
-                                            {p.unknownOutcomeOptions.map((o) => (
-                                                <option key={o} value={o}>
-                                                    {o === 'INFORMATION_REQUIRED'
-                                                        ? 'Information required (blocks until supplied)'
-                                                        : 'Clinician review required (radiologist decides)'}
-                                                </option>
-                                            ))}
-                                        </NativeSelect>
-                                    </div>
-                                ))}
+                                <p className="text-muted-foreground text-xs">
+                                    Site placeholders (demo values, to be set by the site): lab recency {p.policy.lab_max_age_days} days · passport
+                                    validity {p.policy.passport_ttl_hours} h.
+                                </p>
                             </fieldset>
-                            <p className="flex items-start gap-1.5 rounded-md bg-teal-50 p-2 text-xs text-teal-900 dark:bg-teal-950 dark:text-teal-100">
-                                <ShieldCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-                                Safety gates cannot be disabled: missing data is never assumed negative, urgent and out-of-scope cases always stop the
-                                routine path, and a clinician decision becomes stale when new safety information arrives.
-                            </p>
-                            <p className="text-muted-foreground text-xs">
-                                Site placeholders (demo values, to be set by the site): lab recency {p.policy.lab_max_age_days} days · passport
-                                validity {p.policy.passport_ttl_hours} h.
-                            </p>
-                            <Button type="submit" disabled={form.processing}>
+                            <Button type="submit" disabled={form.processing || p.readOnly}>
                                 Save settings
                             </Button>
                         </form>

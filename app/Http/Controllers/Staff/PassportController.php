@@ -32,29 +32,26 @@ class PassportController extends Controller
         try {
             $case = $passports->redeem($request->user(), $data['token'] ?? null, $data['code'] ?? null);
         } catch (PassportException $e) {
-            return back()->with('error', $e->getMessage());
+            return redirect()->route('passport.scan')->with('error', __($e->getMessage()));
         }
 
         return $this->openCase($request, $case, $passports, $engine);
     }
 
     /**
-     * The QR target. Without a staff session it reveals nothing (no case data, no validity hint).
+     * The QR target. GET never changes state: it never redeems the token (link previews, prefetchers and
+     * browser history must not consume a passport). Without a staff session it reveals nothing (no case data,
+     * no validity hint); with one, it shows a confirmation that POSTs to the authenticated redeem endpoint.
      */
-    public function open(Request $request, string $token, PassportService $passports, WorkflowEngine $engine): SymfonyResponse
+    public function open(Request $request, string $token): SymfonyResponse
     {
         $user = $request->user();
-        if (! $user || ! $user->role->isStaff() || $user->role === Role::Admin) {
-            return Inertia::render('passport-signin', ['signedInAsPatient' => $user?->role === Role::Patient])
-                ->toResponse($request)->withHeaders(['Referrer-Policy' => 'no-referrer', 'Cache-Control' => 'no-store']);
-        }
-        try {
-            $case = $passports->redeem($user, $token, null);
-        } catch (PassportException $e) {
-            return redirect()->route('passport.scan')->with('error', $e->getMessage());
-        }
+        $staff = $user && $user->role->isStaff() && $user->role !== Role::Admin;
+        $page = $staff
+            ? Inertia::render('staff/passport-confirm', ['token' => $token])
+            : Inertia::render('passport-signin', ['signedInAsPatient' => $user?->role === Role::Patient]);
 
-        return $this->openCase($request, $case, $passports, $engine);
+        return $page->toResponse($request)->withHeaders(['Referrer-Policy' => 'no-referrer', 'Cache-Control' => 'no-store']);
     }
 
     private function openCase(Request $request, $case, PassportService $passports, WorkflowEngine $engine): RedirectResponse
@@ -63,6 +60,6 @@ class PassportController extends Controller
             $engine->perform($case, 'start_nursing_review', $request->user(), [], $case->version);
         }
 
-        return redirect()->route('cases.show', $case)->with('success', 'Passport redeemed — showing the latest case version.');
+        return redirect()->route('cases.show', $case)->with('success', __('Passport redeemed — showing the latest case version.'));
     }
 }

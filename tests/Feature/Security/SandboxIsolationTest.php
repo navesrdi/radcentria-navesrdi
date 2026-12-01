@@ -35,7 +35,7 @@ function asVisitor(array $v): void
 it('creates a private care team per sandbox and assigns the case to it', function () {
     $a = newVisitorSandbox();
 
-    expect($a['users']->keys()->sort()->values()->all())->toBe(['nurse', 'patient', 'radiologist', 'technologist']);
+    expect($a['users']->keys()->sort()->values()->all())->toBe(['admin', 'nurse', 'patient', 'radiologist', 'technologist']);
     expect($a['case']->sandbox_key)->toBe($a['key'])
         ->and($a['case']->assigned_nurse_id)->toBe($a['users']['nurse']->id)
         ->and($a['case']->assigned_technologist_id)->toBe($a['users']['technologist']->id)
@@ -50,7 +50,7 @@ it('shows only fixed demo identities on the landing page, plus the visitor\'s ow
     $this->get('/')->assertInertia(fn ($p) => $p
         ->has('institutions.0.users', 5)->has('institutions.1.users', 5)
         ->where('sandbox.caseId', $a['case']->id)
-        ->has('sandbox.users', 4)
+        ->has('sandbox.users', 5)
         ->where('sandbox.users', fn ($users) => collect($users)->pluck('id')->diff($a['users']->pluck('id'))->isEmpty())
     );
     // No sandbox identity of anyone leaks into the shared institution lists.
@@ -142,6 +142,91 @@ it('keeps shared demo identities read-only (no renaming or deleting)', function 
     $this->actingAs($nurse)->patch(route('profile.update'), ['name' => 'Defaced', 'email' => $nurse->email])->assertForbidden();
     $this->actingAs($nurse)->delete(route('profile.destroy'), ['password' => 'x'])->assertForbidden();
     expect($nurse->refresh()->name)->toBe('Carla Lima');
+});
+
+/** Sprint 4.0 · 1.1 — admin toggles in DEMO_MODE never leak across sandboxes. */
+it('keeps sandbox admin toggles private to that sandbox', function () {
+    $a = newVisitorSandbox();
+    $b = newVisitorSandbox();
+    $institution = $a['case']->institution;
+    $before = $institution->settings;
+
+    $toggles = ['nursing_verification_required' => false, 'protocol_assignment_actor' => 'radiologist', 'physician_review_trigger' => 'any_flag', 'review_flags' => []];
+    $this->actingAs($a['users']['admin'])->put(route('admin.settings'), $toggles)->assertSessionMissing('error')->assertSessionHas('success');
+
+    // The institution row and visitor B are untouched; only A's sandbox policy changes.
+    expect($institution->refresh()->settings)->toBe($before);
+    expect(\App\Domain\Workflow\WorkflowPolicy::for($a['case'])->nursingRequired())->toBeFalse()
+        ->and(\App\Domain\Workflow\WorkflowPolicy::for($a['case'])->protocolActor()->value)->toBe('radiologist')
+        ->and(\App\Domain\Workflow\WorkflowPolicy::for($b['case'])->nursingRequired())->toBeTrue()
+        ->and(\App\Domain\Workflow\WorkflowPolicy::for(scenarioCase('demo-sp', 'hero'))->nursingRequired())->toBeTrue();
+
+    // B's admin sees B's own (default) policy, not A's.
+    $this->actingAs($b['users']['admin'])->get(route('admin.index'))->assertInertia(fn ($p) => $p
+        ->where('scope', 'sandbox')->where('readOnly', false)->where('policy.nursing_verification_required', true));
+
+    // Routing really follows the sandbox policy: A's submitted intake skips nursing, B's does not.
+    $patientA = $a['users']['patient'];
+    patientAnswers($patientA, $a['case'], \App\Domain\Demo\ScenarioFactory::heroAnswers($a['case']->patient->sex))->assertSessionMissing('error');
+    act($patientA, $a['case'], 'submit_intake')->assertSessionMissing('error');
+    expect($a['case']->refresh()->state->value)->toBe('PROTOCOL_REVIEW');
+    $patientB = $b['users']['patient'];
+    patientAnswers($patientB, $b['case'], \App\Domain\Demo\ScenarioFactory::heroAnswers($b['case']->patient->sex))->assertSessionMissing('error');
+    act($patientB, $b['case'], 'submit_intake')->assertSessionMissing('error');
+    expect($b['case']->refresh()->state->value)->toBe('INTAKE_SUBMITTED');
+});
+
+it('makes the shared demo admin read-only in DEMO_MODE', function () {
+    $admin = demoUser('demo-sp', 'admin');
+    $institution = $admin->institution;
+    $before = $institution->settings;
+
+    $this->actingAs($admin)->get(route('admin.index'))->assertInertia(fn ($p) => $p->where('readOnly', true)->where('scope', 'institution'));
+    $this->actingAs($admin)->put(route('admin.settings'), ['nursing_verification_required' => false, 'protocol_assignment_actor' => 'radiologist', 'physician_review_trigger' => 'any_flag', 'review_flags' => []])
+        ->assertSessionHas('error');
+    expect($institution->refresh()->settings)->toBe($before);
+});
+
+it('scopes the admin audit log to the admin\'s own sandbox', function () {
+    $a = newVisitorSandbox();
+    $b = newVisitorSandbox();
+    $audit = fn ($user) => collect($this->actingAs($user)->get(route('admin.index'))->viewData('page')['props']['audit']);
+
+    $aAudit = $audit($a['users']['admin']);
+    expect($aAudit->pluck('caseId')->filter()->unique()->values()->all())->toBe([$a['case']->id]);
+    expect($audit($b['users']['admin'])->pluck('caseId')->filter()->unique()->values()->all())->toBe([$b['case']->id]);
+    // The shared admin never sees sandbox events.
+    expect($audit(demoUser('demo-sp', 'admin'))->pluck('caseId')->filter()->intersect([$a['case']->id, $b['case']->id])->all())->toBe([]);
+});
+
+it('never lets a sandbox admin reach clinical records', function () {
+    $a = newVisitorSandbox();
+    $this->actingAs($a['users']['admin'])->get(route('cases.show', $a['case']))->assertForbidden();
+    $this->actingAs($a['users']['admin'])->get(route('worklist'))->assertForbidden();
+    $this->actingAs($a['users']['admin'])->post(route('passport.redeem'), ['code' => 'RC-AAAAA-BBBBB'])->assertForbidden();
+});
+
+/** Sprint 4.0 · 1.3 — opening a passport link (GET) never consumes it. */
+it('never consumes a passport on GET; staff confirm with an authenticated POST', function () {
+    $a = newVisitorSandbox();
+    $issued = app(PassportService::class)->issue($a['case'], $a['users']['patient']);
+    $nurse = $a['users']['nurse'];
+
+    $this->actingAs($nurse)->get(route('passport.open', $issued['token']))->assertOk()
+        ->assertInertia(fn ($p) => $p->component('staff/passport-confirm')->where('token', $issued['token']))
+        ->assertHeader('Cache-Control', 'no-store, private')->assertHeader('Referrer-Policy', 'no-referrer');
+    $this->actingAs($nurse)->get(route('passport.open', $issued['token']))->assertOk(); // prefetch / reload: still unused
+    expect($issued['model']->refresh()->redeemed_at)->toBeNull();
+
+    // Another visitor's nurse opening the link learns nothing and consumes nothing.
+    $b = newVisitorSandbox();
+    $this->actingAs($b['users']['nurse'])->post(route('passport.redeem'), ['token' => $issued['token']])->assertSessionHas('error');
+    expect($issued['model']->refresh()->redeemed_at)->toBeNull();
+
+    $this->actingAs($nurse)->post(route('passport.redeem'), ['token' => $issued['token']])->assertRedirect(route('cases.show', $a['case']));
+    expect($issued['model']->refresh()->redeemed_by)->toBe($nurse->id);
+    // Replay is denied.
+    $this->actingAs($nurse)->post(route('passport.redeem'), ['token' => $issued['token']])->assertRedirect(route('passport.scan'))->assertSessionHas('error');
 });
 
 /** 1.1 — no destructive reset over HTTP. */

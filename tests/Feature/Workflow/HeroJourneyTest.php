@@ -189,6 +189,7 @@ it('routes the same scenario differently under each preset (E)', function () {
 });
 
 it('lets an admin toggle change routing without bypassing safety gates (E)', function () {
+    config(['radcentria.demo_mode' => false]); // a real institution admin (the shared demo admin is read-only)
     $admin = demoUser('demo-sp', 'admin');
     $this->actingAs($admin)->put(route('admin.settings'), [
         'nursing_verification_required' => false,

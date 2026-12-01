@@ -34,7 +34,10 @@ class DemoGuide
             ->whereIn('role', ['nurse', 'technologist', 'radiologist'])
             ->when($case, fn ($q) => $q->where('sandbox_key', $case->sandbox_key), fn ($q) => $q->whereNull('sandbox_key'))
             ->orderBy('id')->get()->unique(fn ($u) => $u->role->value)->keyBy(fn ($u) => $u->role->value);
-        $admin = User::where('institution_id', $institution->id)->where('is_demo', true)->where('role', 'admin')->whereNull('sandbox_key')->orderBy('id')->first();
+        // Admin extra: the visitor's own sandbox admin (private toggles) when they have a sandbox, else the read-only shared admin.
+        $admin = User::where('institution_id', $institution->id)->where('is_demo', true)->where('role', 'admin')
+            ->when($case, fn ($q) => $q->where('sandbox_key', $case->sandbox_key), fn ($q) => $q->whereNull('sandbox_key'))
+            ->orderBy('id')->first();
         if ($admin) {
             $staff['admin'] = $admin;
         }

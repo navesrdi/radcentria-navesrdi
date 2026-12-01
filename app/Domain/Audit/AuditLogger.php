@@ -33,6 +33,8 @@ class AuditLogger
             'from_state' => $fromState,
             'to_state' => $toState,
             'case_version' => $case?->version,
+            // Scope: an admin only sees events of their own sandbox (or of the shared seed when NULL).
+            'sandbox_key' => $case?->sandbox_key ?? $actor?->sandbox_key,
         ]);
     }
 }

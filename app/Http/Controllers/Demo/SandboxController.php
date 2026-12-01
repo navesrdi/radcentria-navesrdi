@@ -43,7 +43,7 @@ class SandboxController extends Controller
 
             $patientUser = $this->identity($institution, $key, Role::Patient, ($female ? 'Sandbox Patient F-' : 'Sandbox Patient M-').$n, null);
             // The sandbox team mirrors the institution's fixed demo team (same names/titles), but is private to this visitor.
-            foreach (Sandbox::STAFF_ROLES as $role) {
+            foreach (Sandbox::TEAM_ROLES as $role) {
                 $template = $factory->staff($institution, $role);
                 $this->identity($institution, $key, $role, $template?->name ?? $role->label(), trim(($template?->title ?? $role->label()).' · your sandbox'));
             }

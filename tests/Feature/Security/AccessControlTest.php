@@ -84,8 +84,8 @@ it('redeems a passport only once, for an authorized staff member of the same ins
         ->assertRedirect(route('cases.show', $case));
     expect($case->refresh()->state->value)->toBe('NURSING_REVIEW');
 
-    // Replay is denied.
-    $this->actingAs($nurse)->get(route('passport.open', $issued['token']))->assertRedirect(route('passport.scan'));
+    // Replay is denied (the token was consumed by the code redemption above).
+    $this->actingAs($nurse)->post(route('passport.redeem'), ['token' => $issued['token']])->assertSessionHas('error');
 });
 
 it('denies expired, revoked and invalid passports (G)', function () {

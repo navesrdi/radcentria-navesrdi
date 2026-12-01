@@ -6,6 +6,8 @@ use App\Enums\Role;
 use App\Enums\WorkflowPreset;
 use App\Models\ImagingCase;
 use App\Models\Institution;
+use App\Models\SandboxSetting;
+use App\Models\User;
 
 /**
  * Preset + admin toggles for one institution. Presets are examples, not legal rules.
@@ -43,14 +45,33 @@ class WorkflowPolicy
         ];
     }
 
-    public static function forInstitution(Institution $institution): self
+    /**
+     * Effective policy: preset defaults → institution settings → (sandbox only) the visitor's private overrides.
+     * A sandbox's toggles never change the institution row, so other visitors and the shared seed are unaffected.
+     */
+    public static function forInstitution(Institution $institution, ?string $sandboxKey = null): self
     {
-        return new self($institution->preset, array_merge(self::defaults($institution->preset), $institution->settings ?? []));
+        $settings = array_merge(self::defaults($institution->preset), $institution->settings ?? []);
+        if ($sandboxKey !== null) {
+            $settings = array_merge($settings, self::sandboxOverrides($institution, $sandboxKey));
+        }
+
+        return new self($institution->preset, $settings);
     }
 
     public static function for(ImagingCase $case): self
     {
-        return self::forInstitution($case->institution);
+        return self::forInstitution($case->institution, $case->sandbox_key);
+    }
+
+    public static function forUser(User $user): self
+    {
+        return self::forInstitution($user->institution, $user->sandbox_key);
+    }
+
+    public static function sandboxOverrides(Institution $institution, string $sandboxKey): array
+    {
+        return SandboxSetting::where('sandbox_key', $sandboxKey)->where('institution_id', $institution->id)->value('settings') ?? [];
     }
 
     public function nursingRequired(): bool

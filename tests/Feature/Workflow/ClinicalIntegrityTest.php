@@ -161,6 +161,7 @@ it('requires an explicit collection date for a new lab, and keeps date and unit 
 });
 
 it('routes unknown answers to clinician review when configured, and never to clearance', function () {
+    config(['radcentria.demo_mode' => false]); // a real institution admin (the shared demo admin is read-only)
     $admin = demoUser('demo-sp', 'admin');
     $this->actingAs($admin)->put(route('admin.settings'), [
         'nursing_verification_required' => true, 'protocol_assignment_actor' => 'technologist',

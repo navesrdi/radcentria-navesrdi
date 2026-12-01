@@ -20,6 +20,9 @@ class Sandbox
 
     public const STAFF_ROLES = [Role::Nurse, Role::Technologist, Role::Radiologist];
 
+    /** The private team also has an admin, whose workflow toggles apply to this sandbox only. */
+    public const TEAM_ROLES = [Role::Nurse, Role::Technologist, Role::Radiologist, Role::Admin];
+
     public static function key(Request $request): ?string
     {
         $key = $request->session()->get('sandbox_key');
