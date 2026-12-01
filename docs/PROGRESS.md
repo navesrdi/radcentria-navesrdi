@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-01 BRT (final implementation sprint)_
+_Last updated: 2026-12-01 BRT (Sprint 4.0)_
 
 > Plan change (team, Mon ~17:30): build Phases 1–3 locally without waiting for deploys or checkpoints. Deploy steps live in [DEPLOY.md](DEPLOY.md); clinical review is batched in [REVIEW.md](REVIEW.md).
 
@@ -14,10 +14,12 @@ _Last updated: 2026-12-01 BRT (final implementation sprint)_
   - Judge guide panel (P1), `docs/DEMO.md` 2–3 min script, README with architecture, safety design, limitations and real results.
   - Tests: **78 passed** (470 assertions).
 
-- **Final implementation sprint (Dec 1)**, tracked in [SPRINT.md](SPRINT.md): Block 1 (no web reset, sandbox isolation), Block 2 (central clinical guard, urgency, labs, concurrency, agent output, FHIR integrity, draft labeling), Block 3 (judge experience, accessibility, worklist priority, WAL), Block 4 (AfterSign Lite), Block 5 (validation, docs). Pest **136/136**; E2E PASS/PASS (offline AI, isolated DB). **Committed locally; not pushed, not deployed.**
+- **Final implementation sprint (Dec 1)**, tracked in [SPRINT.md](SPRINT.md): Block 1 (no web reset, sandbox isolation), Block 2 (central clinical guard, urgency, labs, concurrency, agent output, FHIR integrity, draft labeling), Block 3 (judge experience, accessibility, worklist priority, WAL), Block 4 (AfterSign Lite), Block 5 (validation, docs). Pest **136/136**; E2E PASS/PASS (offline AI, isolated DB). Pushed with Sprint 4.0; not deployed.
+
+- **Sprint 4.0 (Dec 1)**, tracked at the top of [SPRINT.md](SPRINT.md): sandbox-private admin toggles and read-only shared admin, scoped audit, passport GET without side effects; Marie (identity, unified chat, response origins and details); English / Português / Español across the platform; Accessibility & Appearance (themes, text size, high contrast, reduce motion) with axe-core checks; care timeline and "What to do now"; guide continues to report + AfterSign; multimodality library structure; controlled live-AI check (7 calls). **Pushed to GitHub; not deployed.**
 
 ## In progress
-- Waiting on the team: push + deploy the sprint ([DEPLOY.md §0](DEPLOY.md)), `SIIM_API_KEY` for the live FHIR test, clinical review (REVIEW.md, now with sections E–F), backup recording, optional paid live-AI re-check.
+- Waiting on the team: deploy ([DEPLOY.md §0](DEPLOY.md)), `demo:reset` before judging (not during), smoke 7/7, clinical review (REVIEW.md, now with §G for translations and Marie), `SIIM_API_KEY` for the live FHIR test, backup recording.
 
 ## Blockers
 - None.

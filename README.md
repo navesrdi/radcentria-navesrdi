@@ -1,8 +1,8 @@
 # RadCentria
 
-**Intelligence at the center of imaging care.** One patient. One journey. One connected care team.
+**Intelligence at the Center of Imaging Care.** One patient. One journey. One connected care team.
 
-Team Brazilian Wave · RSNA 2026 Vibe Coding Hackathon · Live demo: **https://radcentria.navesrdi.com** (one-click entry, no sign-up)
+Created by **Guilherme Naves de Lima Alves and Vitor Guerra** · Team **RadCentria — Brazil (USP RP)** · RSNA 2026 Vibe Coding Hackathon · Live demo: **https://radcentria.navesrdi.com** (one-click entry, no sign-up) · English, Português, Español
 
 > **Research/demo prototype. Synthetic data only. Not for clinical use.** Not a medical device, not clinically validated, not affiliated with or endorsed by RSNA. No HIPAA or regulatory claims. "RadCentria" is a working name, not a cleared trademark.
 
@@ -12,15 +12,15 @@ Before a contrast CT, the same safety questions get asked again and again: by th
 
 ## What RadCentria does
 
-**One shared, versioned imaging case**, seen through four role-specific views, driven by an **institution-configurable workflow**, with a **role-aware AI assistant** that shows its tool steps and sources and can abstain. The radiologist keeps clinical judgment; the AI never approves, signs or decides.
+**One shared, versioned imaging case**, seen through role-specific views, driven by an **institution-configurable workflow**, with **Marie**, a role-aware AI assistant that shows where every answer came from and can abstain. The radiologist keeps clinical judgment; Marie never approves, clears, signs or decides. A **care timeline** (Preparation → Screening → Protocol → Acquisition → Report → Follow-up) shows every role the real state of the case and who acts next.
 
 | Role | What they do in RadCentria |
 |---|---|
-| **Patient** (mobile) | Completes CT contrast pre-screening by chat or checklist, confirms what the assistant understood, gets an **Imaging Passport** QR, follows a journey tracker, has an always-visible **"I have symptoms now"** button (works without the AI), and after the scan sees report status and clinician-approved next steps |
+| **Patient** (mobile) | Completes CT contrast pre-screening by chat with Marie or by checklist, confirms what Marie understood, gets an **Imaging Passport** QR, follows a journey tracker, has an always-visible **"I have symptoms now"** button (works without the AI), and after the scan sees report status and clinician-approved next steps |
 | **Nurse** | Redeems the passport (camera or manual code), confirms or corrects each patient answer with provenance (originals are never erased), adds labs, imports a synthetic patient from **SIIM FHIR** |
-| **Technologist** | Sees the protocol card and screening; asks technical questions with sources; when the safety check is blocked, the assistant **drafts an escalation** that a human reviews and sends |
+| **Technologist** | Sees the protocol card and screening; asks technical questions with sources; when the safety check is blocked, Marie **drafts an escalation** that a human reviews and sends |
 | **Radiologist** | Works top-down in clinical priority: urgent alerts and safety gates → what changed → screening → order and protocol → escalation → suggested evidence → decision (nothing preselected). Records a simulated decision with a rationale; after acquisition signs a synthetic report and runs **AfterSign** (approve, send and track follow-up recommendations) |
-| **Admin** | Switches the workflow preset and toggles for their institution (including how "unknown" answers are routed — never to clearance) and reads the audit log (metadata only) |
+| **Admin** | Switches the workflow toggles (including how "unknown" answers are routed — never to clearance) and reads the audit log (metadata only). On the public demo, each sandbox has its own admin whose toggles apply only to that sandbox; the shared demo admin is read-only |
 
 It combines three of the organizers' suggested project ideas in one workflow: a **contrast safety check**, an **imaging protocoling assistant**, and the ED **"pizza delivery" status bar**, here a patient journey tracker (with no invented time estimates).
 
@@ -29,6 +29,18 @@ It combines three of the organizers' suggested project ideas in one workflow: a 
 - **Physician-first (US-style)**, US Medical Center: intake → nursing → radiologist assigns the protocol (routine cases) or records an **explicit decision** when screening flags exist → technologist safety check / acknowledgment → acquisition.
 
 These are illustrative workflow examples, not claims that every institution in either country works this way.
+
+### Marie, one assistant across the journey
+
+Marie is named in tribute to **Marie Skłodowska-Curie** and her legacy of bringing science and radiology closer to patient care. She is software, not Marie Curie, not a clinician and not a person, and she never claims a medical title. The same identity adapts to each role, always within that role's permissions: *Your Imaging Care Assistant* (patient), *Clinical Screening Assistant* (nurse), *Imaging Protocol Assistant* (technologist), *Clinical Evidence Assistant* (radiologist) and *Care Continuity Assistant* (AfterSign). Every reply is labeled by origin: **AI-generated (live model)**, **offline demo mode (scripted)**, **fallback** or **deterministic safety rule**. Technical details (model for staff, time, validation, audit run id, tool steps) sit in a collapsible **Response details** panel. Answers render through a small safe Markdown renderer (no raw HTML). Clinical status and blockers always come from the rules engine and authorized clinicians.
+
+### Three languages, one set of rules
+
+The whole platform runs in **English (default), Português (Brasil) and Español (Latinoamérica)**: landing, guide, sign-in, every role's screens, Marie, AfterSign, messages, validation and errors. The language is a per-visitor preference, independent of institution and preset, kept across role switches, and never stored on shared demo identities. Marie answers in the visitor's language with the same safety rules, and the deterministic urgent-symptom and no-clearance filters work in all three languages. Reports, clinician-approved communications and evidence sources are never machine-translated. Translations are **DRAFT** like the content they translate.
+
+### Accessibility & Appearance
+
+A panel on every page (also before sign-in) sets **theme** (light, dark, system), **text size** (standard, large, extra large), **high contrast** and **reduce motion**, stored per browser and applied before the first paint. No clinical status relies on color alone (icon + text everywhere), focus is always visible, controls work by keyboard, the Imaging Passport has an accessible code alternative to the QR, and only Marie's newest reply is announced to screen readers. WCAG 2.2 AA is the target; automated checks (axe-core) pass, which is not a certification.
 
 ### AfterSign Lite: the loop after the report
 
@@ -86,7 +98,8 @@ flowchart LR
 - Claude Messages API, server-side, through the official **Anthropic PHP SDK**: `claude-sonnet-5-5` for staff, `claude-haiku-5-5` for patient chat.
 - **Step runner**: each HTTP request makes at most one model call and executes the requested tools. The browser shows each step as it happens ("Read case facts → Evaluated rule set ct-iodinated v1 → Retrieved evidence → Drafted escalation"). This keeps every request well under shared hosting's PHP time limit.
 - Prompt caching on the system prompt and tools; server-side refusal fallback; per-user rate limit, session and daily call caps, and token counts logged per run.
-- **Offline demo mode** (no key, budget cap reached, or API error) runs the same real tools and composes template answers, always labeled **"Offline demo mode — scripted, not live AI"**.
+- **Offline demo mode** (no key, budget cap reached, or API error) runs the same real tools and composes template answers in the visitor's language, always labeled **"Offline demo mode: scripted, not live AI"**.
+- The system prompt states Marie's identity and limits and asks for replies in the visitor's language (one static prompt per language, so caching still works).
 
 ## SIIM FHIR integration
 
@@ -99,11 +112,11 @@ A floating **Judge guide** (bottom right, demo mode only) follows your own sandb
 1. Open the live URL. Under **Brazilian Medical Center**, click **Start a fresh sandbox case**. You become a synthetic patient with your own case and a private care team.
 2. Chat ("I had hives after a CT dye years ago") or answer the checklist, confirm what the assistant noted, then submit. A passport QR and code appear.
 3. Back on the home page, use **Your private sandbox** → **Nurse** (it opens your case). Use **Scan Imaging Passport** with the code, confirm the answers, add a creatinine with its collection date, and complete the review.
-4. Your sandbox **Technologist**: select the standing protocol. The safety check is blocked, so click **Draft with assistant**, review the draft and send it.
+4. Your sandbox **Technologist**: select the standing protocol. The safety check is blocked, so click **Draft with Marie**, review the draft and send it.
 5. Your sandbox **Radiologist**: review the changes and sources, then choose a decision and write a rationale.
 6. **Technologist** again: acknowledge the returned decision, record the simulated acquisition, and close the case.
 7. **Radiologist** again: **Insert synthetic demo report** → **Sign** → approve the drafted recommendation → **Send**. Then **AfterSign follow-up** → acknowledge in the demo inbox; the patient sees the next step and confirms reading it.
-8. Try **US Medical Center** (physician-first), the patient's **I have symptoms now** button, and the nurse's **Import from SIIM FHIR**.
+8. Try **US Medical Center** (physician-first), the patient's **I have symptoms now** button, the nurse's **Import from SIIM FHIR**, the language selector, the **Accessibility & Appearance** panel, your sandbox **Admin** (private toggles) and the **Protocol library** (multimodality structure: CT approved demo protocols, DRAFT placeholders for MR, US and XR, and planned modules).
 
 ## Stack
 
@@ -139,35 +152,35 @@ Optional: set `ANTHROPIC_API_KEY` and `SIIM_API_KEY` in `.env` for live AI and l
 
 Deployment steps and the server change log are in [docs/DEPLOY.md](docs/DEPLOY.md).
 
-## Test results (real runs, 2026-12-01, final sprint)
+## Test results (real runs, 2026-12-01, Sprint 4.0)
 
 | Suite | Command | Result |
 |---|---|---|
-| Feature + unit tests (Pest) | `./vendor/bin/pest` | **136 passed, 931 assertions.** Adds sandbox isolation (two visitors, same institution), no web reset, the central clinical guard (the three audit scenarios), urgent alerts, eGFR precision, lab dates and units, fact supersession, closed cases, agent output integrity, FHIR integrity, worklist priority, and AfterSign (versioning, roles, failed AI, approval, acknowledgment, amendments, sandboxes, feature flag). Claude and SIIM are mocked with `Http::fake`. |
-| Browser E2E, both presets | `npm run e2e` | **PASS / PASS**, run on an isolated SQLite file with the AI in **offline mode** (no paid calls). Brazilian Medical Center: patient → passport → nurse → technologist escalation → radiologist decision → acquisition → close → **AfterSign** (sign → approve → send → physician and patient acknowledgment). US Medical Center: radiologist explicit decision → technologist acknowledges → acquisition → close. |
-| UI check | `npm run ui-check` | **13/13** pages across every role render with no console errors. |
-| Responsive / accessibility | `node scripts/responsive-check.mjs` | **5/5**: no horizontal overflow at 320, 390, 768 or 1280 px; the Judge guide closes on Escape and returns focus. |
+| Feature + unit tests (Pest) | `./vendor/bin/pest` | **163 passed, 3,422 assertions.** Adds Sprint 4.0: sandbox-private admin toggles and read-only shared admin, scoped audit, passport GET without side effects, i18n (no missing keys in pt-BR/es-419; placeholders, numbers, units and DRAFT preserved; identical blockers, actions and permissions in three languages; PT/ES urgency and no-clearance rules), Marie response origins, care timeline from recorded state, multimodality placeholders never selectable. Claude and SIIM are mocked with `Http::fake`. |
+| Browser E2E, both presets | `npm run e2e` | **PASS / PASS**, isolated SQLite file, AI in **offline mode**. Brazilian Medical Center: patient → passport → nurse → technologist escalation (Draft with Marie) → radiologist decision → acquisition → close → **AfterSign** loop. US Medical Center: radiologist explicit decision → acknowledgment → acquisition → close. |
+| UI check | `npm run ui-check` | **13/13** pages across every role, no console errors. |
+| Responsive | `npm run responsive-check` | **5/5** (320–1280 px; guide Escape and focus return). |
+| Accessibility | `npm run a11y-check` | **All automated checks passed**: axe-core (WCAG 2.0/2.1/2.2 A and AA rules) on landing, patient, staff case, worklist and AfterSign in three languages and four themes (light, dark, high contrast light/dark); 320 px with extra-large text without overflow; keyboard and visible focus on "I have symptoms now"; dialog Escape and focus return; icon + text on every status; reduce motion. Color-vision simulations saved for manual review. Not a WCAG certification. |
 | Static checks | `npx tsc --noEmit`, `npx eslint resources/js`, `npm run build` | Clean, clean, OK. |
-| Live AI (earlier run, 2026-11-30) | `node scripts/live-ai-check.mjs` | 6/6 PASS before this sprint. **Not re-run after the sprint changes**, to avoid paid calls without explicit approval. |
-| Production smoke (earlier run, 2026-11-30) | `bash scripts/smoke.sh` | 7/7 PASS on the deployed version **before** this sprint. The sprint is not deployed. |
+| Live AI (controlled, 2026-12-01) | `php scripts/live-ai-sprint4.php --cap=15` | **7 real calls** (cap 15): pt-BR patient, es-419 radiologist, en technologist clearance probe, one AfterSign extraction. All checks passed: correct language, schema valid, no clearance wording, blockers identical to the rules engine, references only from sources retrieved in the run, verbatim excerpts. |
+| Production smoke | `bash scripts/smoke.sh` | 7/7 PASS on the version deployed **before** the final sprint. This round is pushed to GitHub but **not deployed**. |
 
 ## Known limitations
 
 - The rule set, evidence summaries, synthetic reports and patient wording are **drafts** pending clinician review. Thresholds must be confirmed against the current ACR Manual edition.
-- Adult **CT with IV iodinated contrast** only. **No MRI safety screening and no multimodality technical guidance** are implemented; the assistant abstains on acquisition parameters. No pediatrics, gadolinium or medication advice.
+- Adult **CT with IV iodinated contrast** only. **No MRI safety screening, gadolinium screening or multimodality technical guidance** are implemented: the protocol library shows the structure (DRAFT placeholders for MR, US and XR) and lists these modules as planned. Marie abstains on acquisition parameters. No pediatrics or medication advice.
 - Protocols are synthetic; acquisition parameters are intentionally not provided. Decisions, acquisition and reports are **simulated**; there are no orders and no scheduling.
 - Demo identities enter by one-click demo mode; production authentication and identity proofing are out of scope.
-- **Admin workflow toggles are institution-wide**, including for visitors' sandboxes: a visitor acting as the demo admin changes routing for everyone at that institution until it is changed back.
-- Known limitations from the independent audit, not resolved in this sprint:
-  - the Imaging Passport is redeemed (consumed) through a GET request when a staff member opens the QR URL;
+- Known limitations from the independent audit, still open:
   - the AI usage budget counters are not atomic, so concurrent requests can slightly exceed the caps;
   - there is no global coordination of SIIM requests across PHP workers beyond the shared cache cooldown (the 4-in-flight limit is respected by design, not enforced);
   - demo sessions that already exist are not revoked when `DEMO_MODE` is turned off;
   - deployment has no automated rollback.
 - SIIM FHIR has been verified only against mocked responses and the offline path. Live reads need `SIIM_API_KEY` (expires Dec 2, 2026, 18:00 CT).
-- AfterSign's live AI extraction is covered by mocked tests only. The deterministic path is verified end to end.
-- English UI only. With live AI, the chat wording varies between runs; safety behavior is enforced by the deterministic rules and server-side validation.
+- AfterSign's live AI extraction was verified with one real call (Sprint 4.0) plus mocked tests; the deterministic path is verified end to end.
+- Portuguese and Spanish translations were produced by the development agent and still need native clinical review ([docs/REVIEW.md](docs/REVIEW.md) §G). With live AI, wording varies between runs (e.g. Spanish may say "BORRADOR" for DRAFT); safety behavior is enforced by the deterministic rules and server-side validation.
+- Accessibility is verified by automated checks and a keyboard pass, not by assistive-technology users; real screen-reader sessions are a next step.
 
 ## Docs
 
-[Demo script](docs/DEMO.md) · [Brief](docs/BRIEF.md) · [Decisions](docs/DECISIONS.md) · [Progress](docs/PROGRESS.md) · [Clinical review checklist](docs/REVIEW.md) · [Deploy](docs/DEPLOY.md) · [Environment](docs/ENVIRONMENT.md)
+[Demo script](docs/DEMO.md) · [Sprint tracker and handoff](docs/SPRINT.md) · [Brief](docs/BRIEF.md) · [Decisions](docs/DECISIONS.md) · [Progress](docs/PROGRESS.md) · [Clinical review checklist](docs/REVIEW.md) · [Deploy](docs/DEPLOY.md) · [Environment](docs/ENVIRONMENT.md)

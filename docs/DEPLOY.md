@@ -2,16 +2,20 @@
 
 Kept current by the coding agent. Paste each command as **one line** in the SSH session (right-click to paste).
 
-## 0. Next deploy — final sprint (Dec 1, 2026), not pushed or deployed yet
+## 0. Next deploy — final sprint + Sprint 4.0 (Dec 1, 2026): pushed to GitHub, **not deployed**
 
-The sprint commits are **local only** (the sprint brief said no push and no deploy). When the team decides to ship:
+The code on `origin/main` includes the final sprint (Blocks 1–5) and Sprint 4.0 (isolation fixes, Marie, three languages, accessibility, multimodality structure). Nothing was deployed by the agent. When the team decides to ship:
 
-1. On the PC: `git push origin main`
-2. On the server: `bash ~/radcentria.navesrdi.com/scripts/deploy.sh`. This runs four new migrations, all additive: sandbox keys, clinical integrity (backfills `body_region`), institution names (data only) and the AfterSign tables.
-3. Recommended, **before judging starts** (it drops all data): `cd ~/radcentria.navesrdi.com && php artisan demo:reset`. This removes sandbox cases created before isolation and seeds the AfterSign example cases.
-4. On the PC: `bash scripts/smoke.sh` (expect 7/7).
+1. On the server: `bash ~/radcentria.navesrdi.com/scripts/deploy.sh`. It runs **six new migrations, all additive**:
+   - `2026_12_01_000100` sandbox keys · `2026_12_01_000200` clinical integrity (backfills `body_region`) · `2026_12_01_000300` institution names (data only) · `2026_12_01_000400` AfterSign tables
+   - `2026_12_02_000100` `sandbox_settings` table, `audit_events.sandbox_key` (backfilled), `users.locale`
+   - `2026_12_02_000200` synthetic DRAFT placeholder protocols for MR/US/XR (data only; never selectable)
+2. Recommended, **only before judging starts, never during** (it drops all data): `cd ~/radcentria.navesrdi.com && php artisan demo:reset`. It clears sandbox cases created before isolation and seeds the AfterSign example cases and the private sandbox admins.
+3. On the PC: `bash scripts/smoke.sh` (expect 7/7). Then open the site and switch the language to Português and Español once (the dictionaries are separate build chunks).
 
-New `.env` variables are all optional: `AFTERSIGN_ENABLED` (default `true`), `DB_JOURNAL_MODE` (default `wal`), `DB_BUSY_TIMEOUT` (5000), `DB_SYNCHRONOUS` (normal). If the host shows SQLite locking or WAL errors, set `DB_JOURNAL_MODE=delete` and run `deploy.sh` again. Rollback is manual: `git reset --hard <previous commit>` on the server, then `php artisan migrate:rollback --step=4` (drops the new tables and columns).
+New `.env` variables are all optional: `AFTERSIGN_ENABLED` (default `true`), `DB_JOURNAL_MODE` (default `wal`), `DB_BUSY_TIMEOUT` (5000), `DB_SYNCHRONOUS` (normal). No new variable for languages or accessibility. The language cookie `rc_locale` is intentionally not encrypted (it only holds `en`, `pt-BR` or `es-419`).
+
+If the host shows SQLite locking or WAL errors, set `DB_JOURNAL_MODE=delete` and run `deploy.sh` again. Rollback is manual: `git reset --hard <previous commit>` on the server, then `php artisan migrate:rollback --step=6` (drops the new tables, columns and placeholder rows).
 
 ## 1. First deploy (once)
 
@@ -94,3 +98,4 @@ Checks HTTPS 200, banner present, no debug output, `/.env` not served, HTTP→HT
 | 2026-12-01 (sprint, not deployed yet) | Block 2: clinical guard, urgency, lab integrity, agent output integrity, FHIR integrity. **New migration** `2026_12_01_000200_clinical_integrity` (new table + nullable/defaulted columns, backfills `body_region` for existing cases). No new `.env` variables | `bash ~/radcentria.navesrdi.com/scripts/deploy.sh` (runs both new migrations) |
 | 2026-12-01 (sprint, not deployed yet) | Block 3: institution names (**data migration** `2026_12_01_000300_rename_demo_institutions`, no reset needed), radiologist layout, worklist priority, contrast/responsive fixes, SQLite WAL now actually enabled. Optional new `.env` keys: `DB_JOURNAL_MODE` (default `wal`), `DB_BUSY_TIMEOUT` (5000), `DB_SYNCHRONOUS` (normal) | `bash ~/radcentria.navesrdi.com/scripts/deploy.sh`. WAL creates `database.sqlite-wal` / `-shm` next to the DB file; the `database/` folder must stay writable (it already is). If the host reports locking or WAL errors, add `DB_JOURNAL_MODE=delete` to `.env` and run `php artisan config:cache` |
 | 2026-12-01 (sprint, not deployed yet) | Block 4: AfterSign Lite. **New migration** `2026_12_01_000400_create_aftersign_tables` (two new tables). Optional `.env`: `AFTERSIGN_ENABLED` (default `true`; `false` hides it). The seeded AfterSign example cases appear only after a re-seed | `bash ~/radcentria.navesrdi.com/scripts/deploy.sh`; then, for the seeded AfterSign example cases, `php artisan demo:reset` (drops all data — do it before judging starts, not during) |
+| 2026-12-01 (Sprint 4.0, pushed, not deployed) | Sandbox-private admin toggles, read-only shared admin, scoped audit, passport GET without side effects; Marie; en / pt-BR / es-419; Accessibility & Appearance; care timeline; multimodality placeholders. **New migrations** `2026_12_02_000100_sandbox_settings_audit_scope_locale` (new table + nullable columns, backfill) and `2026_12_02_000200_add_multimodality_placeholder_protocols` (data only). No new `.env` variables | `bash ~/radcentria.navesrdi.com/scripts/deploy.sh`; before judging (not during): `php artisan demo:reset`; then `bash scripts/smoke.sh` from the PC |

@@ -96,3 +96,27 @@ File: `app/Domain/Cases/FactCatalog.php` (questions), `app/Domain/Agent/Prompts.
 ---
 
 _Reviewer:_ ______________________  _Date:_ ____________
+
+## G. Sprint 4.0 — items that need clinical review
+
+**Translations (pt-BR, es-419).** Every UI string, rule message, preparation notice, patient message template and offline-mode reply was translated by the development agent. These translations are **DRAFT**, like the content they translate. Translation is not clinical approval and does not change the DRAFT status of any rule or source.
+- [ ] Review the Portuguese and Spanish wording of the 16 rule messages and the checklist questions (`lang/pt_BR.json`, `lang/es_419.json`, keys starting with the English text in `app/Domain/Screening/RuleSets/ct_iodinated_v1.php` and `app/Domain/Cases/FactCatalog.php`).
+- [ ] Review the patient-facing urgent texts ("I have symptoms now", emergency banner) in both languages. Emergency numbers stay as examples (911 US, 192 Brazil).
+- [ ] Decide whether "pré-triagem" / "evaluación previa" are the right terms for pre-screening at your sites.
+- Reports, clinician-approved communications, chat history and evidence titles/excerpts are never machine-translated; they are shown in the language they were written in.
+
+**Multilingual safety patterns (deterministic).**
+- [ ] `UrgencyService::SYMPTOM_PATTERN`, `PAST_PATTERN` and `PRESENT_PATTERN` now include Portuguese and Spanish phrases. Ambiguous phrasing still counts as current. Review the phrase lists for gaps.
+- [ ] `AgentRunner::CLEARANCE_PATTERN` blocks clearance-like wording in PT and ES ("você está liberado", "puede recibir el contraste con seguridad", …). Review for gaps.
+
+**Marie.**
+- [ ] Identity text: "Marie — named in tribute to Marie Skłodowska-Curie… Marie is software, not a person or a clinician." Confirm the wording is acceptable for patients.
+- [ ] Role subtitles (Your Imaging Care Assistant, Clinical Screening Assistant, Imaging Protocol Assistant, Clinical Evidence Assistant, Care Continuity Assistant).
+- Live check (7 real calls): the Spanish reply rendered "DRAFT" as "BORRADOR pendiente de aprobación clínica". The status remains identified; decide whether the literal "DRAFT" label must be kept in every language.
+
+**Multimodality placeholders.**
+- [ ] `MR-BRAIN-DRAFT`, `US-ABD-DRAFT`, `XR-CHEST-DRAFT` are synthetic structure examples with no clinical content. They stay DRAFT, unselectable and invisible to Marie until real institutional protocols are written and approved.
+- [ ] MRI safety, gadolinium-based contrast, radiography positioning and ultrasound preparation are **planned only**. Each needs an institutional policy and verifiable sources before any rule is written.
+
+**Care timeline.**
+- [ ] Patients see "Your care team" as the next owner and simplified stage names. Confirm that showing "Report: being prepared" before release is acceptable under your result-release policy.

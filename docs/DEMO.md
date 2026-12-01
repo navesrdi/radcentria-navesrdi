@@ -7,24 +7,25 @@
 
 - [ ] Optional clean state: on the server, over SSH, `php artisan demo:reset` (there is no web reset; it would erase every visitor's sandbox). This also signs everyone out.
 - [ ] Desktop browser at 100% zoom. **Judge guide** panel open (bottom right). On the phone, open the landing page.
-- [ ] Check that the AI badge on an assistant answer reads **"Live AI (Claude)"**. If it reads "Offline demo mode — scripted", keep going: the flow is identical and the label is honest. Say so in one sentence.
+- [ ] Check that Marie's origin label reads **"AI-generated (live model)"**. If it reads "Offline demo mode: scripted, not live AI", keep going: the flow is identical and the label is honest. Say so in one sentence.
+- [ ] Language selector (header) on **English** for the main run; you will switch to Português or Español once on stage. The **Accessibility & Appearance** button is next to it.
 - [ ] Backup: the screen recording (`docs/demo-backup.mp4` if recorded) and the E2E screenshots.
 
 ## Script (≈ 3:00)
 
 | Time | Do | Say |
 |---|---|---|
-| 0:00 | Landing page | "This year's RSNA theme is *At the Center of Care*. RadCentria is **one patient, one journey, one connected care team**: from preparation and safety screening to acquisition, the report and follow-up." |
-| 0:12 | **Brazilian Medical Center → Start a fresh sandbox case** → patient view | "I'm a synthetic patient before a contrast CT, with my own private care team. Instead of a paper form, I just talk." Type: *"I had hives after a CT dye about ten years ago, I'm not sure which one."* |
+| 0:00 | Landing page | "RadCentria, *Intelligence at the Center of Imaging Care*: **one patient, one journey, one connected care team**, from preparation and safety screening to acquisition, the report and follow-up. Our AI assistant is **Marie**, named in tribute to Marie Skłodowska-Curie; she's software, and she never decides." |
+| 0:12 | **Brazilian Medical Center → Start a fresh sandbox case** → patient view. Switch the language to **Português** | "I'm a synthetic patient before a contrast CT, with my own private care team. The whole platform speaks English, Portuguese and Spanish, and the clinical rules are identical in all three." Type: *"Tive urticária depois de um contraste de tomografia há uns dez anos."* Switch back to English if you prefer. |
 | 0:30 | **That's right** on the proposals; answer the rest; **Submit**. Point at the red **I have symptoms now** bar | "Nothing counts until I confirm, and it never tells me I'm cleared. This button alerts the team even with no AI and no chat. I get an **Imaging Passport**: a QR with no personal data." |
 | 0:50 | Guide → **Open as Nurse** → passport code → **Confirm** items, add creatinine + date → **Complete** | "Every value keeps its provenance; originals are never erased; a lab needs its collection date." |
-| 1:10 | Guide → **Open as Technologist** → **CT-AP-IV** → safety gates appear → **Draft with assistant** → **Send escalation** | "A single **safety guard** in code, not in the AI, blocks the path: prior reaction, details unknown. The agent shows its tool steps and only cites sources it actually retrieved. A human sends the escalation." |
+| 1:10 | Guide → **Open as Technologist** → point at the **care timeline** and **What to do now** → **CT-AP-IV** → safety gates appear → **Draft with Marie** → **Send escalation** | "A single **safety guard** in code, not in the AI, blocks the path: prior reaction, details unknown. Marie shows where every answer came from in **Response details** and only cites sources she actually retrieved. A human sends the escalation." |
 | 1:35 | Guide → **Open as Radiologist** | "The radiologist works top-down: alerts, what changed, screening, the order and protocol, the escalation, suggested evidence, then the decision. Nothing is preselected." **Modify protocol → CT-AP-NC**, rationale, **Record decision**. |
 | 1:55 | (Optional) Guide → **Open as Technologist** → **Acknowledge** → **Record acquisition** → **Close** | "The decision comes back and the timeline audits every step." |
-| 2:00 | Guide → **AfterSign** (radiologist dashboard), open the seeded **Joana Seguimento** item | "The care loop doesn't stop at the scan. From the signed synthetic report, the AI drafts the explicit recommendation, quoting the report: *renal ultrasound in 3 months*. It never invents an interval." |
+| 2:00 | Guide → next step **Radiologist: sign the report** (your own case) → **Insert synthetic demo report** → **Sign final report**. Short on time: use the guide's **AfterSign shortcut** (pre-loaded example) | "The care loop doesn't stop at the scan. From the signed synthetic report, Marie, as Care Continuity Assistant, drafts the explicit recommendation, quoting the report: *renal ultrasound in 3 months*. She never invents an interval." |
 | 2:20 | **Review & approve** → recipient *Referring physician + patient*, responsibility, due date pre-filled from "in 3 months" → **Approve** → **Send** | "A clinician approves every communication. It goes to a labeled demo inbox and the patient portal: no real email or SMS." |
 | 2:40 | Demo inbox → **Acknowledge as referring physician (simulated)** → the item moves to **Follow-up pending** | "Sent, acknowledged and resolved are separate, audited events, with an owner and a due date. If the report is amended, unsent items are superseded and sent ones are flagged; nothing is silently rewritten." |
-| 2:50 | Landing page (point at **US Medical Center**) | "The same code runs a physician-first, US-style workflow, reads SIIM FHIR with honest Live/Offline labels, and runs on ordinary PHP hosting. **One patient. One journey. One connected care team.**" |
+| 2:50 | **Accessibility & Appearance** → Extra large text + High contrast (then Restore defaults). Landing page (point at **US Medical Center**) | "Accessibility is a product requirement: themes, text size, high contrast and reduced motion, and no status is shown by color alone. The same code runs a physician-first, US-style workflow, reads SIIM FHIR with honest Live/Offline labels, and runs on ordinary PHP hosting. **One patient. One journey. One connected care team.**" |
 
 ## If something goes wrong
 
@@ -39,7 +40,9 @@
 ## Talking points for Q&A
 
 - **Safety:** deterministic rules are separate from the LLM; one central guard blocks progression on open urgent alerts, unresolved exceptions and incompatible protocols; missing or unknown data is never assumed negative; a decision goes stale (and the case to HOLD) when new safety facts arrive; tool allowlist per role; only sources retrieved in the same run can be cited; the urgent button works without the AI.
-- **Isolation:** every sandbox has its own synthetic team; no visitor can see or enter another's; there is no web reset.
+- **Isolation:** every sandbox has its own synthetic team, including an admin whose toggles apply only to that sandbox; the shared admin is read-only; no visitor can see or enter another's; there is no web reset.
+- **Languages:** one dictionary per language shared by server and UI; reports, approved messages and sources are never machine-translated; translations are DRAFT; the urgent-symptom and no-clearance safety rules also work in Portuguese and Spanish.
+- **Marie:** one identity across the journey, limited by each role's permissions; every answer is labeled live AI, scripted offline, fallback or deterministic safety rule.
 - **AfterSign:** AI drafts quote the report verbatim; the rules fallback works with no AI; a clinician approves, sends and resolves.
 - **Honesty:** the rule set and evidence summaries are **DRAFT, pending clinician review**; decisions and acquisition are simulated; data is synthetic only; no clinical or regulatory claims.
 - **Applicability:** Laravel + SQLite on shared hosting, with no GPU, containers or Node on the server. Every AI request stays under the host's time limit (measured: 3–9 s per step with live Claude).

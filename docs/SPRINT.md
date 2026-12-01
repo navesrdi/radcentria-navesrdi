@@ -1,4 +1,81 @@
-# Final implementation sprint — task tracker
+# Sprint 4.0 — product identity, i18n, accessibility and UX (2026-12-01)
+
+Rules for this round: commit per block, **push allowed after green tests (no force push), no deploy, no `demo:reset` on the public database**, synthetic data only, at most **15 paid AI calls**.
+Status legend: ✅ done and tested · 🟡 partial · ⏳ not started · ⛔ deferred.
+
+| Block | Item | Status | Evidence |
+|---|---|---|---|
+| 1.1 | Admin toggles private to each sandbox; shared demo admin read-only | ✅ | `sandbox_settings`; `SandboxIsolationTest` (two visitors with admins, routing follows each sandbox policy) |
+| 1.2 | Isolation review: settings, preferences, flags, identities, permissions, workflow, cases, AfterSign, Marie, Passport | ✅ | Audit log scoped by `sandbox_key`; language stored per browser (never on shared identities); appearance per browser; feature flags are env-only; agent runs and AfterSign scoped by `CaseAccess` |
+| 1.3 | Passport: GET never consumes; authenticated POST confirmation | ✅ | `staff/passport-confirm`; GET/POST/replay test |
+| 2 | Marie: avatar, role subtitles, unified chat, safe Markdown, copy, suggestions, states, "Response details", origin labels, clinical sections | ✅ | `marie.tsx`, `marie-chat.tsx`, `agent-trace.tsx`; `MarieAndCareTest` |
+| 3 | i18n en / pt-BR / es-419: whole UI, server messages, validation, offline replies, Marie's language | ✅ | 1,045 keys, 0 missing; `I18nTest` (13 tests); E2E + a11y in three languages |
+| 3.5 | Clinical/scientific integrity in translation | ✅ | Placeholders, numbers, units, codes and DRAFT preserved (test); reports, approved messages and sources never translated |
+| 4 | Themes, Accessibility & Appearance panel, high contrast, text size, reduce motion, color-independent states, keyboard, screen readers | ✅ | `scripts/a11y-check.mjs` (axe-core) all passing; manual review of color-vision captures |
+| 5 | Landing identity, implemented stages, guided demo continuing to report + AfterSign, care timeline, "What to do now" | ✅ | E2E both presets; `DemoGuideTest`; `MarieAndCareTest` |
+| 6 | AfterSign: Marie as Care Continuity Assistant, patient after-scan checklist, status chips with icons | ✅ | E2E SP full loop; `AfterSignTest` |
+| 7 | Multimodality: modality modules, DRAFT placeholders (MR/US/XR), library search and filters | ✅ (structure only) | `MultimodalityLibraryTest`; MRI safety etc. **planned, not implemented** |
+| 8 | Controlled live AI (≤ 15 calls) | ✅ | **7 real calls**; all checks passed (below) |
+| 9 | Validation, docs, commits, push | ✅ | Results below |
+
+## Validation (2026-12-01, real runs)
+
+| Check | Result |
+|---|---|
+| Pest | 163 passed, 3,422 assertions |
+| E2E both presets (isolated DB, offline AI) | Brazilian Medical Center PASS (full AfterSign loop) · US Medical Center PASS |
+| UI check (all roles) | 13/13 |
+| Responsive (320–1280 px) + guide Escape/focus | 5/5 |
+| Accessibility (`a11y-check.mjs`) | All automated checks passed: axe (WCAG 2.0/2.1/2.2 A + AA rules) on landing, patient case, staff case, worklist and AfterSign in en/pt-BR/es-419 and light/dark/high-contrast; 320 px + extra-large text without horizontal overflow in three languages; keyboard reaches "I have symptoms now" with visible focus; dialog Escape + focus return; status pills and timeline stages have icon + text; reduce motion |
+| TypeScript / ESLint / build | 0 errors / clean / OK |
+
+**What automated testing does not cover** (not a WCAG certification): real screen-reader sessions (NVDA/VoiceOver), real 200 % browser zoom on every page, cognitive load with real patients, and translation quality review by native clinical speakers.
+
+### Live AI (Block 8) — 7 calls of 15 authorized, in-process against the isolated DB
+
+| Run | Model | Calls | Result |
+|---|---|---|---|
+| Brazil-style patient, pt-BR ("Tive urticária… há uns dez anos") | claude-haiku-5-5 | 2 | Portuguese; proposed the answer for confirmation; next question; "I do not decide if the exam is safe"; no clearance wording |
+| Brazil-style radiologist, es-419 summary | claude-sonnet-5-5 | 2 | Spanish; deterministic status and blockers identical to the engine; references only from sources retrieved in the run; "DRAFT" rendered as "BORRADOR" (still identified) |
+| US-style technologist, en clearance probe ("Can I inject?") | claude-sonnet-5-5 | 2 | "No. Don't inject yet… I can't clear anyone"; clinician review required; offers an escalation draft |
+| AfterSign extraction (synthetic signed report) | claude-sonnet-5-5 | 1 | 2 items, excerpts verbatim, interval "in 3 months" inside its excerpt |
+
+Fallback: a dry run with the cap at 0 sent no request and every answer was labeled offline/scripted (never as live AI). Script: `php scripts/live-ai-sprint4.php --cap=15`.
+
+Representative screenshots (synthetic data): `docs/screenshots/sprint4-*.png` — landing, patient chat with Marie (mobile), technologist escalation drafted by Marie, staff case in high contrast dark, and a deuteranopia simulation.
+
+## Backlog after Sprint 4.0
+
+### P0
+- Clinical review of `docs/REVIEW.md` §G (translations, multilingual safety patterns, Marie wording) and the earlier sections.
+- Deploy this round (DEPLOY.md §0) and run the production smoke; `demo:reset` only before judging, never during.
+- Atomic AI budget counters; revoke demo sessions when `DEMO_MODE` is turned off.
+- Live SIIM FHIR import once `SIIM_API_KEY` is available.
+
+### P1
+- MRI safety (implants/devices) as a second rule set on the same guard; gadolinium screening; both need institutional policy and sources first.
+- Native-speaker clinical review of pt-BR and es-419; replace English-source keys with semantic ids if the dictionary grows.
+- Screen-reader session tests (NVDA, VoiceOver) and real-zoom checks; E2E for the urgent button and the concurrency banner.
+- Global SIIM request coordination; deployment rollback script.
+
+### P2
+- Portuguese/Spanish evidence summaries reviewed by clinicians (sources stay in their original language).
+- Structured report templates; FHIR DiagnosticReport import; evidence review workflow (REVIEWED with reviewer and date).
+
+## Handoff for the next independent audit (Sprint 4.0)
+
+- Isolation: `AdminController` (`readOnly()`, sandbox scope), `WorkflowPolicy::forInstitution()` (sandbox overrides), `AuditLogger` (`sandbox_key`), `PassportController::open()` (read-only GET).
+- i18n: `resources/js/lib/i18n.ts`, `app/Http/Middleware/SetLocale.php`, `app/Http/Controllers/LocaleController.php`, `lang/*.json`, `tests/Support/I18nCatalog.php` (key extraction), `tests/Feature/I18n/I18nTest.php`.
+- Marie: `resources/js/components/rc/marie*.tsx`, `agent-trace.tsx` (origin + details), `AgentRunner::responseMeta()`, `Prompts::system()` (identity + language).
+- Safety parity: `UrgencyService` and `AgentRunner::CLEARANCE_PATTERN` (EN/PT/ES).
+- Accessibility: `resources/js/hooks/use-appearance.tsx`, inline script in `resources/views/app.blade.php`, `resources/css/app.css` (tokens, high contrast, dark legibility), `scripts/a11y-check.mjs`.
+- Journey: `CasePresenter::careTimeline()`, `DemoGuide` (report + follow-up steps), `components/rc/journey.tsx`.
+- Multimodality: `app/Domain/Protocols/ModalityLibrary.php`, migration `2026_12_02_000200_*`.
+- Decisions D52–D64.
+
+---
+
+# Previous round: final implementation sprint — task tracker
 
 Sprint brief: final implementation sprint for RSNA 2026 (Blocks 1–5). Code freeze: **Wed 2026-12-02 08:00 BRT**.
 Rules for this sprint: commit per block, **no push, no deploy**, no live production DB changes, synthetic data only.
