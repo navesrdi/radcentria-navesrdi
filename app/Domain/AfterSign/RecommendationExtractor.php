@@ -6,6 +6,7 @@ use Anthropic\Client;
 use App\Domain\Agent\BudgetGuard;
 use App\Domain\Agent\LaravelHttpTransport;
 use App\Models\FollowupItem;
+use App\Models\ImagingCase;
 use App\Models\ReportVersion;
 use Throwable;
 
@@ -41,11 +42,18 @@ TXT;
     public function extract(ReportVersion $report): array
     {
         $note = null;
-        if ($blocked = $this->budget->liveBlockedReason()) {
+        $user = auth()->user();
+        $sandboxKey = ImagingCase::where('id', $report->imaging_case_id)->value('sandbox_key');
+        // Same atomic reservation as Marie; idempotent per report version and minute (a retry never counts twice).
+        $reservation = 'aftersign:report'.$report->id.':'.now()->format('YmdHi');
+        $blocked = $this->budget->liveBlockedReason($user)
+            ?? ($this->budget->reserve($reservation, 'aftersign', $user, $sandboxKey) ? null : 'AI budget reached');
+        if ($blocked) {
             $note = __('AI unavailable (:reason); deterministic rules used.', ['reason' => __($blocked)]);
         } else {
             try {
                 $raw = $this->callModel($report->body);
+                $this->budget->markSent($reservation);
                 if ($raw === null) {
                     $note = __('AI returned no valid structured output; deterministic rules used.');
                 } else {
@@ -54,6 +62,7 @@ TXT;
                     return ['origin' => 'ai', 'status' => $items ? 'extracted' : 'none_found', 'items' => $items, 'note' => null];
                 }
             } catch (Throwable $e) {
+                $this->budget->markFailed($reservation);
                 report($e);
                 $note = __('AI unavailable (:reason); deterministic rules used.', ['reason' => class_basename($e)]);
             }
@@ -126,7 +135,6 @@ TXT;
     /** @return list<array>|null raw items, or null when the structured output is missing or malformed */
     private function callModel(string $body): ?array
     {
-        $this->budget->recordCall();
         $client = new Client(
             apiKey: (string) config('radcentria.ai.api_key'),
             requestOptions: [

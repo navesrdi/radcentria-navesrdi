@@ -50,7 +50,8 @@ class PassportService
 
     public function revoke(ImagingCase $case, User $by): void
     {
-        $case->qrTokens()->whereNull('revoked_at')->update(['revoked_at' => now()]);
+        // Only unredeemed tokens are revoked (a redemption that already happened stays on record).
+        $case->qrTokens()->whereNull('revoked_at')->whereNull('redeemed_at')->update(['revoked_at' => now()]);
         session()->forget("passport.{$case->id}");
         AuditLogger::record('passport.revoked', $by, $case);
     }
@@ -91,29 +92,41 @@ class PassportService
         }
         $column = $token !== null ? 'token_hash' : 'code_hash';
 
-        return DB::transaction(function () use ($staff, $hash, $column) {
-            $qr = QrToken::where($column, $hash)->first();
+        // No wrapping transaction on purpose (Sprint 5): reads first, then ONE autocommit conditional UPDATE. A
+        // read-then-write transaction on SQLite (WAL) fails immediately with SQLITE_BUSY when another worker commits
+        // in between; a single UPDATE simply waits for the write lock (busy_timeout) and then re-checks every
+        // condition. Denials are audited OUTSIDE any transaction so a rollback can never erase them.
+        $deny = function (string $why) use ($staff) {
+            AuditLogger::record('passport.redeem_denied', $staff, null, [$why], institutionId: $staff->institution_id);
+            throw new PassportException;
+        };
+        $qr = QrToken::where($column, $hash)->first();
+        // Same generic failure for unknown, cross-tenant, expired, revoked and replayed tokens.
+        if (! $qr || $qr->institution_id !== $staff->institution_id || $qr->revoked_at || $qr->redeemed_at || $qr->expires_at->isPast()) {
+            $deny('invalid');
+        }
+        $case = $qr->imagingCase;
+        if (! CaseAccess::canView($staff, $case)) {
+            $deny('access');
+        }
 
-            // Same generic failure for unknown, cross-tenant, expired, revoked and replayed tokens.
-            if (! $qr || $qr->institution_id !== $staff->institution_id || $qr->revoked_at || $qr->redeemed_at || $qr->expires_at->isPast()) {
-                AuditLogger::record('passport.redeem_denied', $staff, null, [], institutionId: $staff->institution_id);
-                throw new PassportException;
-            }
-            $case = $qr->imagingCase;
-            if (! CaseAccess::canView($staff, $case)) {
-                AuditLogger::record('passport.redeem_denied', $staff, null, [], institutionId: $staff->institution_id);
-                throw new PassportException;
-            }
+        return (function () use ($qr, $staff, $case, $deny) {
 
-            $affected = QrToken::where('id', $qr->id)->whereNull('redeemed_at')
+            // Single conditional UPDATE: consumption, expiry, revocation and tenant are checked atomically, so two
+            // workers (or a consume racing a revoke) can never both succeed. SQLite serializes writers; the loser
+            // sees 0 affected rows and gets the same generic failure (audited).
+            $affected = QrToken::where('id', $qr->id)
+                ->whereNull('redeemed_at')->whereNull('revoked_at')
+                ->where('expires_at', '>', now())
+                ->where('institution_id', $staff->institution_id)
                 ->update(['redeemed_at' => now(), 'redeemed_by' => $staff->id, 'updated_at' => now()]);
             if ($affected !== 1) {
-                throw new PassportException;
+                $deny('race_or_revoked');
             }
             AuditLogger::record('passport.redeemed', $staff, $case);
 
             return $case->refresh();
-        });
+        })();
     }
 
     public static function hash(string $value): string

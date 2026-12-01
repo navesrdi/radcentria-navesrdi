@@ -21,7 +21,9 @@ return [
         // Lower effort keeps each step well under the host's PHP time limit.
         'effort' => env('ANTHROPIC_EFFORT', 'low'),
         'daily_call_cap' => (int) env('AI_DAILY_CALL_CAP', 500),
+        // Per user per day (keyed by identity, not session, so a new session does not renew the quota).
         'session_call_cap' => (int) env('AI_SESSION_CALL_CAP', 60),
+        'sandbox_daily_call_cap' => (int) env('AI_SANDBOX_DAILY_CALL_CAP', 80),
     ],
 
     // AfterSign Lite (report follow-up loop). Feature flag: set AFTERSIGN_ENABLED=false to hide it entirely.

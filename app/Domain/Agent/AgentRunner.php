@@ -15,6 +15,7 @@ use App\Models\CaseMessage;
 use App\Models\ImagingCase;
 use App\Models\User;
 use App\Support\Locale;
+use Illuminate\Support\Facades\Cache;
 use Throwable;
 
 /**
@@ -54,7 +55,7 @@ class AgentRunner
         $isDraft = $mode === 'escalation_draft';
         $text = $isDraft ? Prompts::escalationRequest() : trim((string) $message);
 
-        $blocked = $this->budget->liveBlockedReason();
+        $blocked = $this->budget->liveBlockedReason($user);
         $run = AgentRun::create([
             'imaging_case_id' => $case->id,
             'user_id' => $user->id,
@@ -97,7 +98,24 @@ class AgentRunner
         return $this->step($run);
     }
 
+    /**
+     * One step of a run. Concurrent step requests for the same run are serialized by a lock: the loser returns the
+     * current state (the client simply polls again), so two workers never call the model for the same step.
+     */
     public function step(AgentRun $run): AgentRun
+    {
+        $lock = Cache::lock('agent-step:'.$run->id, 60);
+        if (! $lock->get()) {
+            return $run->refresh();
+        }
+        try {
+            return $this->stepLocked($run->refresh());
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function stepLocked(AgentRun $run): AgentRun
     {
         if ($run->status !== 'running') {
             return $run;
@@ -113,7 +131,11 @@ class AgentRunner
         if ($run->steps >= self::MAX_STEPS) {
             return $this->finalize($run, $case, $user, $this->abstain($channel, 'The assistant reached its step limit without a supported answer.'));
         }
-        if ($blocked = $this->budget->liveBlockedReason()) {
+        // Atomic reservation, idempotent per (run, step): a retried request for the same step never counts twice.
+        $reservation = 'marie:run'.$run->id.':step'.$run->steps;
+        $blocked = $this->budget->liveBlockedReason($user)
+            ?? ($this->budget->reserve($reservation, 'marie', $user, $case->sandbox_key) ? null : 'AI budget reached');
+        if ($blocked) {
             $this->trace($run, 'guard', 'Switched to offline demo mode', $blocked);
             $run->update(['mode' => 'offline']);
 
@@ -124,7 +146,6 @@ class AgentRunner
         $model = $run->model;
 
         try {
-            $this->budget->recordCall();
             $params = [
                 'maxTokens' => self::MAX_TOKENS,
                 'model' => $model,
@@ -141,7 +162,9 @@ class AgentRunner
                 $params['fallbacks'] = 'default';
             }
             $response = $this->client()->beta->messages->create(...$params);
+            $this->budget->markSent($reservation);
         } catch (Throwable $e) {
+            $this->budget->markFailed($reservation); // kept as used: a failed request may still have been billed
             report($e);
             $this->trace($run, 'error', 'Live AI unavailable — switched to offline demo mode', class_basename($e));
             $run->update(['mode' => 'offline', 'error' => 'live call failed']);

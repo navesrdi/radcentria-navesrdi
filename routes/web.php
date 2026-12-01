@@ -7,6 +7,7 @@ use App\Http\Controllers\Demo\DemoEntryController;
 use App\Http\Controllers\Demo\SandboxController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\LandingController;
+use App\Http\Controllers\LocaleController;
 use App\Http\Controllers\Patient\PatientCaseController;
 use App\Http\Controllers\Staff\CaseController;
 use App\Http\Controllers\Staff\FhirController;
@@ -18,12 +19,13 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', LandingController::class)->name('home');
 
 // UI language (cookie per browser; also saved on a real account). Never changes clinical data.
-Route::post('locale', \App\Http\Controllers\LocaleController::class.'@update')->middleware('throttle:30,1')->name('locale.update');
+Route::post('locale', LocaleController::class.'@update')->middleware('throttle:30,1')->name('locale.update');
 
 Route::post('demo/enter/{user}', [DemoEntryController::class, 'store'])->middleware('throttle:30,1')->name('demo.enter');
 Route::post('demo/sandbox', [SandboxController::class, 'store'])->middleware('throttle:6,1')->name('demo.sandbox');
 
 // QR target: reveals nothing without an authorized staff session.
+Route::get('p', [PassportController::class, 'open'])->middleware('throttle:30,1')->name('passport.open.fragment');
 Route::get('p/{token}', [PassportController::class, 'open'])->middleware('throttle:30,1')->where('token', '[A-Za-z0-9_-]{20,100}')->name('passport.open');
 
 Route::middleware(['auth'])->group(function () {

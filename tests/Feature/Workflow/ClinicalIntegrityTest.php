@@ -13,6 +13,7 @@ use App\Models\ClinicianDecision;
 use App\Models\ImagingCase;
 use App\Models\Protocol;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\RateLimiter;
 
 beforeEach(fn () => seedDemo());
 
@@ -161,8 +162,7 @@ it('requires an explicit collection date for a new lab, and keeps date and unit 
 });
 
 it('routes unknown answers to clinician review when configured, and never to clearance', function () {
-    config(['radcentria.demo_mode' => false]); // a real institution admin (the shared demo admin is read-only)
-    $admin = demoUser('demo-sp', 'admin');
+    $admin = realAdmin('demo-sp'); // a real (non-demo) institution admin; the shared demo admin is read-only
     $this->actingAs($admin)->put(route('admin.settings'), [
         'nursing_verification_required' => true, 'protocol_assignment_actor' => 'technologist',
         'physician_review_trigger' => 'specific_flags', 'review_flags' => [],
@@ -220,9 +220,9 @@ it('raises an urgent alert from the patient button without the chat, the AI or t
     Http::preventStrayRequests();
     $patient = demoUser('demo-sp', 'patient');
     $case = scenarioCase('demo-sp', 'hero');
-    \Illuminate\Support\Facades\RateLimiter::hit('agent-rate:'.$patient->id, 60);
+    RateLimiter::hit('agent-rate:'.$patient->id, 60);
     for ($i = 0; $i < 12; $i++) {
-        \Illuminate\Support\Facades\RateLimiter::hit('agent-rate:'.$patient->id, 60);
+        RateLimiter::hit('agent-rate:'.$patient->id, 60);
     }
 
     $this->actingAs($patient)->post(route('patient.urgent', $case))->assertSessionHas('success');
@@ -248,7 +248,7 @@ it('tells past symptoms from current ones in chat, and handles current ones even
     expect(app(UrgencyService::class)->isActive($case->refresh()))->toBeFalse();
 
     for ($i = 0; $i < 12; $i++) {
-        \Illuminate\Support\Facades\RateLimiter::hit('agent-rate:'.$patient->id, 60);
+        RateLimiter::hit('agent-rate:'.$patient->id, 60);
     }
     $this->actingAs($patient)->postJson(route('agent.start', $case), ['message' => 'what should I wear?'])->assertStatus(429);
     $state = $this->actingAs($patient)->postJson(route('agent.start', $case), ['message' => 'I can\'t breathe now'])->assertOk()->json();

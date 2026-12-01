@@ -2,13 +2,21 @@
 
 namespace App\Domain\Agent;
 
+use App\Models\AiCallReservation;
 use App\Models\User;
-use Illuminate\Support\Facades\Cache;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 
 /**
- * Per-user rate limit, per-session and daily call caps. When a cap is hit, the agent falls back to
- * the clearly labeled offline mode instead of calling the API.
+ * Paid-AI budget (Sprint 5, P0 2.4). Every live call (Marie step or AfterSign extraction) must first RESERVE a slot:
+ *  - atomic: the reservation row is inserted BEFORE the caps are counted, inside one transaction, so concurrent
+ *    workers serialize on the write (SQLite) and the count always includes them; over the cap → rolled back;
+ *  - limits: global per day, per sandbox per day, per user per day (keyed by identity, not by session, so switching
+ *    or clearing sessions does not renew a quota);
+ *  - idempotent: the same idempotency key (e.g. run 12, step 3) never counts twice;
+ *  - failures are consistent: a failed call keeps its reservation (it may still have been billed) marked "failed".
+ * When a cap is hit the caller falls back to the clearly labeled offline mode.
  */
 class BudgetGuard
 {
@@ -23,31 +31,68 @@ class BudgetGuard
         return false;
     }
 
-    /** Returns null if a live call is allowed, otherwise the reason for offline mode. */
-    public function liveBlockedReason(): ?string
+    /** Read-only pre-check (no reservation). Null when a live call may be attempted. */
+    public function liveBlockedReason(?User $user = null): ?string
     {
         if (! config('radcentria.ai.api_key')) {
             return 'no API key configured';
         }
-        if ((int) session('agent_calls', 0) >= config('radcentria.ai.session_call_cap')) {
-            return 'session AI budget reached';
-        }
-        if ((int) Cache::get($this->dailyKey(), 0) >= config('radcentria.ai.daily_call_cap')) {
+        $period = now()->format('Ymd');
+        if (AiCallReservation::where('period', $period)->count() >= (int) config('radcentria.ai.daily_call_cap')) {
             return 'daily AI budget reached';
+        }
+        if ($user?->sandbox_key && AiCallReservation::where('period', $period)->where('sandbox_key', $user->sandbox_key)->count() >= (int) config('radcentria.ai.sandbox_daily_call_cap')) {
+            return 'sandbox AI budget reached';
+        }
+        if ($user && AiCallReservation::where('period', $period)->where('user_id', $user->id)->count() >= (int) config('radcentria.ai.session_call_cap')) {
+            return 'user AI budget reached';
         }
 
         return null;
     }
 
-    public function recordCall(): void
+    /** Atomically reserve one live call. Returns false when any cap would be exceeded. */
+    public function reserve(string $idempotencyKey, string $feature, ?User $user, ?string $sandboxKey): bool
     {
-        session(['agent_calls' => (int) session('agent_calls', 0) + 1]);
-        Cache::add($this->dailyKey(), 0, now()->endOfDay());
-        Cache::increment($this->dailyKey());
+        if (! config('radcentria.ai.api_key')) {
+            return false;
+        }
+        $period = now()->format('Ymd');
+        $sandboxKey ??= $user?->sandbox_key;
+        try {
+            return DB::transaction(function () use ($idempotencyKey, $feature, $user, $sandboxKey, $period) {
+                if (AiCallReservation::where('idempotency_key', $idempotencyKey)->exists()) {
+                    return true; // already reserved: the same step is never counted twice
+                }
+                // Write first (takes the write lock), then count: concurrent reservations always see each other.
+                $row = AiCallReservation::create(['idempotency_key' => $idempotencyKey, 'period' => $period, 'sandbox_key' => $sandboxKey, 'user_id' => $user?->id, 'feature' => $feature]);
+                $over = AiCallReservation::where('period', $period)->count() > (int) config('radcentria.ai.daily_call_cap')
+                    || ($sandboxKey && AiCallReservation::where('period', $period)->where('sandbox_key', $sandboxKey)->count() > (int) config('radcentria.ai.sandbox_daily_call_cap'))
+                    || ($user && AiCallReservation::where('period', $period)->where('user_id', $user->id)->count() > (int) config('radcentria.ai.session_call_cap'));
+                if ($over) {
+                    $row->delete();
+
+                    return false;
+                }
+
+                return true;
+            });
+        } catch (QueryException $e) {
+            // Unique-key race: another worker reserved the same key first — idempotent success.
+            return AiCallReservation::where('idempotency_key', $idempotencyKey)->exists();
+        }
     }
 
-    private function dailyKey(): string
+    public function markSent(string $idempotencyKey): void
     {
-        return 'agent-calls:'.now()->format('Ymd');
+        AiCallReservation::where('idempotency_key', $idempotencyKey)->update(['status' => 'sent']);
     }
+
+    public function markFailed(string $idempotencyKey): void
+    {
+        AiCallReservation::where('idempotency_key', $idempotencyKey)->update(['status' => 'failed']);
+    }
+
+    /** @deprecated kept for callers outside the reservation flow; prefer reserve(). */
+    public function recordCall(): void {}
 }

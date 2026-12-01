@@ -45,7 +45,7 @@ class PatientCaseController extends Controller
         $active = $passports->activeForPatient($case);
         $qr = null;
         if (($active['status'] ?? null) === 'active') {
-            $qr = $this->qrSvg(route('passport.open', ['token' => $active['token']]));
+            $qr = $this->qrSvg(route('passport.open.fragment').'#t='.$active['token']);
         }
 
         return Inertia::render('patient/case', $presenter->patientView($case) + [

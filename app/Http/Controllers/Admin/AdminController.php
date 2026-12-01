@@ -30,10 +30,13 @@ use Inertia\Response;
  */
 class AdminController extends Controller
 {
-    /** Shared (non-sandbox) demo identities cannot change institution-wide settings on the public demo. */
+    /**
+     * Shared (non-sandbox) demo identities can never change institution-wide settings, whatever DEMO_MODE says
+     * (turning the demo off must not widen a synthetic identity's privileges; such sessions are revoked anyway).
+     */
     public static function readOnly(User $user): bool
     {
-        return (bool) config('radcentria.demo_mode') && $user->is_demo && $user->sandbox_key === null;
+        return $user->is_demo && $user->sandbox_key === null;
     }
 
     public function index(Request $request): Response

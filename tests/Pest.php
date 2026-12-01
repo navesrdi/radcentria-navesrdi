@@ -1,5 +1,12 @@
 <?php
 
+use App\Models\ImagingCase;
+use App\Models\Institution;
+use App\Models\User;
+use Database\Seeders\DemoSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
 /*
 |--------------------------------------------------------------------------
 | Test Case
@@ -11,8 +18,8 @@
 |
 */
 
-pest()->extend(Tests\TestCase::class)
-    ->use(Illuminate\Foundation\Testing\RefreshDatabase::class)
+pest()->extend(TestCase::class)
+    ->use(RefreshDatabase::class)
     ->in('Feature');
 
 /*
@@ -44,36 +51,46 @@ expect()->extend('toBeOne', function () {
 function seedDemo(): void
 {
     config(['radcentria.demo_mode' => true]);
-    test()->seed(Database\Seeders\DemoSeeder::class);
+    test()->seed(DemoSeeder::class);
 }
 
-function demoUser(string $slug, string $role): App\Models\User
+/** A real (non-synthetic) institution admin account, as a deployment would create it. */
+function realAdmin(string $slug): User
 {
-    return App\Models\User::whereHas('institution', fn ($q) => $q->where('slug', $slug))
+    $inst = Institution::where('slug', $slug)->firstOrFail();
+    $u = new User(['name' => 'Real Admin', 'email' => 'real-admin-'.$slug.'@example.test', 'password' => bcrypt(str()->random(24))]);
+    $u->forceFill(['role' => 'admin', 'institution_id' => $inst->id, 'is_demo' => false])->save();
+
+    return $u;
+}
+
+function demoUser(string $slug, string $role): User
+{
+    return User::whereHas('institution', fn ($q) => $q->where('slug', $slug))
         ->where('role', $role)->where('is_demo', true)->orderBy('id')->firstOrFail();
 }
 
-function scenarioCase(string $slug, string $scenario): App\Models\ImagingCase
+function scenarioCase(string $slug, string $scenario): ImagingCase
 {
-    return App\Models\ImagingCase::whereHas('institution', fn ($q) => $q->where('slug', $slug))
+    return ImagingCase::whereHas('institution', fn ($q) => $q->where('slug', $slug))
         ->where('scenario', $scenario)->orderBy('id')->firstOrFail();
 }
 
-function act(App\Models\User $user, App\Models\ImagingCase $case, string $action, array $data = [])
+function act(User $user, ImagingCase $case, string $action, array $data = [])
 {
     $case->refresh();
 
     return test()->actingAs($user)->post(route('cases.action', [$case, $action]), $data + ['version' => $case->version]);
 }
 
-function staffFacts(App\Models\User $user, App\Models\ImagingCase $case, array $items)
+function staffFacts(User $user, ImagingCase $case, array $items)
 {
     $case->refresh();
 
     return test()->actingAs($user)->post(route('cases.facts', $case), ['version' => $case->version, 'items' => $items]);
 }
 
-function patientAnswers(App\Models\User $user, App\Models\ImagingCase $case, array $items)
+function patientAnswers(User $user, ImagingCase $case, array $items)
 {
     $case->refresh();
 
