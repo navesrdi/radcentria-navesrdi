@@ -62,3 +62,55 @@ it('restricts FHIR import to nurses', function () {
     $this->actingAs(demoUser('demo-sp', 'technologist'))->get(route('fhir.index'))->assertForbidden();
     $this->actingAs(demoUser('demo-sp', 'patient'))->post(route('fhir.import'), ['fhir_id' => 'x'])->assertForbidden();
 });
+
+it('honours Retry-After across requests: no new call before the window ends', function () {
+    Http::fake(['hackathon.siim.org/*' => Http::response([], 429, ['Retry-After' => '45'])]);
+    $client = app(App\Domain\Fhir\SiimFhirClient::class);
+
+    expect($client->get('Patient', ['name' => 'SIIM', '_count' => 10])['ok'])->toBeFalse();
+    $second = $client->get('Patient', ['name' => 'SIIM', '_count' => 10]);
+    expect($second['ok'])->toBeFalse()->and($second['reason'])->toContain('waiting until');
+    Http::assertSentCount(1);
+
+    $this->travel(46)->seconds();
+    $client->get('Patient', ['name' => 'SIIM', '_count' => 10]);
+    Http::assertSentCount(2);
+});
+
+it('waits a short Retry-After within the request and then retries once', function () {
+    Http::fakeSequence('hackathon.siim.org/*')
+        ->push([], 429, ['Retry-After' => '1'])
+        ->push(fhirBundle([]), 200);
+    $r = app(App\Domain\Fhir\SiimFhirClient::class)->get('Patient', ['name' => 'SIIM', '_count' => 10]);
+    expect($r['ok'])->toBeTrue();
+    Http::assertSentCount(2);
+});
+
+it('stops after a 403 instead of retrying in a loop, and mentions key expiry', function () {
+    Http::fake(['hackathon.siim.org/*' => Http::response([], 403)]);
+    $client = app(App\Domain\Fhir\SiimFhirClient::class);
+    expect($client->get('Patient')['reason'])->toContain('Dec 2, 2026');
+    $client->get('Patient');
+    $client->get('ImagingStudy', ['patient' => 'x', '_count' => 5]);
+    Http::assertSentCount(1);
+});
+
+it('backs off 30-60 s on 5xx', function () {
+    Http::fake(['hackathon.siim.org/*' => Http::response([], 503)]);
+    $client = app(App\Domain\Fhir\SiimFhirClient::class);
+    $client->get('Patient');
+    $client->get('Patient');
+    Http::assertSentCount(1);
+    $this->travel(61)->seconds();
+    $client->get('Patient');
+    Http::assertSentCount(2);
+});
+
+it('parses Retry-After as seconds or HTTP-date, and knows the daily reset window', function () {
+    expect(App\Domain\Fhir\SiimFhirClient::retryAfterSeconds('12'))->toBe(12);
+    expect(App\Domain\Fhir\SiimFhirClient::retryAfterSeconds(gmdate('D, d M Y H:i:s', time() + 20).' GMT'))->toBeBetween(18, 21);
+    expect(App\Domain\Fhir\SiimFhirClient::retryAfterSeconds(null))->toBe(30);
+    $reset = Carbon\CarbonImmutable::parse('2026-12-01 03:05:00', 'America/New_York');
+    expect(App\Domain\Fhir\SiimFhirClient::inResetWindow($reset))->toBeTrue();
+    expect(App\Domain\Fhir\SiimFhirClient::inResetWindow($reset->addMinutes(20)))->toBeFalse();
+});

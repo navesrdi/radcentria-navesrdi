@@ -14,7 +14,11 @@ Artisan::command('demo:reset', function () {
 })->purpose('Restore the synthetic demo seed (drops all data)');
 
 Artisan::command('siim:check', function () {
-    $r = app(\App\Domain\Fhir\SiimFhirClient::class)->get('Patient', ['name' => 'SIIM', '_count' => 1]);
+    $client = app(\App\Domain\Fhir\SiimFhirClient::class);
+    if ($client->keyLooksWrong()) {
+        $this->warn('SIIM_API_KEY does not start with "siimrsna_" (event keys do). The key itself is not shown.');
+    }
+    $r = $client->get('Patient', ['name' => 'SIIM', '_count' => 1]);
     $this->line($r['ok'] ? 'SIIM FHIR: live OK (HTTP '.$r['status'].')' : 'SIIM FHIR: offline — '.$r['reason']);
 
     return $r['ok'] ? 0 : 1;
