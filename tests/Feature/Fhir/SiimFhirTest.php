@@ -169,3 +169,12 @@ it('parses Retry-After as seconds or HTTP-date, and knows the daily reset window
     expect(App\Domain\Fhir\SiimFhirClient::inResetWindow($reset))->toBeTrue();
     expect(App\Domain\Fhir\SiimFhirClient::inResetWindow($reset->addMinutes(20)))->toBeFalse();
 });
+
+it('reads the modality from the series when an R5 ImagingStudy has none at study level (found in the live test)', function () {
+    $study = ['resourceType' => 'ImagingStudy', 'id' => 's1', 'started' => '2000-02-11', 'description' => 'CT TUMOR',
+        'series' => [['modality' => ['coding' => [['code' => 'CT']]]], ['modality' => ['coding' => [['code' => 'PT']]]], ['modality' => ['code' => 'CT']]]];
+    expect(App\Domain\Fhir\FhirImporter::summarizeStudy($study))->toContain('CT/PT');
+    expect(App\Domain\Fhir\FhirImporter::summarizeStudy(['resourceType' => 'ImagingStudy', 'id' => 's2']))->toContain('modality not stated');
+    // R4 Coding at study level still works.
+    expect(App\Domain\Fhir\FhirImporter::summarizeStudy(['resourceType' => 'ImagingStudy', 'id' => 's3', 'modality' => [['code' => 'MR']]]))->toContain('MR');
+});

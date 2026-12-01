@@ -1,11 +1,11 @@
 import { useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
-import { Check, Circle, CircleDot, OctagonAlert, X } from 'lucide-react';
+import { Check, Circle, CircleDot, MinusCircle, OctagonAlert, X } from 'lucide-react';
 
 export interface CareStage {
     key: string;
     label: string;
-    status: 'done' | 'current' | 'blocked' | 'upcoming' | 'canceled';
+    status: 'done' | 'current' | 'blocked' | 'upcoming' | 'canceled' | 'not_applicable';
     owner: string | null;
     note: string | null;
 }
@@ -23,9 +23,10 @@ const statusText: Record<CareStage['status'], string> = {
     blocked: 'Blocked',
     upcoming: 'Upcoming',
     canceled: 'Canceled',
+    not_applicable: 'Not applicable',
 };
 
-const statusIcon = { done: Check, current: CircleDot, blocked: OctagonAlert, upcoming: Circle, canceled: X };
+const statusIcon = { done: Check, current: CircleDot, blocked: OctagonAlert, upcoming: Circle, canceled: X, not_applicable: MinusCircle };
 
 const statusClass: Record<CareStage['status'], string> = {
     done: 'border-brand-teal bg-brand-teal text-white',

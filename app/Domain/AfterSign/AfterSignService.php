@@ -147,22 +147,39 @@ class AfterSignService
         if ($report->id !== $this->latest($case)?->id) {
             throw new WorkflowException(__('Only the latest report version can be reviewed.'));
         }
+        // The (possibly slow) AI call runs OUTSIDE any transaction; its result is accepted only if the report is
+        // still the latest signed version afterwards (Sprint 5, 7.3). Otherwise nothing is created for a superseded
+        // version and the reviewer is asked to run it again — the base version is never silently renewed.
         $result = $this->extractor->extract($report);
-        // Re-running replaces earlier unreviewed drafts of the same version (approved or later items stay).
-        FollowupItem::where('report_version_id', $report->id)->where('status', 'AWAITING_REVIEW')->whereIn('origin', ['ai', 'offline_rules'])
-            ->update(['status' => 'SUPERSEDED', 'review_note' => 'Replaced by a new extraction run', 'updated_at' => now()]);
-        foreach ($result['items'] as $it) {
-            FollowupItem::create($it + [
-                'imaging_case_id' => $case->id,
-                'report_version_id' => $report->id,
-                'origin' => $result['origin'],
-                'status' => 'AWAITING_REVIEW',
-            ]);
-        }
-        $report->update(['extraction_status' => $result['status'], 'extraction_origin' => $result['origin']]);
-        AuditLogger::record('aftersign.extracted', $user, $case, [$result['origin'], $result['status'], 'items:'.count($result['items'])]);
 
-        return $result;
+        $accepted = DB::transaction(function () use ($case, $user, $report, $result) {
+            $latest = $this->latest($case);
+            if ($latest?->id !== $report->id || ! $latest->isSigned()) {
+                return null;
+            }
+            // Re-running replaces earlier unreviewed drafts of the same version (approved or later items stay).
+            FollowupItem::where('report_version_id', $report->id)->where('status', 'AWAITING_REVIEW')->whereIn('origin', ['ai', 'offline_rules'])
+                ->update(['status' => 'SUPERSEDED', 'review_note' => 'Replaced by a new extraction run', 'updated_at' => now()]);
+            foreach ($result['items'] as $it) {
+                FollowupItem::create($it + [
+                    'imaging_case_id' => $case->id,
+                    'report_version_id' => $report->id,
+                    'origin' => $result['origin'],
+                    'status' => 'AWAITING_REVIEW',
+                ]);
+            }
+            $report->update(['extraction_status' => $result['status'], 'extraction_origin' => $result['origin']]);
+            AuditLogger::record('aftersign.extracted', $user, $case, [$result['origin'], $result['status'], 'items:'.count($result['items'])]);
+
+            return $result;
+        });
+        if ($accepted === null) {
+            // Audited outside the transaction so the record survives.
+            AuditLogger::record('aftersign.extraction_discarded', $user, $case, ['report_v'.$report->version]);
+            throw new WorkflowException(__('The report changed while the extraction was running. Nothing was created; run it again on the latest version.'));
+        }
+
+        return $accepted;
     }
 
     // ---------- Communication tasks ----------
@@ -211,7 +228,7 @@ class AfterSignService
         }
         $dueDate = ! empty($data['due_date']) ? CarbonImmutable::parse($data['due_date'])->toDateString() : null;
 
-        $item->update([
+        $this->conditional($item, ['AWAITING_REVIEW'], true, [
             'recipient' => $recipient,
             'recommendation' => mb_substr($recommendation, 0, 2000),
             'patient_message' => $patientMessage !== '' ? mb_substr($patientMessage, 0, 1000) : null,
@@ -233,7 +250,7 @@ class AfterSignService
         if (trim($reason) === '') {
             throw new WorkflowException(__('Give a reason for rejecting this item.'));
         }
-        $item->update(['status' => 'REJECTED', 'review_note' => mb_substr(trim($reason), 0, 1000)]);
+        $this->conditional($item, ['AWAITING_REVIEW', 'APPROVED'], false, ['status' => 'REJECTED', 'review_note' => mb_substr(trim($reason), 0, 1000)]);
         AuditLogger::record('aftersign.rejected', $user, $item->imagingCase, ['item:'.$item->id]);
 
         return $item->refresh();
@@ -245,7 +262,7 @@ class AfterSignService
         $this->authorize($item->imagingCase, $user, [Role::Radiologist]);
         $this->requireStatus($item, ['APPROVED']);
         $this->requireLatestVersion($item);
-        $item->update(['status' => 'COMMUNICATED', 'communicated_by' => $user->id, 'communicated_at' => now()]);
+        $this->conditional($item, ['APPROVED'], true, ['status' => 'COMMUNICATED', 'communicated_by' => $user->id, 'communicated_at' => now()]);
         AuditLogger::record('aftersign.communicated', $user, $item->imagingCase, ['item:'.$item->id, $item->recipient]);
 
         return $item->refresh();
@@ -313,6 +330,24 @@ class AfterSignService
         if (! in_array($item->status, $statuses, true)) {
             throw new WorkflowException(__('This item is :status; that action is not available.', ['status' => __(FollowupItem::STATUSES[$item->status] ?? $item->status)]));
         }
+    }
+
+    /**
+     * Conditional, transactional status change (Sprint 5, 7.3): applied only if the item is still in one of the
+     * expected statuses (and, when required, still on the latest report version) at write time. A concurrent
+     * amendment or another reviewer's action makes it fail cleanly instead of being overwritten.
+     */
+    private function conditional(FollowupItem $item, array $from, bool $latestOnly, array $changes): void
+    {
+        DB::transaction(function () use ($item, $from, $latestOnly, $changes) {
+            $q = FollowupItem::where('id', $item->id)->whereIn('status', $from);
+            if ($latestOnly) {
+                $q->where('report_version_id', $this->latest($item->imagingCase)?->id);
+            }
+            if ($q->update($changes + ['updated_at' => now()]) !== 1) {
+                throw new WorkflowException(__('This item changed meanwhile (for example the report was amended, or another reviewer acted). Reload and review it again.'));
+            }
+        });
     }
 
     private function requireLatestVersion(FollowupItem $item): void

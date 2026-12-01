@@ -202,10 +202,13 @@ class FhirImporter
 
     public static function summarizeStudy(array $s): string
     {
-        $modalities = collect($s['modality'] ?? [])->map(fn ($m) => $m['coding'][0]['code'] ?? $m['code'] ?? null)->filter()->implode('/');
+        $code = fn ($m) => is_array($m) ? ($m['coding'][0]['code'] ?? $m['code'] ?? null) : null; // R5 CodeableConcept or R4 Coding
+        // Study-level modality first; many R5 studies only carry it per series (series[].modality).
+        $modalities = collect($s['modality'] ?? [])->map($code)->filter()->unique()->implode('/')
+            ?: collect($s['series'] ?? [])->map(fn ($se) => $code($se['modality'] ?? null))->filter()->unique()->implode('/');
         $date = isset($s['started']) ? substr((string) $s['started'], 0, 10) : 'date unknown';
 
-        return trim("{$date} · ".($modalities ?: 'modality ?').' · '.mb_substr((string) ($s['description'] ?? 'no description'), 0, 120).' (ImagingStudy/'.($s['id'] ?? '?').')');
+        return trim("{$date} · ".($modalities ?: 'modality not stated').' · '.mb_substr((string) ($s['description'] ?? 'no description'), 0, 120).' (ImagingStudy/'.($s['id'] ?? '?').')');
     }
 
     public static function fixtures(): array

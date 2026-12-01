@@ -357,6 +357,12 @@ class CasePresenter
         $items = FollowupItem::where('imaging_case_id', $case->id)->pluck('status');
         $itemsClosed = $items->isNotEmpty() && $items->every(fn ($st) => in_array($st, ['RESOLVED', 'REJECTED', 'SUPERSEDED'], true))
             && $items->contains('RESOLVED');
+        // Follow-up NOT APPLICABLE (Sprint 5): the signed report was reviewed and nothing needs following up — every
+        // proposal was rejected by the radiologist, or an extraction found no explicit recommendation. Never "pending" forever.
+        $lastSigned = ReportVersion::where('imaging_case_id', $case->id)->whereIn('status', ['final', 'amended'])->max('created_at');
+        $reviewedNone = $signed && $items->isEmpty() && $lastSigned
+            && AuditEvent::where('imaging_case_id', $case->id)->where('event_type', 'aftersign.extracted')->where('created_at', '>=', $lastSigned)->exists();
+        $notApplicable = $signed && (($items->isNotEmpty() && $items->every(fn ($st) => in_array($st, ['REJECTED', 'SUPERSEDED'], true))) || $reviewedNone);
 
         $role = fn (string $r) => $forPatient ? __('Your care team') : Role::from($r)->label();
         $protocolOwner = match ($s) {
@@ -390,10 +396,17 @@ class CasePresenter
                     default => null,
                 }),
             $stage('acquisition', $forPatient ? __('Your scan') : __('Acquisition'), $acquired, $s === CaseState::ReadyForAcquisition, $role('technologist')),
-            $stage('report', __('Report'), $signed, $acquired && ! $signed, $role('radiologist'),
-                $forPatient ? ($signed ? ($released ? __('Your report is available.') : null) : __('Your report is being prepared.')) : ($acquired && ! $signed ? __('Awaiting a signed report.') : null)),
-            $stage('followup', __('Follow-up'), $itemsClosed, $signed && ! $itemsClosed, $forPatient ? __('Your care team') : $role('radiologist'),
-                $signed && $items->isEmpty() ? ($forPatient ? null : __('No follow-up items recorded yet.')) : null),
+            // A signed report is not automatically available to the patient: for the patient, "done" means released.
+            $forPatient
+                ? $stage('report', __('Report'), $released, $acquired && ! $released, $role('radiologist'),
+                    $released ? __('Your report is available.') : ($signed ? __('Your report is complete. Your care team will share it according to your imaging center\'s policy.') : __('Your report is being prepared.')))
+                : $stage('report', __('Report'), $signed, $acquired && ! $signed, $role('radiologist'),
+                    $acquired && ! $signed ? __('Awaiting a signed report.') : ($signed && ! $released ? __('Signed; not released to the patient yet.') : null)),
+            $notApplicable
+                ? ['key' => 'followup', 'label' => __('Follow-up'), 'status' => 'not_applicable', 'owner' => null,
+                    'note' => $reviewedNone ? __('Not applicable: no explicit recommendation in the signed report.') : __('Not applicable: every proposed item was rejected by the radiologist.')]
+                : $stage('followup', __('Follow-up'), $itemsClosed, $signed && ! $itemsClosed, $forPatient ? __('Your care team') : $role('radiologist'),
+                    $signed && $items->isEmpty() ? ($forPatient ? null : __('No follow-up items recorded yet.')) : null),
         ];
         if ($urgent && ! $canceled) {
             foreach ($stages as &$st) {
