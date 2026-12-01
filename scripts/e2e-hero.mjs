@@ -1,17 +1,27 @@
-// End-to-end hero journey in a real browser (system Chrome via playwright-core):
-// sandbox patient -> pre-screening -> passport -> nurse redeems + validates -> technologist escalates
-// (assistant-drafted) -> radiologist decides -> technologist acknowledges, acquires, closes.
-// Usage: node scripts/e2e-hero.mjs [baseUrl] [outDir] [hospital]
+// End-to-end hero journey in a real browser (system Chrome via playwright-core), for both workflow presets.
+// Standing protocol (São Paulo): patient -> passport -> nurse -> technologist protocols, safety check blocked,
+//   assistant-drafted escalation -> radiologist decides -> technologist acknowledges, acquires, closes.
+// Physician-first (US): patient -> passport -> nurse -> radiologist assigns protocol with rationale ->
+//   technologist safety check passes -> acquires, closes.
+// Usage: node scripts/e2e-hero.mjs [baseUrl] [outDir] [sp|us|both]
 import { chromium } from 'playwright-core';
 import fs from 'node:fs';
 
 const base = process.argv[2] ?? 'http://127.0.0.1:8765';
-const out = process.argv[3] ?? 'ui-check-output/e2e';
-const hospital = process.argv[4] ?? 'Demo Hospital São Paulo';
-fs.mkdirSync(out, { recursive: true });
+const outRoot = process.argv[3] ?? 'ui-check-output/e2e';
+const which = process.argv[4] ?? 'both';
+const presets = { sp: 'Demo Hospital São Paulo', us: 'Demo Medical Center' };
 
 const executablePath = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find((p) => fs.existsSync(p));
 const browser = await chromium.launch({ executablePath, headless: true });
+let failed = 0;
+
+for (const key of which === 'both' ? ['sp', 'us'] : [which]) {
+const hospital = presets[key];
+const out = `${outRoot}/${key}`;
+fs.mkdirSync(out, { recursive: true });
+console.log(`
+### ${hospital}`);
 const ctx = await browser.newContext({ viewport: { width: 1400, height: 1000 } });
 const page = await ctx.newPage();
 const errors = [];
@@ -19,11 +29,21 @@ page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
 let n = 0;
 const shot = async (name) => page.screenshot({ path: `${out}/${String(++n).padStart(2, '0')}-${name}.png` });
-// Give the click's request time to start, then wait until the network is quiet.
+// Track XHR/fetch in flight: waitForLoadState('networkidle') ignores requests made after the page load.
+let inflight = 0;
+const isApi = (r) => ['xhr', 'fetch', 'document'].includes(r.resourceType());
+page.on('request', (r) => isApi(r) && inflight++);
+page.on('requestfinished', (r) => isApi(r) && inflight--);
+page.on('requestfailed', (r) => isApi(r) && inflight--);
+// Give the click's request time to start, then wait until no request has been in flight for 300 ms.
 const settle = async () => {
-    await page.waitForTimeout(400);
-    await page.waitForLoadState('networkidle');
-    await page.waitForTimeout(250);
+    await page.waitForTimeout(300);
+    let quiet = 0;
+    for (let i = 0; i < 200 && quiet < 3; i++) {
+        quiet = inflight <= 0 ? quiet + 1 : 0;
+        await page.waitForTimeout(100);
+    }
+    await page.waitForTimeout(150);
 };
 const step = (msg) => console.log(`• ${msg}`);
 const flashError = async () => {
@@ -42,7 +62,6 @@ async function enter(role) {
 async function clickAndWait(locator, urlPart) {
     const btn = locator.first();
     await btn.waitFor({ state: 'visible' });
-    await page.waitForFunction((el) => !el.disabled, await btn.elementHandle(), { timeout: 15000 });
     await Promise.all([page.waitForResponse((r) => r.request().method() !== 'GET' && r.url().includes(urlPart), { timeout: 30000 }), btn.click()]);
     await settle();
 }
@@ -66,7 +85,8 @@ try {
     // Use the assistant once (offline or live).
     await page.getByLabel('Message to the assistant').fill('I had hives after a CT dye about ten years ago, not sure which one');
     await page.getByRole('button', { name: 'Send' }).click();
-    await page.waitForSelector('text=Please confirm what the assistant understood', { timeout: 30000 });
+    // Wait for the assistant's reply (offline or live); proposals are optional with a live model.
+    await page.waitForFunction(() => document.querySelectorAll('ol[aria-live="polite"] > li').length >= 2 && !document.querySelector('[aria-label="Assistant steps"] .animate-pulse'), null, { timeout: 90000 });
     await settle();
     await shot('patient-chat-proposals');
     for (let i = 0; i < 6 && (await page.getByRole('button', { name: "That's right" }).count()); i++) {
@@ -75,7 +95,7 @@ try {
         if (err) throw new Error('Confirming a proposal failed: ' + err);
     }
     if (await page.getByRole('button', { name: "That's right" }).count()) throw new Error('Proposals still pending after confirming');
-    step('assistant proposals confirmed by the patient');
+    step('assistant replied; any proposals confirmed by the patient');
 
     const answers = { 'Prior reaction to contrast': 'Yes', 'History of kidney disease': 'No', 'On dialysis': 'No', Diabetes: 'No', 'Takes metformin': 'No', 'Treated high blood pressure': 'Yes', 'Possible pregnancy': 'No' };
     for (const [label, value] of Object.entries(answers)) {
@@ -110,44 +130,73 @@ try {
     await clickAction('Complete nursing validation');
     step('nurse validated facts (originals preserved) and routed onward');
 
-    // 3. Technologist selects protocol, safety check is blocked, assistant drafts escalation, human sends.
-    await enter('Technologist');
-    await page.waitForURL(new RegExp(`/cases/${caseId}$`));
-    await page.locator('#act-select_protocol').selectOption({ label: 'CT-AP-IV — CT abdomen and pelvis with IV contrast (portal venous phase)' });
-    await clickAction('Select standing protocol');
-    await page.getByRole('button', { name: 'Draft with assistant' }).click();
-    await page.waitForFunction(() => (document.querySelector('#act-escalate-r')?.value ?? '').length > 10, null, { timeout: 30000 });
-    await shot('tech-escalation-draft');
-    await clickAction('Send escalation');
-    step('technologist escalated (assistant draft, human sent)');
+    if (key === 'sp') {
+        // 3. Technologist selects protocol, safety check is blocked, assistant drafts escalation, human sends.
+        await enter('Technologist');
+        await page.waitForURL(new RegExp(`/cases/${caseId}$`));
+        await page.locator('#act-select_protocol').selectOption({ label: 'CT-AP-IV — CT abdomen and pelvis with IV contrast (portal venous phase)' });
+        await clickAction('Select standing protocol');
+        await page.getByRole('button', { name: 'Draft with assistant' }).click();
+        await page.waitForFunction(() => (document.querySelector('#act-escalate-r')?.value ?? '').length > 10, null, { timeout: 90000 });
+        await shot('tech-escalation-draft');
+        await clickAction('Send escalation');
+        step('technologist escalated (assistant draft, human sent)');
 
-    // 4. Radiologist records a simulated decision.
-    await enter('Radiologist');
-    await page.waitForURL(new RegExp(`/cases/${caseId}$`));
-    await page.getByRole('radio', { name: 'Modify protocol' }).click();
-    await page.locator('#act-record_decision-p').selectOption({ label: 'CT-AP-NC — CT abdomen and pelvis without contrast' });
-    await page.locator('#act-record_decision-r').fill('Simulated: unclear prior reaction details; proceed without IV contrast.');
-    await shot('radiologist-decision');
-    await clickAction('Record decision');
-    step('radiologist recorded decision with rationale and sources');
+        // 4. Radiologist records a simulated decision.
+        await enter('Radiologist');
+        await page.waitForURL(new RegExp(`/cases/${caseId}$`));
+        await page.getByRole('radio', { name: 'Modify protocol' }).click();
+        await page.locator('#act-record_decision-p').selectOption({ label: 'CT-AP-NC — CT abdomen and pelvis without contrast' });
+        await page.locator('#act-record_decision-r').fill('Simulated: unclear prior reaction details; proceed without IV contrast.');
+        await shot('radiologist-decision');
+        await clickAction('Record decision');
+        step('radiologist recorded decision with rationale and sources');
 
-    // 5. Decision returns to the technologist; the step closes.
-    await enter('Technologist');
-    await page.waitForURL(new RegExp(`/cases/${caseId}$`));
-    await clickAction('Acknowledge returned decision');
-    await clickAction('Record acquisition (simulated)');
-    await clickAction('Close case');
-    await shot('tech-closed');
-    const header = await page.locator('header:has(h1)').first().innerText();
-    if (!/Complete/.test(header)) throw new Error('Case not complete: ' + header.slice(0, 200));
-    step('decision acknowledged, simulated acquisition recorded, case complete');
+        // 5. Decision returns to the technologist; the step closes.
+        await enter('Technologist');
+        await page.waitForURL(new RegExp(`/cases/${caseId}$`));
+        await clickAction('Acknowledge returned decision');
+        await clickAction('Record acquisition (simulated)');
+        await clickAction('Close case');
+        await shot('tech-closed');
+        const header = await page.locator('header:has(h1)').first().innerText();
+        if (!/Complete/.test(header)) throw new Error('Case not complete: ' + header.slice(0, 200));
+        step('decision acknowledged, simulated acquisition recorded, case complete');
+
+    } else {
+        // 3. Physician-first: the radiologist assigns the protocol with a rationale (counts as the review).
+        await enter('Radiologist');
+        await page.waitForURL(new RegExp(`/cases/${caseId}$`));
+        await page.locator('#act-select_protocol').selectOption({ label: 'CT-AP-IV — CT abdomen and pelvis with IV contrast (portal venous phase)' });
+        await page.locator('#act-select_protocol-r').fill('Simulated: prior mild reaction history reviewed; proceed with CT-AP-IV per local policy.');
+        await shot('radiologist-assigns-protocol');
+        await clickAction('Assign protocol (radiologist)');
+        step('radiologist assigned the protocol with rationale');
+
+        // 4. Technologist: safety check passes thanks to the valid radiologist decision; acquire and close.
+        await enter('Technologist');
+        await page.waitForURL(new RegExp(`/cases/${caseId}$`));
+        await clickAction('Confirm safety check');
+        await clickAction('Record acquisition (simulated)');
+        await clickAction('Close case');
+        await shot('tech-closed');
+        const header = await page.locator('header:has(h1)').first().innerText();
+        if (!/Complete/.test(header)) throw new Error('Case not complete: ' + header.slice(0, 200));
+        step('safety check confirmed, simulated acquisition recorded, case complete');
+
+    }
 
     if (errors.length) throw new Error('Browser errors: ' + errors.join(' | '));
-    console.log('\nE2E hero journey: PASS');
-    await browser.close();
+    console.log(`E2E ${hospital}: PASS`);
+    await ctx.close();
 } catch (e) {
     await shot('failure').catch(() => {});
-    console.error('\nE2E hero journey: FAIL —', e.message);
-    await browser.close();
-    process.exit(1);
+    console.error(`E2E ${hospital}: FAIL —`, e.message);
+    failed++;
+    await ctx.close();
 }
+}
+
+await browser.close();
+console.log(failed ? `\n${failed} journey(s) failed` : '\nAll E2E journeys passed');
+process.exit(failed ? 1 : 0);
