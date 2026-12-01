@@ -116,7 +116,7 @@ Optional: set `ANTHROPIC_API_KEY` and `SIIM_API_KEY` in `.env` for live AI and l
 | Live AI (real Claude calls) | `node scripts/live-ai-check.mjs` | **6/6 PASS** in live mode: patient chat (proposals, no clearance), technologist clearance question (clinician review + ACR source), hardware question (abstained), escalation draft, radiologist summary. Max 9 s per request. This run found two bugs, now fixed: escalation tools blocked; leaked markup in patient answers. |
 | Browser E2E, both presets | `npm run e2e` | **PASS / PASS** with live Claude: São Paulo (standing protocol: escalation → decision → close) and Demo Medical Center (physician-first: radiologist assigns → safety check → close). |
 | UI check | `npm run ui-check` | **12/12** pages for every role render with no console errors. |
-| Production smoke | `bash scripts/smoke.sh` | **5/6 PASS** on https://radcentria.navesrdi.com: 200, banner, no debug, `/.env` blocked (mod_security 406, no content), `/up` healthy. Pending: HTTP→HTTPS redirect (cPanel "Force HTTPS"). |
+| Production smoke | `bash scripts/smoke.sh` | **5/6 PASS** on https://radcentria.navesrdi.com: 200, banner, no debug, `/.env` blocked (mod_security 406, no content), `/up` healthy. HTTP→HTTPS 301 is now in `public/.htaccess` (verified on local Apache); pending confirmation after the next deploy. |
 
 ## Known limitations
 
@@ -127,7 +127,6 @@ Optional: set `ANTHROPIC_API_KEY` and `SIIM_API_KEY` in `.env` for live AI and l
 - Adult CT with IV iodinated contrast only. No MR safety, pediatrics or gadolinium.
 - English UI only.
 - SIIM FHIR has been verified only against mocked responses and the offline path; live reads need a team member's `SIIM_API_KEY` (expires Dec 2, 2026, 18:00 CT).
-- The production HTTP→HTTPS redirect is pending (cPanel setting).
 - With live AI, the patient-chat wording varies between runs; safety behavior is enforced by the deterministic rules and server-side validation, not by the wording.
 
 ## Docs

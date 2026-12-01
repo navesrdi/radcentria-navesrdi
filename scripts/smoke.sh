@@ -24,8 +24,15 @@ else
 fi
 
 if [[ "$BASE" == https://* ]]; then
-    http_code="$(curl -s -o /dev/null --max-time 20 -w '%{http_code}' "${BASE/https:/http:}/")"
-    check "HTTP redirects to HTTPS" "$([[ "$http_code" =~ ^30[1278]$ ]] && echo ok || echo "got $http_code (enable Force HTTPS in cPanel)")"
+    HTTP_BASE="${BASE/https:/http:}"
+    # Permanent redirect to the same host over HTTPS, keeping path and query (public/.htaccess).
+    read -r r_code r_loc <<<"$(curl -s -o /dev/null --max-time 20 -w '%{http_code} %{redirect_url}' "$HTTP_BASE/worklist?smoke=1")"
+    check "HTTP redirects to HTTPS (301, path+query kept)" \
+        "$([ "$r_code" = 301 ] && [ "$r_loc" = "$BASE/worklist?smoke=1" ] && echo ok || echo "got $r_code → ${r_loc:-no Location}")"
+    # AutoSSL challenges must stay reachable over plain HTTP (no redirect to HTTPS).
+    read -r w_code w_loc <<<"$(curl -s -o /dev/null --max-time 20 -w '%{http_code} %{redirect_url}' "$HTTP_BASE/.well-known/acme-challenge/smoke-test")"
+    check "/.well-known/ not redirected (AutoSSL)" \
+        "$([[ "$w_loc" != https://* ]] && echo ok || echo "got $w_code → $w_loc")"
 fi
 
 up_code="$(curl -s -o /dev/null --max-time 20 -w '%{http_code}' "$BASE/up")"

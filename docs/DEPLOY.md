@@ -69,7 +69,7 @@ Variables marked "default" can be omitted; the app uses the value shown.
 bash scripts/smoke.sh
 ```
 
-Checks HTTPS 200, banner present, no debug output, `/.env` not served, HTTP→HTTPS redirect, `/up` health.
+Checks HTTPS 200, banner present, no debug output, `/.env` not served, HTTP→HTTPS 301 (path and query kept), `/.well-known/` still reachable over HTTP for AutoSSL, `/up` health.
 
 ## Change log for the server
 
@@ -78,4 +78,4 @@ Checks HTTPS 200, banner present, no debug output, `/.env` not served, HTTP→HT
 | 2026-11-30 | Initial app (Phases 0–3) — **done by the team at `abdd474`** | — |
 | 2026-11-30 (late) | Live-AI fixes, both-preset E2E, Judge guide, docs (no new migrations, no new `.env` variables) | `bash ~/radcentria.navesrdi.com/scripts/deploy.sh` — nothing else. Optional: Admin → Reset demo for a clean demo state |
 | 2026-11-30 (night) | SIIM client follows the official skill (shared Retry-After/5xx/403 cooldowns, daily-reset awareness); no migrations, no new variables | `bash ~/radcentria.navesrdi.com/scripts/deploy.sh`. After pasting `SIIM_API_KEY` (starts with `siimrsna_`) in `.env`: `deploy.sh` again, then `php artisan siim:check` |
-| pending | HTTP→HTTPS redirect still off (smoke test) | cPanel → Domains → `radcentria.navesrdi.com` → enable **Force HTTPS Redirect** |
+| 2026-11-30 (night) | HTTP→HTTPS 301 in `public/.htaccess` (cPanel "Force HTTPS Redirect" is not supported on this host); `/.well-known/` excluded for AutoSSL | `bash ~/radcentria.navesrdi.com/scripts/deploy.sh`, then from the PC: `bash scripts/smoke.sh` (expect 7/7 PASS) |

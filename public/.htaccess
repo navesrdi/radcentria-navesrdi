@@ -5,6 +5,19 @@
 
     RewriteEngine On
 
+    # Keep /.well-known/ reachable over plain HTTP so AutoSSL can keep renewing the certificate:
+    # stop rewriting here (no HTTPS redirect, no front controller); Apache serves the challenge files as-is.
+    RewriteRule ^\.well-known/ - [L]
+
+    # Force HTTPS (cPanel "Force HTTPS Redirect" is not available on this host).
+    # - Skip when the connection is already HTTPS, or when a proxy/CDN says it was (X-Forwarded-Proto), to avoid loops.
+    # - Skip local hosts so development servers keep working.
+    RewriteCond %{HTTPS} !=on
+    RewriteCond %{HTTP:X-Forwarded-Proto} !^https$ [NC]
+    RewriteCond %{REQUEST_URI} !^/\.well-known/ [NC]
+    RewriteCond %{HTTP_HOST} !^(localhost|127\.0\.0\.1)(:[0-9]+)?$ [NC]
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
     # Handle Authorization Header
     RewriteCond %{HTTP:Authorization} .
     RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
