@@ -88,7 +88,8 @@ it('marks report and follow-up done only when a signed report and a resolved ite
     expect($s['acquisition'])->toBe('done')->and($s['report'])->toBe('done')->and($s['followup'])->toBe('current');
 
     FollowupItem::where('imaging_case_id', $case->id)->update(['status' => 'REJECTED']);
-    expect(stages($case)['followup'])->toBe('current'); // nothing resolved yet
+    // Sprint 5: every proposal rejected → follow-up is explicitly "not applicable", never pending forever.
+    expect(stages($case)['followup'])->toBe('not_applicable');
 
     FollowupItem::where('imaging_case_id', $case->id)->limit(1)->update(['status' => 'RESOLVED']);
     expect(stages($case)['followup'])->toBe('done');
