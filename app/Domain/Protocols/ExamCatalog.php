@@ -31,19 +31,19 @@ class ExamCatalog
     public static function incompatibility(ImagingCase $case, Protocol $protocol, bool $allowContrastChange = false): ?string
     {
         if ($protocol->modality !== $case->modality) {
-            return "Protocol {$protocol->code} is {$protocol->modality}; the order is {$case->modality}.";
+            return __('Protocol :code is :modality; the order is :order.', ['code' => $protocol->code, 'modality' => $protocol->modality, 'order' => $case->modality]);
         }
         $region = self::regionFor($case);
         if ($region === null) {
-            return 'The order has no anatomical region on record; a compatible protocol cannot be confirmed.';
+            return __('The order has no anatomical region on record; a compatible protocol cannot be confirmed.');
         }
         if (strcasecmp($protocol->body_region, $region) !== 0) {
-            return "Protocol {$protocol->code} covers {$protocol->body_region}; the order is for {$region}.";
+            return __('Protocol :code covers :region; the order is for :order.', ['code' => $protocol->code, 'region' => $protocol->body_region, 'order' => $region]);
         }
         if (! $allowContrastChange && $protocol->contrast !== $case->contrast) {
-            $label = fn ($c) => $c === 'none' ? 'no contrast' : 'IV iodinated contrast';
+            $label = fn ($c) => $c === 'none' ? __('no contrast') : __('IV iodinated contrast');
 
-            return "Protocol {$protocol->code} uses {$label($protocol->contrast)}; the order specifies {$label($case->contrast)}. Only a radiologist's documented protocol modification may change contrast.";
+            return __('Protocol :code uses :contrast; the order specifies :order. Only a radiologist\'s documented protocol modification may change contrast.', ['code' => $protocol->code, 'contrast' => $label($protocol->contrast), 'order' => $label($case->contrast)]);
         }
 
         return null;

@@ -25,6 +25,8 @@ class I18nCatalog
         'no API key configured', 'live call failed', 'request failed', 'SIIM_API_KEY not configured',
         // AfterSign transition names in "Done: :action."
         'approve', 'reject', 'communicate', 'acknowledge physician', 'acknowledge patient', 'resolve',
+        // formatValue() answer words
+        'Yes', 'No', 'Unknown', 'Mild', 'Moderate', 'Severe', 'Female', 'Male',
     ];
 
     public static function keys(): array
@@ -46,7 +48,7 @@ class I18nCatalog
             foreach ($m2[1] as $k) {
                 $keys[] = stripcslashes($k);
             }
-            if (preg_match_all('/const (?:MARIE_SUBTITLES|statusText|screeningShort|sourceLabel|reportStatusText|recipientLabel|originLabel|reportStatus)\b[^=]*=\s*\{(.*?)\n\};?/s', $src, $maps)) {
+            if (preg_match_all('/const (?:MARIE_SUBTITLES|modalityName|statusText|screeningShort|sourceLabel|reportStatusText|recipientLabel|originLabel|reportStatus)\b[^=]*=\s*\{(.*?)\};/s', $src, $maps)) {
                 foreach ($maps[1] as $body) {
                     preg_match_all('/:\s*([\'"])((?:\\\\.|(?!\1).)*)\1/', $body, $vals);
                     foreach ($vals[2] as $k) {
@@ -100,6 +102,12 @@ class I18nCatalog
                 $keys[] = $def['question'];
             }
         }
+        foreach (\App\Domain\Protocols\ModalityLibrary::modules() as $m) {
+            $keys[] = $m['title'];
+            $keys[] = $m['detail'];
+        }
+        $keys[] = \App\Domain\Protocols\ModalityLibrary::PLACEHOLDER_INDICATION;
+        $keys[] = \App\Domain\Protocols\ModalityLibrary::PLACEHOLDER_NOTES;
         $set = ScreeningEngine::describe();
         $keys[] = $set['title'];
         foreach ($set['rules'] as $r) {

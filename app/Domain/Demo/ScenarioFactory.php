@@ -44,6 +44,17 @@ class ScenarioFactory
                 'is_synthetic' => true,
             ]);
         }
+        // Multimodality structure: synthetic DRAFT placeholders (never selectable, never used by Marie).
+        foreach (\App\Domain\Protocols\ModalityLibrary::PLACEHOLDERS as $p) {
+            Protocol::create($p + [
+                'institution_id' => $institution->id,
+                'indications' => \App\Domain\Protocols\ModalityLibrary::PLACEHOLDER_INDICATION,
+                'notes' => \App\Domain\Protocols\ModalityLibrary::PLACEHOLDER_NOTES,
+                'status' => 'DRAFT',
+                'standing_eligible' => false,
+                'is_synthetic' => true,
+            ]);
+        }
     }
 
     /** Demo staff for a role: the fixed seed identity (sandbox key null) or the visitor's own sandbox identity. */
