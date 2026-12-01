@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\AdminController;
+use App\Http\Controllers\AfterSignController;
 use App\Http\Controllers\AgentController;
 use App\Http\Controllers\Demo\DemoEntryController;
 use App\Http\Controllers\Demo\SandboxController;
@@ -44,6 +45,18 @@ Route::middleware(['auth'])->group(function () {
     // Case assistant (step runner: one model call per request).
     Route::post('cases/{case}/agent', [AgentController::class, 'start'])->middleware('throttle:30,1')->name('agent.start');
     Route::post('agent-runs/{run}/step', [AgentController::class, 'step'])->middleware('throttle:60,1')->name('agent.step');
+
+    // AfterSign Lite: reports and closed-loop follow-up (authorized per case and role in AfterSignService).
+    Route::middleware('throttle:60,1')->group(function () {
+        Route::post('cases/{case}/reports', [AfterSignController::class, 'saveReport'])->name('reports.save');
+        Route::post('cases/{case}/reports/amend', [AfterSignController::class, 'amend'])->name('reports.amend');
+        Route::post('cases/{case}/reports/release', [AfterSignController::class, 'release'])->name('reports.release');
+        Route::post('cases/{case}/reports/extract', [AfterSignController::class, 'extract'])->middleware('throttle:10,1')->name('reports.extract');
+        Route::post('cases/{case}/followups', [AfterSignController::class, 'createItem'])->name('followups.create');
+        Route::post('followups/{item}/{transition}', [AfterSignController::class, 'transition'])
+            ->where('transition', 'approve|reject|communicate|acknowledge-physician|acknowledge-patient|resolve')->name('followups.transition');
+        Route::get('aftersign', [AfterSignController::class, 'dashboard'])->middleware('role:nurse,radiologist')->name('aftersign');
+    });
 
     // Clinical staff.
     Route::middleware('role:nurse,technologist,radiologist')->group(function () {

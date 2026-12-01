@@ -43,7 +43,20 @@ Status legend: ✅ done and tested · 🟡 partial · ⏳ not started · ⛔ blo
 
 ## Block 4 — AfterSign Lite
 
-⏳ Starts only after Blocks 1–3 are stable.
+| # | Item | Status | Evidence |
+|---|---|---|---|
+| 4.1 | Report lifecycle (pending / preliminary / final / amended), append-only versions, author + timestamps | ✅ | `ReportVersion`, `AfterSignService::saveReport/amend`; test |
+| 4.2 | AI-assisted extraction with exact excerpt, kind, recipient, interval only if stated, AI + human status; manual pathway; rules fallback | ✅ | `RecommendationExtractor`; tests (validation, AI failure → rules, live mocked) |
+| 4.3 | Review panel: edit/reject text, confirm recipient + responsibility, approve | ✅ | `aftersign-panel.tsx` |
+| 4.4 | Closed loop: approved ≠ communicated ≠ acknowledged ≠ resolved; demo inbox only | ✅ | `AfterSignService`; test (full loop) |
+| 4.5 | Patient portal: report status, released report, approved next steps, acknowledgment | ✅ | `AfterSignPresenter::forPatient`, `patient/case.tsx`; tests |
+| 4.6 | Amendments: originals kept, diff, unsent items superseded, communicated items flagged, re-extraction | ✅ | test |
+| 4.7 | Dashboard: reports to sign, awaiting approval, ready to send, awaiting ack, follow-up, overdue, amendment flags, demo inbox | ✅ | `pages/staff/aftersign.tsx`; ui-check |
+| 4.8 | Demo: seeded `aftersign_example` per institution + sandbox flow in E2E (report → approve → send → physician + patient ack) | ✅ | `ScenarioFactory::seedAfterSignExample`; E2E SP |
+| 4.9 | Feature flag `AFTERSIGN_ENABLED` | ✅ | test |
+| gate | Pest + E2E both presets | ✅ | Pest 136/136; E2E PASS/PASS (SP now includes AfterSign); tsc/eslint clean; ui-check 13/13; responsive 5/5 |
+
+Not verified: a live (paid) Claude call for report extraction — covered only with `Http::fake`. Offline rules path verified end to end.
 
 ## Block 5 — Final readiness
 

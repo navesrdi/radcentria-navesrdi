@@ -24,6 +24,11 @@ return [
         'session_call_cap' => (int) env('AI_SESSION_CALL_CAP', 60),
     ],
 
+    // AfterSign Lite (report follow-up loop). Feature flag: set AFTERSIGN_ENABLED=false to hide it entirely.
+    'aftersign' => [
+        'enabled' => (bool) env('AFTERSIGN_ENABLED', true),
+    ],
+
     'siim' => [
         'api_key' => env('SIIM_API_KEY'),
         'fhir_base_url' => env('SIIM_FHIR_BASE_URL', 'https://hackathon.siim.org/fhir/'),

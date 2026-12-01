@@ -1,4 +1,5 @@
 import { ActionsPanel } from '@/components/rc/case/actions-panel';
+import { AfterSignPanel, type AfterSignData } from '@/components/rc/case/aftersign-panel';
 import { AgentPanel } from '@/components/rc/case/agent-panel';
 import { ChangesSinceIntake, EscalationsAndDecisions } from '@/components/rc/case/decisions-panel';
 import { FactsPanel } from '@/components/rc/case/facts-panel';
@@ -43,6 +44,7 @@ interface Props {
     messages: ChatMessage[];
     passport: { issuedAt: string; redeemedAt: string | null; expired: boolean; revoked: boolean } | null;
     urgent: { active: boolean; alerts: UrgentAlertItem[] };
+    aftersign: AfterSignData | null;
     blockers: string[];
     [key: string]: unknown;
 }
@@ -76,6 +78,7 @@ export default function CasePage() {
     const isRadiologist = role === 'radiologist';
     const hasEscalate = p.actions.some((a) => a.name === 'escalate');
 
+    const aftersignPanel = p.aftersign ? <AfterSignPanel caseId={c.id} data={p.aftersign} /> : null;
     const lastDecisionVersion = p.decisions.length ? p.decisions[p.decisions.length - 1].caseVersion : null;
     const actionsPanel = (
         <ActionsPanel
@@ -285,6 +288,8 @@ export default function CasePage() {
                             {evidencePanel}
                             {/* 7. Clinical decision (nothing preselected) */}
                             {actionsPanel}
+                            {/* After acquisition: report and closed-loop follow-up (AfterSign) */}
+                            {aftersignPanel}
                             {agentPanel}
                             {timelinePanel}
                         </div>
@@ -296,6 +301,7 @@ export default function CasePage() {
                     <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_420px]">
                         <div className="flex min-w-0 flex-col gap-4">
                             {actionsPanel}
+                            {aftersignPanel}
                             {orderPanel}
                             {p.escalations.length > 0 && <ChangesSinceIntake changes={p.changesSinceIntake} sinceVersion={lastDecisionVersion} />}
                             <EscalationsAndDecisions escalations={p.escalations} decisions={p.decisions} evidence={p.evidence} />

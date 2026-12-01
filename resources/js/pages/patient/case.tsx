@@ -32,6 +32,11 @@ interface Props {
     urgentAlert: { raisedAt: string | null; source: string } | null;
     prep: EvidenceCard[];
     prepAllReviewed: boolean;
+    aftersign: {
+        reportStatus: 'pending' | 'in_progress' | 'signed_not_released' | 'available';
+        report: { version: number; status: string; body: string; releasedAt: string | null; newerVersionPending: boolean } | null;
+        nextSteps: { id: number; kindLabel: string; message: string; communicatedAt: string | null; acknowledgedAt: string | null; dueDate: string | null; resolved: boolean; amended: boolean }[];
+    } | null;
     messages: ChatMessage[];
     passport: { status: string; code: string | null; expiresAt: string | null; qrSvg: string | null } | null;
     [key: string]: unknown;
@@ -295,6 +300,8 @@ export default function PatientCase() {
                 </>
             )}
 
+            {p.aftersign && ['ACQUISITION_COMPLETE', 'COMPLETE'].includes(c.state) && <AfterYourScan data={p.aftersign} />}
+
             <section aria-labelledby="prep-h" className="space-y-2">
                 <h2 id="prep-h" className="text-base font-semibold">
                     {p.prepAllReviewed ? 'How to prepare (reviewed general information)' : 'General preparation information — draft, not yet clinically reviewed'}
@@ -350,5 +357,59 @@ function UrgentButton({ caseId, active, raisedAt }: { caseId: number; active: bo
                 </p>
             </div>
         </div>
+    );
+}
+
+const reportStatusText = {
+    pending: 'Your report is being prepared.',
+    in_progress: 'Your report is being prepared.',
+    signed_not_released: 'Your report is complete. Your care team will share it with you according to your imaging center\'s policy.',
+    available: 'Your report is available below.',
+};
+
+/** After the scan: report status, the released report, and clinician-approved next steps only. */
+function AfterYourScan({ data }: { data: NonNullable<Props['aftersign']> }) {
+    const [busy, setBusy] = useState<number | null>(null);
+    return (
+        <section aria-labelledby="after-h" className="space-y-3 rounded-xl border bg-white p-4 dark:bg-neutral-900">
+            <h2 id="after-h" className="text-base font-semibold">
+                After your scan
+            </h2>
+            <p className="text-sm">{reportStatusText[data.reportStatus]}</p>
+            {data.nextSteps.length > 0 && (
+                <div className="space-y-2">
+                    <p className="text-sm font-semibold">Next steps from your care team</p>
+                    {data.nextSteps.map((n) => (
+                        <div key={n.id} className="rounded-lg border border-teal-300 bg-teal-50 p-3 text-sm dark:bg-teal-950">
+                            <p>{n.message}</p>
+                            {n.dueDate && <p className="mt-1 text-xs">Suggested by: {n.dueDate}</p>}
+                            {n.amended && <p className="mt-1 text-xs font-semibold">Your report was updated after this message. Your care team will contact you if anything changes.</p>}
+                            {n.acknowledgedAt ? (
+                                <p className="mt-2 text-xs text-teal-900 dark:text-teal-100">You confirmed you read this on {formatDateTime(n.acknowledgedAt)}.</p>
+                            ) : (
+                                <Button
+                                    size="sm"
+                                    className="mt-2"
+                                    disabled={busy !== null}
+                                    onClick={() => {
+                                        setBusy(n.id);
+                                        router.post(route('followups.transition', [n.id, 'acknowledge-patient']), {}, { preserveScroll: true, onFinish: () => setBusy(null) });
+                                    }}
+                                >
+                                    I have read this
+                                </Button>
+                            )}
+                        </div>
+                    ))}
+                </div>
+            )}
+            {data.report && (
+                <details className="text-sm">
+                    <summary className="cursor-pointer font-medium">Read your report (version {data.report.version})</summary>
+                    <pre className="bg-muted/40 mt-2 rounded-md border p-2 text-xs whitespace-pre-wrap">{data.report.body}</pre>
+                    <p className="text-muted-foreground mt-1 text-xs">Reports use medical language. Your doctor will explain what it means for you.</p>
+                </details>
+            )}
+        </section>
     );
 }

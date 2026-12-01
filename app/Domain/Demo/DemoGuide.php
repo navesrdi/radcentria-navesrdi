@@ -15,7 +15,7 @@ use Illuminate\Http\Request;
  */
 class DemoGuide
 {
-    public const ALLOWED_REDIRECTS = ['/passport/scan', '/fhir', '/admin', '/worklist', '/evidence', '/protocols'];
+    public const ALLOWED_REDIRECTS = ['/passport/scan', '/fhir', '/admin', '/worklist', '/evidence', '/protocols', '/aftersign'];
 
     public static function for(Request $request): ?array
     {
@@ -75,11 +75,16 @@ class DemoGuide
             }
         }
 
-        $extras = [
+        $extras = array_values(array_filter([
+            \App\Domain\AfterSign\AfterSignService::enabled()
+                ? ['key' => 'aftersign', 'title' => 'AfterSign: signed report → follow-up loop', 'detail' => 'Radiologist → AfterSign: approve the drafted recommendation, send it, acknowledge it in the demo inbox.'] + $go('radiologist', '/aftersign')
+                : null,
+        ]));
+        $extras = [...$extras, ...[
             ['key' => 'fhir', 'title' => 'SIIM FHIR import (Live/Offline badge)', 'detail' => 'Nurse → Import from SIIM FHIR.'] + $go('nurse', '/fhir'),
             ['key' => 'admin', 'title' => 'Admin: workflow toggles and audit log', 'detail' => 'Switch who assigns protocols; safety gates stay on.'] + $go('admin', '/admin'),
             ['key' => 'rules', 'title' => 'Evidence & deterministic rules', 'detail' => 'DRAFT rule set and curated sources.'] + $go('radiologist', '/evidence'),
-        ];
+        ]];
 
         return [
             'institution' => ['id' => $institution->id, 'name' => $institution->name, 'presetLabel' => $institution->preset->label()],

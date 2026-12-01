@@ -292,6 +292,18 @@ class CasePresenter
             'urgent.raised' => 'Urgent alert raised',
             'workflow.resolve_urgent_alert' => 'Urgent alert resolved by staff after assessment',
             'demo.sandbox_created' => 'Sandbox case created',
+            'report.preliminary' => 'Preliminary report saved',
+            'report.final' => 'Report signed (simulated)',
+            'report.amended' => 'Report amended (new version; original preserved)',
+            'report.released' => 'Report released to the patient portal',
+            'aftersign.extracted' => 'Draft recommendations extracted for review',
+            'aftersign.item_created' => 'Follow-up item added manually',
+            'aftersign.approved' => 'Follow-up communication approved by clinician',
+            'aftersign.rejected' => 'Follow-up item rejected by clinician',
+            'aftersign.communicated' => 'Follow-up communicated (in-platform)',
+            'aftersign.physician_acknowledged' => 'Referring physician acknowledged (simulated demo inbox)',
+            'aftersign.patient_acknowledged' => 'Patient acknowledged',
+            'aftersign.resolved' => 'Follow-up resolved',
         ][$type] ?? (str_starts_with($type, 'workflow.')
             ? ucfirst(str_replace('_', ' ', substr($type, 9)))
             : $type);

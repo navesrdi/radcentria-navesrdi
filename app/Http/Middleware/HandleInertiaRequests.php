@@ -41,6 +41,7 @@ class HandleInertiaRequests extends Middleware
             'tagline' => config('radcentria.tagline'),
             'banner' => config('radcentria.banner'),
             'demoMode' => (bool) config('radcentria.demo_mode'),
+            'aftersignEnabled' => (bool) config('radcentria.aftersign.enabled'),
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),

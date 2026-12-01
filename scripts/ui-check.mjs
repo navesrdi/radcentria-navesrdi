@@ -54,7 +54,7 @@ await visit(landing, '/', 'landing');
 for (const [role, paths] of [
     ['Nurse', ['/worklist', '/passport/scan']],
     ['Technologist', ['/worklist', '/protocols']],
-    ['Radiologist', ['/worklist', '/evidence']],
+    ['Radiologist', ['/worklist', '/evidence', '/aftersign']],
     ['Admin', ['/admin']],
 ]) {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 } });

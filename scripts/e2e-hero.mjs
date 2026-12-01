@@ -174,6 +174,29 @@ try {
         if (!/Complete/.test(header)) throw new Error('Case not complete: ' + header.slice(0, 200));
         step('decision acknowledged, simulated acquisition recorded, case complete');
 
+        // 6. AfterSign: radiologist signs a synthetic report; the drafted recommendation is reviewed, approved and sent;
+        //    the referring physician (simulated demo inbox) and the patient acknowledge it.
+        await enter('Radiologist');
+        await page.waitForURL(new RegExp(`/cases/${caseId}$`));
+        await page.getByRole('button', { name: 'Insert synthetic demo report' }).click();
+        await clickAction('Sign final report (simulated)');
+        await page.getByRole('button', { name: 'Review & approve' }).first().click();
+        await page.locator('select[id^="rcp-"]').first().selectOption('both');
+        await page.locator('select[id^="resp-"]').first().selectOption('Referring physician');
+        await clickAction('Approve (not sent yet)');
+        await clickAction('Send (in-platform');
+        await shot('aftersign-sent');
+        step('AfterSign: report signed, drafted recommendation approved and sent in-platform');
+        await enter('Nurse');
+        await page.goto(base + '/aftersign', { waitUntil: 'networkidle' });
+        await clickAction('Acknowledge as referring physician (simulated)');
+        await enter('Patient');
+        await page.waitForURL(/\/my\/cases\/\d+/);
+        await clickAction('I have read this');
+        await shot('aftersign-patient-ack');
+        if (!(await page.getByText('You confirmed you read this').count())) throw new Error('Patient acknowledgment not shown');
+        step('AfterSign: physician (simulated) and patient acknowledged; follow-up tracked');
+
     } else {
         // 3. Physician-first: screening flags exist, so a routine assignment is blocked; the radiologist records an
         //    explicit decision (approve CT-AP-IV) with a rationale.

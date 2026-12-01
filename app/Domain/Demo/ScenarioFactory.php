@@ -6,6 +6,7 @@ use App\Domain\Cases\FactService;
 use App\Domain\Cases\FactSource;
 use App\Domain\Workflow\CaseState;
 use App\Domain\Workflow\WorkflowEngine;
+use App\Domain\Workflow\WorkflowPolicy;
 use App\Enums\Role;
 use App\Enums\WorkflowPreset;
 use App\Models\ImagingCase;
@@ -216,5 +217,39 @@ class ScenarioFactory
             $this->technologistEscalate($c); // standing: technologist hits the exception -> radiologist
         }
         // physician-first: stays in PROTOCOL_REVIEW, in the radiologist's queue.
+
+        // 4. AfterSign example: a routine case taken through the real workflow to COMPLETE, with a signed synthetic
+        //    report and draft recommendations awaiting the radiologist's review (deterministic rules, no AI call).
+        if (\App\Domain\AfterSign\AfterSignService::enabled()) {
+            $as = $this->createPatient($institution, $br ? 'Joana Seguimento' : 'Casey Followup', $br ? '1966-06-18' : '1963-03-09', $br ? 'F' : 'M');
+            $this->seedAfterSignExample($this->createCase($institution, $as, 'aftersign_example'));
+        }
+    }
+
+    public function seedAfterSignExample(ImagingCase $case): ImagingCase
+    {
+        $case = $this->submitIntake($case, self::routineAnswers($case->patient->sex));
+        $case = $this->nurseValidate($case, 0.8, 5);
+        $tech = User::find($case->assigned_technologist_id);
+        $rad = User::find($case->assigned_radiologist_id);
+        $protocol = Protocol::where('institution_id', $case->institution_id)->where('code', 'CT-AP-IV')->first();
+        $actor = WorkflowPolicy::for($case)->protocolActor() === Role::Radiologist ? $rad : $tech;
+        $case = $this->engine->perform($case, 'select_protocol', $actor, ['protocol_id' => $protocol->id, 'reason' => 'Routine: no screening flags (synthetic demo).'], $case->version);
+        $case = $this->engine->perform($case, 'confirm_safety_check', $tech, [], $case->version);
+        $case = $this->engine->perform($case, 'record_acquisition', $tech, ['note' => 'Portal venous phase (synthetic)'], $case->version);
+        $case = $this->engine->perform($case, 'close_case', $tech, [], $case->version);
+
+        $report = \App\Models\ReportVersion::create([
+            'imaging_case_id' => $case->id, 'version' => 1, 'status' => 'final',
+            'body' => \App\Domain\AfterSign\SyntheticReports::CT_AP_FOLLOWUP, 'author_id' => $rad->id, 'signed_at' => now(),
+        ]);
+        \App\Domain\Audit\AuditLogger::record('report.final', $rad, $case, ['report_v1']);
+        $items = app(\App\Domain\AfterSign\RecommendationExtractor::class)->rules($report->body);
+        foreach ($items as $it) {
+            \App\Models\FollowupItem::create($it + ['imaging_case_id' => $case->id, 'report_version_id' => $report->id, 'origin' => 'offline_rules', 'status' => 'AWAITING_REVIEW']);
+        }
+        $report->update(['extraction_status' => $items ? 'extracted' : 'none_found', 'extraction_origin' => 'offline_rules']);
+
+        return $case;
     }
 }

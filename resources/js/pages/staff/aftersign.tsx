@@ -1,0 +1,116 @@
+import { FollowupCard, type FollowupItemView } from '@/components/rc/case/aftersign-panel';
+import { Panel } from '@/components/rc/fields';
+import AppLayout from '@/layouts/app-layout';
+import { Head, Link, usePage, usePoll } from '@inertiajs/react';
+import { Inbox } from 'lucide-react';
+
+interface Props {
+    reportsPending: { caseId: number; caseReference: string; patient: string }[];
+    awaitingApproval: FollowupItemView[];
+    readyToSend: FollowupItemView[];
+    awaitingAck: FollowupItemView[];
+    followUpPending: FollowupItemView[];
+    overdue: FollowupItemView[];
+    amendmentFlags: FollowupItemView[];
+    demoInbox: FollowupItemView[];
+    canAcknowledge: boolean;
+    [key: string]: unknown;
+}
+
+function Section({ title, items, canEdit, canAcknowledge, empty }: { title: string; items: FollowupItemView[]; canEdit: boolean; canAcknowledge: boolean; empty: string }) {
+    return (
+        <Panel title={`${title} (${items.length})`} id={title.replace(/\W+/g, '-').toLowerCase()}>
+            {items.length === 0 ? (
+                <p className="text-muted-foreground text-sm">{empty}</p>
+            ) : (
+                <ul className="space-y-2">
+                    {items.map((i) => (
+                        <FollowupCard key={i.id} item={i} canEdit={canEdit} canAcknowledge={canAcknowledge} showCase />
+                    ))}
+                </ul>
+            )}
+        </Panel>
+    );
+}
+
+export default function AfterSignDashboard() {
+    const p = usePage<Props>().props;
+    const { auth } = usePage<{ auth: { user: { role: string } } }>().props;
+    const isRad = auth.user.role === 'radiologist';
+    usePoll(10000);
+
+    return (
+        <AppLayout breadcrumbs={[{ title: 'AfterSign follow-up', href: '/aftersign' }]}>
+            <Head title="AfterSign follow-up" />
+            <div className="space-y-4 p-4 lg:p-6">
+                <div>
+                    <h1 className="text-xl font-semibold">AfterSign — closing the imaging care loop</h1>
+                    <p className="text-muted-foreground text-sm">
+                        From the signed report to an acknowledged, tracked follow-up. Drafts come from the AI or deterministic rules and always quote the report; a clinician
+                        approves every communication. Nothing leaves the platform: the referring physician is simulated by the labeled demo inbox below.
+                    </p>
+                </div>
+
+                <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+                    {[
+                        ['Reports to sign', p.reportsPending.length],
+                        ['Awaiting approval', p.awaitingApproval.length],
+                        ['Ready to send', p.readyToSend.length],
+                        ['Awaiting acknowledgment', p.awaitingAck.length],
+                        ['Follow-up pending', p.followUpPending.length],
+                        ['Overdue', p.overdue.length],
+                    ].map(([l, n]) => (
+                        <div key={l} className="rounded-lg border bg-white p-3 dark:bg-neutral-900">
+                            <dt className="text-muted-foreground text-xs">{l}</dt>
+                            <dd className="text-2xl font-semibold">{n}</dd>
+                        </div>
+                    ))}
+                </dl>
+
+                {p.amendmentFlags.length > 0 && (
+                    <Section title="Amended after communication — review" items={p.amendmentFlags} canEdit={isRad} canAcknowledge={p.canAcknowledge} empty="" />
+                )}
+
+                <Panel title={`Reports awaiting signature (${p.reportsPending.length})`} id="reports-pending">
+                    {p.reportsPending.length === 0 ? (
+                        <p className="text-muted-foreground text-sm">No completed exams without a signed report.</p>
+                    ) : (
+                        <ul className="space-y-1 text-sm">
+                            {p.reportsPending.map((r) => (
+                                <li key={r.caseId}>
+                                    <Link href={route('cases.show', r.caseId)} className="text-brand-teal hover:underline">
+                                        {r.patient} · {r.caseReference}
+                                    </Link>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </Panel>
+                <Section title="Recommendations awaiting approval" items={p.awaitingApproval} canEdit={isRad} canAcknowledge={p.canAcknowledge} empty="Nothing to review." />
+                <Section title="Approved, not yet sent" items={p.readyToSend} canEdit={isRad} canAcknowledge={p.canAcknowledge} empty="Nothing waiting to be sent." />
+                <Section title="Communicated, awaiting acknowledgment" items={p.awaitingAck} canEdit={isRad} canAcknowledge={p.canAcknowledge} empty="No unacknowledged communications." />
+                <Section title="Follow-up responsibilities" items={p.followUpPending} canEdit={isRad} canAcknowledge={p.canAcknowledge} empty="No pending follow-up." />
+
+                <Panel
+                    title="Demo inbox — referring physician (simulated)"
+                    id="demo-inbox"
+                    actions={
+                        <span className="text-muted-foreground inline-flex items-center gap-1 text-xs">
+                            <Inbox className="size-3.5" aria-hidden /> No real email, SMS or messaging is sent
+                        </span>
+                    }
+                >
+                    {p.demoInbox.length === 0 ? (
+                        <p className="text-muted-foreground text-sm">No messages yet.</p>
+                    ) : (
+                        <ul className="space-y-2">
+                            {p.demoInbox.map((i) => (
+                                <FollowupCard key={i.id} item={i} canEdit={false} canAcknowledge={p.canAcknowledge} showCase />
+                            ))}
+                        </ul>
+                    )}
+                </Panel>
+            </div>
+        </AppLayout>
+    );
+}

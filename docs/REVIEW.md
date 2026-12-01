@@ -73,6 +73,15 @@ File: `app/Domain/Cases/FactCatalog.php` (questions), `app/Domain/Agent/Prompts.
 - [ ] Patient replies containing clearance-like wording ("you're cleared", "it's safe to have"…) are replaced by a neutral fallback (`AgentRunner::CLEARANCE_PATTERN`).
 - [ ] Patient preparation cards are labeled "draft, not yet clinically reviewed" until each card is REVIEWED.
 
+## F. AfterSign Lite (sprint Block 4)
+
+- [ ] The two synthetic reports (`app/Domain/AfterSign/SyntheticReports.php`) are plausible and clearly synthetic (renal lesion → ultrasound in 3 months; amendment → simple cyst, no follow-up).
+- [ ] Extraction rules: sentences with "recommend / follow-up / suggest / advise / correlation / consider / refer"; negations ("no follow-up is required") excluded; intervals copied only when stated.
+- [ ] Follow-up responsibility options: referring physician, radiology nurse navigator, radiologist.
+- [ ] Due date suggestion only for a single explicit interval ("in 3 months" → signed date + 3 months); ranges are left to the clinician.
+- [ ] Default patient message wording ("Your radiology report recommends … Your care team will contact you about next steps").
+- [ ] Release policy: the report text reaches the patient portal only after the radiologist presses "Release" (simulated institutional policy).
+
 ## E. Workflow choices made by the agent (reversible)
 
 - [ ] **Decline** by the radiologist → the case moves to CANCELED.

@@ -48,6 +48,7 @@ class PatientCaseController extends Controller
         }
 
         return Inertia::render('patient/case', $presenter->patientView($case) + [
+            'aftersign' => app(\App\Domain\AfterSign\AfterSignPresenter::class)->forPatient($case),
             'passport' => $case->state === CaseState::Draft ? null : [
                 'status' => $active['status'] ?? 'none',
                 'code' => $active['code'] ?? null,
