@@ -170,7 +170,7 @@ Synthetic data only: seeds, fixtures and reports are synthetic and labeled; no e
 | UI check | 13/13 |
 | Responsive / accessibility | 5/5 |
 | Live AI re-check | not run (paid; needs explicit approval) |
-| Production smoke | not applicable (not deployed) |
+| Production smoke | 7/7 PASS on 2026-12-01 after the team deployed `6797585` |
 
 ## Backlog for the next sprint
 

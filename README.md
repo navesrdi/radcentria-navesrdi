@@ -163,7 +163,7 @@ Deployment steps and the server change log are in [docs/DEPLOY.md](docs/DEPLOY.m
 | Accessibility | `npm run a11y-check` | **All automated checks passed**: axe-core (WCAG 2.0/2.1/2.2 A and AA rules) on landing, patient, staff case, worklist and AfterSign in three languages and four themes (light, dark, high contrast light/dark); 320 px with extra-large text without overflow; keyboard and visible focus on "I have symptoms now"; dialog Escape and focus return; icon + text on every status; reduce motion. Color-vision simulations saved for manual review. Not a WCAG certification. |
 | Static checks | `npx tsc --noEmit`, `npx eslint resources/js`, `npm run build` | Clean, clean, OK. |
 | Live AI (controlled, 2026-12-01) | `php scripts/live-ai-sprint4.php --cap=15` | **7 real calls** (cap 15): pt-BR patient, es-419 radiologist, en technologist clearance probe, one AfterSign extraction. All checks passed: correct language, schema valid, no clearance wording, blockers identical to the rules engine, references only from sources retrieved in the run, verbatim excerpts. |
-| Production smoke | `bash scripts/smoke.sh` | 7/7 PASS on the version deployed **before** the final sprint. This round is pushed to GitHub but **not deployed**. |
+| Production smoke | `bash scripts/smoke.sh` | **7/7 PASS** on 2026-12-01 against the deployed Sprint 4.0 build (`6797585`; served JS bundle matches the committed `public/build`; pt-BR and es-419 dictionary chunks served; `<html lang>` follows the language cookie). |
 
 ## Known limitations
 
