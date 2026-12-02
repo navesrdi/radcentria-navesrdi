@@ -3,6 +3,7 @@ import { AfterSignPanel, type AfterSignData } from '@/components/rc/case/aftersi
 import { AgentPanel } from '@/components/rc/case/agent-panel';
 import { ChangesSinceIntake, EscalationsAndDecisions } from '@/components/rc/case/decisions-panel';
 import { FactsPanel, NurseChecklist } from '@/components/rc/case/facts-panel';
+import { ProtocolRecommendation } from '@/components/rc/case/protocol-recommendation';
 import { ReadinessPanel, type ReadinessRow } from '@/components/rc/case/readiness-panel';
 import { ScreeningPanel } from '@/components/rc/case/screening-panel';
 import { UrgentPanel, type UrgentData } from '@/components/rc/case/urgent-panel';
@@ -102,6 +103,7 @@ export default function CasePage() {
     const hasEscalate = p.actions.some((a) => a.name === 'escalate');
 
     const aftersignPanel = p.aftersign ? <AfterSignPanel caseId={c.id} data={p.aftersign} /> : null;
+    const [suggestion, setSuggestion] = useState<{ id: number; nonce: number } | null>(null);
     const lastDecisionVersion = p.decisions.length ? p.decisions[p.decisions.length - 1].caseVersion : null;
     const actionsPanel = (
         <ActionsPanel
@@ -117,8 +119,25 @@ export default function CasePage() {
             escalationDraft={draft}
             drafting={drafting}
             onRequestDraft={hasEscalate ? () => draftRequest.current?.() : undefined}
+            suggestion={suggestion}
         />
     );
+    // Marie's protocol recommendation: radiologist always (before a decision), technologist when choosing a protocol.
+    const protocolStep = p.actions.some((a) => a.name === 'select_protocol' || a.name === 'record_decision');
+    const showRecommendation =
+        (role === 'radiologist' || (role === 'technologist' && protocolStep)) && !['ACQUISITION_COMPLETE', 'COMPLETE'].includes(c.state);
+    const recommendation = showRecommendation ? (
+        <ProtocolRecommendation
+            caseId={c.id}
+            caseVersion={c.version}
+            canUse={protocolStep && !stale}
+            technologist={role === 'technologist'}
+            onUse={(id) => {
+                setSuggestion({ id, nonce: Date.now() });
+                document.getElementById('actions-h')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }}
+        />
+    ) : null;
     const contrastLabel = (x: string | undefined | null) =>
         x === 'none' ? t('no contrast') : x === 'iv_gadolinium' ? t('IV gadolinium-based contrast') : t('IV iodinated contrast');
     const proposal = p.orders.find((o) => o.baseProtocol);
@@ -258,14 +277,16 @@ export default function CasePage() {
                     )}
                 </div>
                 <div className="flex min-w-0 flex-col gap-4 xl:sticky xl:top-4 xl:self-start">
-                    {orderPanel}
+                    {recommendation}
                     {actionsPanel}
+                    {orderPanel}
                 </div>
             </div>
         );
     } else {
         main = (
             <>
+                {recommendation}
                 {orderPanel}
                 {actionsPanel}
                 {p.case.modality === 'MR' && <MriLink caseId={p.case.id} />}

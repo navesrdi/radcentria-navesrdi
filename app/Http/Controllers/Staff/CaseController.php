@@ -6,11 +6,13 @@ use App\Domain\AfterSign\AfterSignPresenter;
 use App\Domain\Cases\CasePresenter;
 use App\Domain\Cases\FactService;
 use App\Domain\Cases\FactSource;
+use App\Domain\Protocols\ProtocolRecommender;
 use App\Domain\Screening\ScreeningEngine;
 use App\Domain\Workflow\WorkflowEngine;
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Models\ImagingCase;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -30,6 +32,15 @@ class CaseController extends Controller
             'ruleset' => fn () => ScreeningEngine::describe(), // static; excluded from the background poll
             'aftersign' => app(AfterSignPresenter::class)->forCase($case, $request->user()),
         ]);
+    }
+
+    /** Marie's protocol recommendation (JSON; cached per case version and safety facts, human decides). */
+    public function protocolRecommendation(Request $request, ImagingCase $case, ProtocolRecommender $recommender): JsonResponse
+    {
+        Gate::authorize('view', $case);
+        abort_unless(in_array($request->user()->role, [Role::Radiologist, Role::Technologist], true), 403);
+
+        return response()->json($recommender->for($case, $request->user()));
     }
 
     /** Clients send action names only; the server resolves target states. */

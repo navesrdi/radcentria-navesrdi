@@ -22,6 +22,8 @@ interface Props {
     escalationDraft?: { reason: string; question: string; agentRunId: number | null } | null;
     onRequestDraft?: () => void;
     drafting?: boolean;
+    /** Marie's recommended protocol, adopted only when the user clicks "Use this protocol" (nonce = each click). */
+    suggestion?: { id: number; nonce: number } | null;
 }
 
 function post(caseId: number, action: string, data: Record<string, unknown>, setBusy: (b: boolean) => void, onSuccess?: () => void) {
@@ -71,6 +73,10 @@ function ActionForm({ a, props }: { a: WorkflowAction; props: Props }) {
     // Suggested sources are shown, never pre-ticked: only references the clinician actually reviewed are recorded.
     const [evidenceIds, setEvidenceIds] = useState<string[]>([]);
     const [agentRunId, setAgentRunId] = useState<number | null>(null);
+    // Fills only the protocol field; the decision itself is never preselected.
+    useEffect(() => {
+        if (props.suggestion) setProtocolId(String(props.suggestion.id));
+    }, [props.suggestion]);
 
     useEffect(() => {
         if (a.name === 'escalate' && escalationDraft) {

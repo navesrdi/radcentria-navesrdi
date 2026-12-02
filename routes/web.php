@@ -98,6 +98,7 @@ Route::middleware(['auth'])->group(function () {
             ->whereNumber('alert')->whereIn('step', ['acknowledge', 'assess', 'refer'])->middleware('throttle:30,1')->name('urgent.step');
         Route::post('care-tasks/{task}/resolve', [CareTaskController::class, 'resolve'])->middleware('role:nurse,radiologist')->name('care-tasks.resolve');
         Route::get('cases/{case}', [CaseController::class, 'show'])->name('cases.show');
+        Route::get('cases/{case}/protocol-recommendation', [CaseController::class, 'protocolRecommendation'])->middleware('throttle:30,1')->name('cases.protocol-recommendation');
         Route::post('cases/{case}/facts', [CaseController::class, 'facts'])->name('cases.facts');
         // MRI Safety Navigator (Sprint 5)
         Route::get('cases/{case}/mri-safety', [MriSafetyController::class, 'show'])->name('mri.show');
