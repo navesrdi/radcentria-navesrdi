@@ -111,6 +111,13 @@ try {
     if (!(await page.getByRole('button', { name: /Ask Marie/ }).evaluate((el) => el === document.activeElement))) throw new Error('Focus did not return to the Marie launcher');
 
     // Step-by-step questionnaire: answer each step, go to the review, then submit.
+    {
+        const start = page.getByRole('button', { name: /Start pre-screening|Continue pre-screening/ });
+        if (!(await page.locator('#q-step-h').count()) && (await start.count())) {
+            await start.first().click();
+            await page.locator('#q-step-h').waitFor();
+        }
+    }
     const answers = { prior_contrast_reaction: 'Yes', kidney_disease: 'No', dialysis: 'No', diabetes: 'No', metformin: 'No', hypertension_treated: 'Yes', pregnancy: 'No' };
     for (let s = 0; s < 12; s++) {
         if (await page.getByRole('heading', { name: 'Review your answers' }).count()) break;

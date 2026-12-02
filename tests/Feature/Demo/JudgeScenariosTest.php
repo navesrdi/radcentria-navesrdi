@@ -31,9 +31,14 @@ it('opens the urgent handoff scenario with a submitted case, an open patient ale
     $case = ImagingCase::where('is_sandbox', true)->latest('id')->first();
     expect($case->state)->toBe(CaseState::IntakeSubmitted)
         ->and($case->urgentAlerts()->where('status', 'OPEN')->count())->toBe(1);
+    // The urgent scenario's own steps are the guidance (no duplicate banner): nurse first, physician-only resolution.
     $this->get(route('home'))->assertInertia(fn ($p) => $p
-        ->where('demoGuide.alert.role', 'nurse')
-        ->where('demoGuide.alert.detail', fn ($d) => str_contains($d, 'requires a physician')));
+        ->where('demoGuide.alert', null)
+        ->where('demoGuide.steps.1.key', 'u-ack')->where('demoGuide.steps.1.role', 'nurse')
+        ->where('demoGuide.current', 1)
+        ->where('demoGuide.steps.3.key', 'u-refer')
+        ->where('demoGuide.steps.3.detail', fn ($d) => str_contains($d, 'requires a physician'))
+        ->where('demoGuide.steps.4.role', 'radiologist'));
 });
 
 it('opens Protocol Intelligence as the sandbox radiologist on a linked MRI order', function () {

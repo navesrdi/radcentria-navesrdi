@@ -168,7 +168,7 @@ class OfflineAgent
         $proposedKeys = array_column($proposals, 'key');
         $remaining = array_values(array_filter($pending, fn ($k) => ! in_array($k, $proposedKeys, true)));
         $tri = fn ($v) => __(['yes' => 'Yes', 'no' => 'No', 'unknown' => 'Unknown'][$v] ?? $v);
-        $noted = $proposals ? __('Thank you — I noted: :items. Please confirm it below.', ['items' => implode('; ', array_map(fn ($p) => __($questions[$p['key']]['label']).' = '.($questions[$p['key']]['type'] === 'tri' ? $tri($p['value']) : __('your description')), $proposals))]).' ' : '';
+        $noted = $proposals ? __('Thank you — I noted: :items. Please confirm it in the box above.', ['items' => implode('; ', array_map(fn ($p) => __($questions[$p['key']]['label']).' = '.($questions[$p['key']]['type'] === 'tri' ? $tri($p['value']) : __('your description')), $proposals))]).' ' : '';
         $ask = $remaining
             ? __('Next question: :question', ['question' => __($questions[$remaining[0]]['question'])]).($questions[$remaining[0]]['type'] === 'tri' ? ' '.__('(yes / no / I don\'t know)') : '')
             : __('That covers every question. Please review your answers and press "Submit pre-screening".');

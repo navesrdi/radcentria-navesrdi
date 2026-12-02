@@ -44,6 +44,12 @@ class UrgencyService
         .'|agora|neste momento|nesse momento|hoje|estou com|estou sentindo|estou tendo|est[áa] acontecendo|come[çc]ou agora'
         .'|ahora|en este momento|hoy|estoy con|estoy sintiendo|me siento|tengo|est[áa] pasando|acaba de empezar)\b/iu';
 
+    /** A negation right before the symptom words, in the same sentence. */
+    private const NEGATION_BEFORE = '/\b(no|not|never|without|denies|deny|don\'?t have|do not have|doesn\'?t have|no more|n[ãa]o (tenho|tem|estou com|sinto|h[áa])|nenhuma?|sem|nega|sin|no (tengo|tiene|siento|hay)|niega|ning[úu]n(a)?)\b[^.!?]{0,25}$/iu';
+
+    /** A question about a hypothetical situation (what to do IF …), not a report of what is happening. */
+    private const HYPOTHETICAL_PATTERN = '/\b(what if|if i|if you|in case|should i|what (should|do) i do if|e se|se eu|caso eu|o que (fa[çc]o|devo fazer) se|y si|si (tengo|me|siento)|qu[ée] hago si|en caso de)\b/iu';
+
     public function __construct(private readonly FactService $facts) {}
 
     /**
@@ -52,14 +58,34 @@ class UrgencyService
      */
     public static function classify(string $text): ?string
     {
-        if (! preg_match(self::SYMPTOM_PATTERN, $text)) {
-            return null;
+        // Each red-flag mention is read in its own sentence. A negated mention ("no chest pain", "não tenho falta de
+        // ar", "sin dolor en el pecho") or a hypothetical question ("what should I do if I faint?") raises nothing by
+        // itself; Marie answers and the explicit "Need help now?" path stays available. Anything else stays cautious.
+        $signals = [];
+        foreach (preg_split('/(?<=[.!?;\n])\s+/u', $text) ?: [$text] as $sentence) {
+            if (! preg_match(self::SYMPTOM_PATTERN, $sentence, $m, PREG_OFFSET_CAPTURE)) {
+                continue;
+            }
+            $before = mb_substr(substr($sentence, 0, $m[0][1]), -40);
+            if (preg_match(self::NEGATION_BEFORE, $before)) {
+                continue;
+            }
+            $present = (bool) preg_match(self::PRESENT_PATTERN, $sentence);
+            $strongPresent = (bool) preg_match('/(*UCP)(right now|now|currently|at the moment|agora|neste momento|nesse momento|ahora|en este momento|ya)/iu', $sentence);
+            if (! $strongPresent && preg_match(self::HYPOTHETICAL_PATTERN, $sentence)) {
+                $signals[] = 'hypothetical';
+
+                continue;
+            }
+            $signals[] = $present ? 'current' : (preg_match(self::PAST_PATTERN, $sentence) ? 'past' : 'current');
         }
-        if (preg_match(self::PRESENT_PATTERN, $text)) {
-            return 'current';
+        foreach (['current', 'past'] as $s) {
+            if (in_array($s, $signals, true)) {
+                return $s;
+            }
         }
 
-        return preg_match(self::PAST_PATTERN, $text) ? 'past' : 'current';
+        return null;
     }
 
     public function openAlert(ImagingCase $case): ?UrgentAlert

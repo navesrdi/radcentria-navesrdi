@@ -46,7 +46,7 @@ class UrgentAlert extends Model
     public function sourceLabel(): string
     {
         return match ($this->source) {
-            'patient_button' => __('Patient pressed "I have symptoms now"'),
+            'patient_button' => __('Patient sent an urgent alert ("Need help now?")'),
             'chat_safety_rule' => __('Safety rule matched current symptoms in the patient chat (deterministic)'),
             'assistant' => __('Assistant flagged possible urgent symptoms'),
             default => __('Raised by staff'),

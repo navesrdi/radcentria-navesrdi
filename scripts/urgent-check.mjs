@@ -1,5 +1,5 @@
 // Urgent handoff journey in a real browser, both presets, against an ISOLATED server with offline AI:
-// patient presses "I have symptoms now" → submits → nurse (guide, one device) imports the passport → acknowledges the
+// patient uses "Need help now?" → "I feel unwell right now" → sends an urgent alert → submits → nurse (guide, one device) imports the passport → acknowledges the
 // alert → documents the in-person assessment → (optionally) asks for physician review → resolves → the routine path
 // resumes only with the remaining clinical checks intact. Screenshots in ui-check-output/urgent/.
 // Usage: node scripts/urgent-check.mjs [base-url] [sp|us|both]
@@ -61,12 +61,17 @@ for (const key of which === 'both' ? ['sp', 'us'] : [which]) {
         const caseId = page.url().match(/cases\/(\d+)/)[1];
 
         // Patient reports current symptoms before finishing the questionnaire.
-        await post(page.getByRole('button', { name: 'I have symptoms now' }), '/urgent');
+        // "Need help now?" → "I feel unwell right now" → explicit confirmation (no accidental alert).
+        await page.getByRole('button', { name: 'Need help now?' }).first().click();
+        await page.getByRole('button', { name: /I feel unwell right now/ }).click();
+        await post(page.getByRole('button', { name: 'Send an urgent alert to my care team' }), '/urgent');
         await page
-            .getByText(/Alert recorded/)
+            .getByText(/Urgent alert sent|urgent alert was sent/)
             .first()
             .waitFor();
-        console.log('• patient pressed "I have symptoms now"');
+        await page.keyboard.press('Escape');
+        await page.getByRole('dialog').waitFor({ state: 'detached' });
+        console.log('• patient sent an urgent alert from "Need help now?" (two explicit steps)');
 
         const answers = {
             prior_contrast_reaction: 'No',
@@ -77,6 +82,11 @@ for (const key of which === 'both' ? ['sp', 'us'] : [which]) {
             hypertension_treated: 'No',
             pregnancy: 'No',
         };
+        {
+            const start = page.getByRole('button', { name: /Start pre-screening|Continue pre-screening/ });
+            await start.first().click();
+            await page.locator('#q-step-h').waitFor();
+        }
         for (let s = 0; s < 12; s++) {
             if (await page.getByRole('heading', { name: 'Review your answers' }).count()) break;
             for (const [k, v] of Object.entries(answers)) {

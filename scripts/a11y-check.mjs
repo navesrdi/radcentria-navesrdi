@@ -1,7 +1,7 @@
 // Accessibility, themes and i18n check (Sprint 4.0). Automated checks only: this does NOT certify WCAG conformance.
 // - axe-core (WCAG 2.0/2.1/2.2 A + AA rules) on key pages, across languages and themes (incl. high contrast)
 // - no horizontal overflow at 320 px with "Extra large" text; <html lang> matches the chosen language
-// - keyboard: the "I have symptoms now" button is reachable by Tab and shows a visible focus outline
+// - keyboard: the "Need help now?" button is reachable by Tab and shows a visible focus outline
 // - status communicated without color alone: every status pill / timeline stage has an icon AND text
 // - reduce motion; color-vision simulations (grayscale, protanopia, deuteranopia, tritanopia) saved as screenshots
 // Usage: node scripts/a11y-check.mjs [baseUrl] [outDir]   (run against the isolated test server only)
@@ -154,7 +154,7 @@ for (const locale of ['en', 'pt-BR', 'es-419']) {
     await noOverflow(page, `landing 320px xlarge [${locale}]`);
     await sandboxPatient(page, HOSP);
     await noOverflow(page, `patient case 320px xlarge [${locale}]`);
-    const urgentVisible = await page.getByRole('button', { name: /I have symptoms now|Estou com sintomas agora|Tengo síntomas ahora/ }).isVisible();
+    const urgentVisible = await page.getByRole('button', { name: /Need help now\?|Precisa de ajuda agora\?|¿Necesita ayuda ahora\?/ }).isVisible();
     pass(urgentVisible, `urgent button visible at 320px xlarge [${locale}]`);
     await page.screenshot({ path: `${out}/patient-320-xlarge-${locale}.png`, fullPage: true });
     await ctx.close();
@@ -174,12 +174,12 @@ for (const locale of ['en', 'pt-BR', 'es-419']) {
             const cs = el ? getComputedStyle(el) : null;
             return { text: el?.textContent ?? '', outline: cs ? `${cs.outlineStyle} ${cs.outlineWidth}` : '', shadow: cs?.boxShadow ?? '' };
         });
-        if (/I have symptoms now/.test(info.text)) {
+        if (/Need help now\?/.test(info.text)) {
             reached = true;
             outline = info.outline + ' / ' + info.shadow;
         }
     }
-    pass(reached, 'keyboard: Tab reaches "I have symptoms now"');
+    pass(reached, 'keyboard: Tab reaches "Need help now?"');
     pass((reached && !/^none|0px/.test(outline)) || /rgb/.test(outline), `keyboard: visible focus on the urgent button (${outline.slice(0, 60)})`);
 
     await page.getByRole('button', { name: 'Accessibility & Appearance' }).first().click();
@@ -210,7 +210,7 @@ for (const locale of ['en', 'pt-BR', 'es-419']) {
     const ctx = await context({ locale, width: 320, prefs: { textSize: 'xlarge' } });
     const page = await ctx.newPage();
     await sandboxPatient(page, HOSP);
-    const urgent = page.getByRole('button', { name: /I have symptoms now|Estou com sintomas agora|Tengo síntomas ahora/ });
+    const urgent = page.getByRole('button', { name: /Need help now\?|Precisa de ajuda agora\?|¿Necesita ayuda ahora\?/ });
     await page.mouse.wheel(0, 4000);
     await page.waitForTimeout(200);
     // Real click after scrolling: Playwright fails if anything (sticky bar, launcher) covers the button.
@@ -235,6 +235,13 @@ for (const locale of ['en', 'pt-BR', 'es-419']) {
     const ctx = await context();
     const page = await ctx.newPage();
     await sandboxPatient(page, HOSP);
+    {
+        const start = page.getByRole('button', { name: /Start pre-screening|Continue pre-screening/ });
+        if (await start.count()) {
+            await start.first().click();
+            await page.locator('#q-step-h').waitFor();
+        }
+    }
     const group = page.locator('[role="radiogroup"]').first();
     await group.locator('[role="radio"]').first().focus();
     await page.keyboard.press('ArrowRight');

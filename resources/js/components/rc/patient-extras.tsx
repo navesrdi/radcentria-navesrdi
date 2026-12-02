@@ -60,7 +60,9 @@ export function MyQuestions({ caseId, questions }: { caseId: number; questions: 
                 <MessageCircleQuestion className="size-5" aria-hidden /> {t('My questions for the care team')}
             </h2>
             <p className="text-muted-foreground mt-1 text-sm">
-                {t('Write down anything you want to ask. Your care team sees it on your case. For symptoms right now, use "I have symptoms now".')}
+                {t(
+                    'Write down anything you want to ask. Your care team sees it on your case. If you feel unwell right now, use "Need help now?" at the top.',
+                )}
             </p>
             <div className="mt-3 space-y-2">
                 <label htmlFor="myq-to" className="text-sm font-medium">
@@ -123,12 +125,12 @@ export function MyQuestions({ caseId, questions }: { caseId: number; questions: 
 }
 
 /** Where to go and what to bring, from the institution's configuration (synthetic in this demo). */
-export function WhereToGo({ caseId, facility, scheduled }: { caseId: number; facility: Facility; scheduled: boolean }) {
+export function WhereToGo({ caseId, facility, scheduled, bare = false }: { caseId: number; facility: Facility; scheduled: boolean; bare?: boolean }) {
     const t = useT();
     const steps = [facility.entrance, facility.reception, facility.screening, facility.waiting];
     return (
-        <section aria-labelledby="where-h" className="bg-card rounded-xl border p-4">
-            <h2 id="where-h" className="flex items-center gap-1.5 text-base font-semibold">
+        <section aria-labelledby="where-h" className={bare ? '' : 'bg-card rounded-xl border p-4'}>
+            <h2 id="where-h" className={bare ? 'sr-only' : 'flex items-center gap-1.5 text-base font-semibold'}>
                 <MapPin className="size-5" aria-hidden /> {t('On the day: where to go')}
             </h2>
             <p className="mt-1 text-sm font-medium">{facility.unit}</p>

@@ -53,6 +53,12 @@ export function MarieFloating({
         setOpen(true);
         requestAnimationFrame(() => title.current?.focus());
     };
+    // Other entries (e.g. "Need help now?" → "I have a question") can open Marie without duplicating her.
+    useEffect(() => {
+        const onOpen = () => show();
+        window.addEventListener('rc:open-marie', onOpen);
+        return () => window.removeEventListener('rc:open-marie', onOpen);
+    }, []);
     const hide = () => {
         setOpen(false);
         requestAnimationFrame(() => launcher.current?.focus());

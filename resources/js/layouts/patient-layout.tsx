@@ -9,24 +9,25 @@ import { Link, usePage } from '@inertiajs/react';
 import { LogOut } from 'lucide-react';
 
 /** Mobile-first patient layout: one column, plain language, one obvious next step. */
-export default function PatientLayout({ children }: { children: React.ReactNode }) {
-    const { auth, name } = usePage<SharedData>().props;
+export default function PatientLayout({ children, headerAction }: { children: React.ReactNode; headerAction?: React.ReactNode }) {
+    const { name } = usePage<SharedData>().props;
     const t = useT();
     return (
         <div className="bg-background min-h-screen">
             <DemoBanner />
-            <header className="bg-brand-navy text-white">
-                <div className="mx-auto flex max-w-xl items-center justify-between px-4 py-3">
+            {/* Sticky: the "Need help now?" entry stays reachable while scrolling, also with Marie closed. */}
+            <header className="bg-brand-navy sticky top-0 z-30 text-white">
+                <div className="mx-auto flex max-w-xl items-center justify-between gap-2 px-4 py-2.5">
                     <Link href="/my" className="flex items-center gap-2 font-semibold">
                         <AppLogoIcon className="size-6 text-teal-300" />
-                        {name}
+                        <span className="hidden sm:inline">{name}</span>
                     </Link>
-                    <div className="flex flex-wrap items-center justify-end gap-2 text-sm">
-                        <span className="hidden text-white/80 md:inline">{auth.user?.name}</span>
+                    <div className="flex items-center justify-end gap-1.5 text-sm">
+                        {headerAction}
                         <LanguageSelect tone="onDark" />
                         <AccessibilityButton tone="onDark" compact />
                         <Link href={route('logout')} method="post" as="button" className="flex items-center gap-1 text-white/80 hover:text-white">
-                            <LogOut className="size-4" aria-hidden /> {t('Sign out')}
+                            <LogOut className="size-4" aria-hidden /> <span className="sr-only">{t('Sign out')}</span>
                         </Link>
                     </div>
                 </div>

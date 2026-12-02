@@ -109,7 +109,7 @@ class SandboxController extends Controller
         }
 
         return redirect()->route('patient.case', $case)->with('success', $scenario === 'urgent'
-            ? __('Urgent handoff scenario: as the patient you already pressed "I have symptoms now". Open the Judge Guide to continue as the nurse.')
+            ? __('Urgent handoff scenario: as the patient you already sent an urgent alert from "Need help now?". Open the Judge Guide to continue as the nurse.')
             : __('Fresh sandbox case created. You are the synthetic patient; your private care team is on the home page and in the guide.'));
     }
 

@@ -301,3 +301,23 @@ html.reduce-motion .center-ring {
         transform: rotate(360deg);
     }
 }
+
+/* Release candidate (B1): the judge guide never covers actions. On wide screens it is a column and the page makes
+   room for it; on smaller screens it is a bottom sheet and the page reserves scroll room below the content. */
+@media (min-width: 1280px) {
+    body.guide-open main#main {
+        margin-left: 23.5rem;
+    }
+}
+@media (max-width: 1279.98px) {
+    body.guide-open main#main {
+        padding-bottom: calc(var(--rc-guide-h, 45vh) + 1.5rem);
+    }
+}
+
+/* Marie's proposals are confirmed inside her panel while it covers the page (phones and tablets). */
+@media (max-width: 1023.98px) {
+    body.marie-open .rc-drafts-page {
+        display: none;
+    }
+}

@@ -3,6 +3,7 @@
 namespace Tests\Support;
 
 use App\Domain\Cases\FactCatalog;
+use App\Domain\Protocols\ModalityLibrary;
 use App\Domain\Screening\ScreeningEngine;
 use App\Models\FollowupItem;
 
@@ -93,7 +94,7 @@ class I18nCatalog
                 $keys[] = $k;
             }
         }
-        $keys[] = 'No alert raised for a past event. The patient can press "I have symptoms now" at any time.';
+        $keys[] = 'No alert raised for a past event. The patient can use "Need help now?" at any time.';
 
         foreach (FactCatalog::all() as $def) {
             $keys[] = $def['label'];
@@ -102,12 +103,12 @@ class I18nCatalog
                 $keys[] = $def['question'];
             }
         }
-        foreach (\App\Domain\Protocols\ModalityLibrary::modules() as $m) {
+        foreach (ModalityLibrary::modules() as $m) {
             $keys[] = $m['title'];
             $keys[] = $m['detail'];
         }
-        $keys[] = \App\Domain\Protocols\ModalityLibrary::PLACEHOLDER_INDICATION;
-        $keys[] = \App\Domain\Protocols\ModalityLibrary::PLACEHOLDER_NOTES;
+        $keys[] = ModalityLibrary::PLACEHOLDER_INDICATION;
+        $keys[] = ModalityLibrary::PLACEHOLDER_NOTES;
         $set = ScreeningEngine::describe();
         $keys[] = $set['title'];
         foreach ($set['rules'] as $r) {

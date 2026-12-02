@@ -32,7 +32,7 @@ class PatientQuestionController extends Controller
             AuditLogger::record('patient_question.created', $request->user(), $case, [$d['audience']]);
         }
 
-        return back()->with('success', __('Your question was saved for your care team. For symptoms right now, use "I have symptoms now".'));
+        return back()->with('success', __('Your question was saved for your care team. If you feel unwell right now, use "Need help now?".'));
     }
 
     public function clarified(Request $request, ImagingCase $case, PatientQuestion $question): RedirectResponse

@@ -23,6 +23,7 @@ interface Guide {
     caseState: string | null;
     steps: GuideStep[];
     current: number | null;
+    completion?: string | null;
     extras: GuideStep[];
 }
 
@@ -56,6 +57,24 @@ export function DemoGuide() {
         return () => window.removeEventListener('keydown', onKey);
     }, [open]);
 
+    // The page makes room for the open guide (see app.css): a column on wide screens, a bottom sheet otherwise.
+    const panel = useRef<HTMLElement>(null);
+    useEffect(() => {
+        const body = document.body;
+        if (!guide || !open) {
+            body.classList.remove('guide-open');
+            return;
+        }
+        body.classList.add('guide-open');
+        const el = panel.current;
+        const ro = el ? new ResizeObserver(() => document.documentElement.style.setProperty('--rc-guide-h', `${el.offsetHeight}px`)) : null;
+        if (el && ro) ro.observe(el);
+        return () => {
+            ro?.disconnect();
+            body.classList.remove('guide-open');
+        };
+    }, [open, guide]);
+
     if (!guide) return null;
 
     const startSandbox = (institutionId: number) => {
@@ -87,8 +106,9 @@ export function DemoGuide() {
 
     return (
         <aside
+            ref={panel}
             aria-label={t('Guided demo')}
-            className="bg-card fixed bottom-4 left-4 z-50 flex max-h-[80vh] w-[min(92vw,360px)] flex-col overflow-hidden rounded-xl border text-sm shadow-2xl"
+            className="bg-card fixed inset-x-0 bottom-0 z-50 flex max-h-[45vh] flex-col overflow-hidden rounded-t-xl border text-sm shadow-2xl xl:inset-x-auto xl:top-[4.5rem] xl:bottom-4 xl:left-4 xl:max-h-none xl:w-[22rem] xl:rounded-xl"
         >
             <div className="bg-brand-navy flex items-center justify-between px-3 py-2 text-white">
                 <p className="flex items-center gap-1.5 font-semibold">
@@ -202,8 +222,8 @@ export function DemoGuide() {
                     })}
                 </ol>
                 {guide.current === null && guide.caseId && (
-                    <p className="mt-2 rounded-md bg-teal-50 p-2 text-xs text-teal-900 dark:bg-teal-950 dark:text-teal-100">
-                        {t('Journey complete. Try the other workflow preset below.')}
+                    <p role="status" className="mt-2 rounded-md bg-teal-50 p-2 text-xs text-teal-900 dark:bg-teal-950 dark:text-teal-100">
+                        {guide.completion ?? t('Journey complete. Try another scenario or the other workflow example below.')}
                     </p>
                 )}
 

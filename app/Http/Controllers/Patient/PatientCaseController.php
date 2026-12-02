@@ -143,7 +143,7 @@ class PatientCaseController extends Controller
     {
         Gate::authorize('answerIntake', $case);
         $data = $request->validate(['note' => ['nullable', 'string', 'max:500']]);
-        $result = $urgency->raise($case, $request->user(), 'patient_button', $data['note'] ?? 'Patient pressed "I have symptoms now"');
+        $result = $urgency->raise($case, $request->user(), 'patient_button', $data['note'] ?? 'Patient sent an urgent alert ("Need help now?")');
 
         // Confirmed only after the record exists; no promise of immediate care or continuous monitoring.
         return back()->with('success', $result instanceof CareTask

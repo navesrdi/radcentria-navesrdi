@@ -58,8 +58,21 @@ class CaseController extends Controller
 
         // The action's own (translated) label, e.g. "Done: Confirm safety check."
         $label = app(WorkflowEngine::class)->actionLabel($case, $action) ?? str_replace('_', ' ', $action);
+        $message = __('Done: :action.', ['action' => $label]);
+        // After an urgent alert is resolved, the remaining work is recalculated and the next step is said explicitly.
+        if ($action === 'resolve_urgent_alert') {
+            $case->refresh();
+            $next = collect($engine->availableActions($case, $request->user()))->first(fn ($a) => $a['blockedReason'] === null && $a['name'] !== 'resolve_urgent_alert');
+            $blocked = collect($engine->availableActions($case, $request->user()))->first(fn ($a) => $a['name'] !== 'resolve_urgent_alert');
+            $message .= ' '.match (true) {
+                $case->state->isTerminal() => __('The exam stays :state; the alert record is kept.', ['state' => $case->state->label()]),
+                (bool) $next => __('Next for you: :action.', ['action' => $next['label']]),
+                (bool) $blocked => __('Next: :action — still blocked: :reason', ['action' => $blocked['label'], 'reason' => $blocked['blockedReason']]),
+                default => __('Next: :owner continues the case.', ['owner' => app(CasePresenter::class)->ownerFor($case) ?? __('the care team')]),
+            };
+        }
 
-        return back()->with('success', __('Done: :action.', ['action' => $label]));
+        return back()->with('success', $message);
     }
 
     /** Nurse/staff confirm, correct or supplement facts. Originals are never erased. */

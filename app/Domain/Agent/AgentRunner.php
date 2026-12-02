@@ -83,7 +83,7 @@ class AgentRunner
                 return $this->urgentHandoff($run, $case, $user, 'Safety rule matched possibly current urgent symptoms (deterministic, not AI)');
             }
             if ($signal === 'past') {
-                $this->trace($run, 'guard', self::PAST_SYMPTOMS_LABEL, 'No alert raised for a past event. The patient can press "I have symptoms now" at any time.');
+                $this->trace($run, 'guard', self::PAST_SYMPTOMS_LABEL, 'No alert raised for a past event. The patient can use "Need help now?" at any time.');
             }
         }
 
@@ -287,7 +287,7 @@ class AgentRunner
                 'urgent' => (bool) ($input['urgent'] ?? false),
             ];
             if (collect($run->trace ?? [])->contains(fn ($t) => ($t['label'] ?? '') === self::PAST_SYMPTOMS_LABEL)) {
-                $final['nextSteps'][] = __('If you have any of these symptoms now, press "I have symptoms now" or call your local emergency number.');
+                $final['nextSteps'][] = __('If you have any of these symptoms now, use "Need help now?" at the top of your page or call your local emergency number.');
             }
             if ($final['urgent']) {
                 $this->recordUrgent($case, $user, 'Assistant flagged possible urgent symptoms', 'assistant');
