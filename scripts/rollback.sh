@@ -72,8 +72,13 @@ main() {
     stage="database"
     echo "==> Database back to the snapshot"
     cp -p "$backup" "${db}.restore-${stamp}"
-    rm -f "${db}-wal" "${db}-shm"
-    mv -f "${db}.restore-${stamp}" "$db"
+    for attempt in 1 2 3 4 5; do
+        # A file still held open (e.g. a request that started before maintenance mode) cannot be replaced on every
+        # platform: retry briefly, then stop with the pre-rollback copy kept.
+        if rm -f "${db}-wal" "${db}-shm" 2>/dev/null && mv -f "${db}.restore-${stamp}" "$db" 2>/dev/null; then break; fi
+        [ "$attempt" -lt 5 ] || { echo "ERROR: the database file is in use; could not replace it" >&2; false; }
+        sleep 2
+    done
     rc_sqlite_verify "$db"
 
     stage="finalize"

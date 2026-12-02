@@ -99,13 +99,14 @@ check "pre-rollback copy kept" "ls \"$DB\".before-rollback-* >/dev/null 2>&1"
 
 echo "==> 3. Rollback to the old release ${START} (no db:verify) with uncheckpointed WAL data"
 (cd "$APP" && "$PHP" artisan db:verify >/dev/null 2>&1) && echo "    (current release has db:verify)"
-"$PHP" -r '$p=new PDO("sqlite:".$argv[1]); $p->exec("PRAGMA journal_mode=WAL"); $p->exec("PRAGMA wal_autocheckpoint=0"); $p->exec("create table if not exists drill_marker (v text)"); $p->exec("insert into drill_marker values (\"written-after-snapshot\")"); sleep(25);' "$DB" &
+"$PHP" -r '$p=new PDO("sqlite:".$argv[1]); $p->exec("PRAGMA journal_mode=WAL"); $p->exec("PRAGMA wal_autocheckpoint=0"); $p->exec("create table if not exists drill_marker (v text)"); $p->exec("insert into drill_marker values (\"written-after-snapshot\")"); sleep(60);' "$DB" &
 holder=$!
 sleep 3
-check "WAL file holds uncheckpointed data" "[ -s \"$DB-wal\" ]"
-out4="$(bash "$D/rc-rollback.sh" "$backup1" "$START" 2>&1)" && rc4=0 || rc4=$?
-kill "$holder" 2>/dev/null || true
+# The writer dies without a checkpoint (crash): its data exists only in the WAL file.
+kill -9 "$holder" 2>/dev/null || true
 wait "$holder" 2>/dev/null || true
+check "WAL file holds uncheckpointed data after a crashed writer" "[ -s \"$DB-wal\" ]"
+out4="$(bash "$D/rc-rollback.sh" "$backup1" "$START" 2>&1)" && rc4=0 || rc4=$?
 echo "$out4" | grep -E "snapshot|integrity|assets|Rolled back|ERROR|!!" | sed 's/^/    /'
 check "rollback to ${START} exits 0" "[ $rc4 -eq 0 ]"
 check "code is ${START}" "[[ \"$(git -C "$APP" rev-parse HEAD)\" == ${START}* ]]"
