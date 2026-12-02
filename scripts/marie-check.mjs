@@ -27,6 +27,8 @@ try {
     await Promise.all([page.waitForURL((u) => u.pathname !== '/'), card.locator('button').filter({ hasText: 'Nurse' }).first().click()]);
     await page.waitForLoadState('networkidle');
     await page.goto(base + '/worklist', { waitUntil: 'networkidle' });
+    // The worked example is "in progress with others" for the nurse: that section starts collapsed.
+    await page.evaluate(() => document.querySelectorAll('details').forEach((d) => (d.open = true)));
     await Promise.all([
         page.waitForURL(/\/cases\/\d+$/),
         page
