@@ -40,6 +40,7 @@ export interface FollowupItemView {
     status: string;
     statusLabel: string;
     reportVersion: number | null;
+    reportVersionId: number;
     isLatestVersion: boolean;
     approvedAt: string | null;
     communicatedAt: string | null;
@@ -194,6 +195,8 @@ export function FollowupCard({
     // Back to the summary whenever the server moves the item to another status (e.g. after approving).
     useEffect(() => setMode('view'), [item.status]);
     const url = (t: string) => route('followups.transition', [item.id, t]);
+    // Approve / send carry the report version this card was shown with: the server refuses them if it changed meanwhile.
+    const seen = { report_version_id: item.reportVersionId, report_version: item.reportVersion };
     const closed = ['RESOLVED', 'REJECTED', 'SUPERSEDED'].includes(item.status);
 
     const StatusIcon = statusIcon[item.status] ?? Clock;
@@ -303,7 +306,7 @@ export function FollowupCard({
                         </>
                     )}
                     {canEdit && item.status === 'APPROVED' && (
-                        <Button size="sm" disabled={busy || !item.isLatestVersion} onClick={() => postTo(url('communicate'), {}, setBusy)}>
+                        <Button size="sm" disabled={busy || !item.isLatestVersion} onClick={() => postTo(url('communicate'), seen, setBusy)}>
                             <Send className="size-3.5" /> {t('Send (in-platform: demo inbox / patient portal)')}
                         </Button>
                     )}
@@ -385,6 +388,7 @@ export function FollowupCard({
                                         patient_message: patientMessage,
                                         responsible_role: responsible,
                                         due_date: dueDate || null,
+                                        ...seen,
                                     },
                                     setBusy,
                                 )
@@ -426,6 +430,26 @@ export function AfterSignPanel({ caseId, data }: { caseId: number; data: AfterSi
     const isRadiologist = (usePage().props as { auth?: { user?: { role?: string } } }).auth?.user?.role === 'radiologist';
     const latest = data.reports[data.reports.length - 1] ?? null;
     const signed = !!latest && ['final', 'amended'].includes(latest.status);
+    // The report version on screen, sent with release / "no follow-up" so the server can refuse the action (409) if
+    // another professional changed the report meanwhile — never act on an unseen version.
+    const seen = { report_version_id: latest?.id ?? null, report_version: latest?.version ?? null };
+    // Text editors (save / sign / amend) send the version the text was STARTED from: the page polls, so the version on
+    // screen can change under a draft. After any response (e.g. a 409 with the warning) the base becomes the version
+    // now shown, so the next click is a conscious decision on the latest report.
+    const [editBase, setEditBase] = useState(seen);
+    const [rebase, setRebase] = useState(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    useEffect(() => setEditBase(seen), [rebase]);
+    const postEdit = (url: string, data: Record<string, unknown>) => {
+        setBusy(true);
+        router.post(url, { ...data, ...editBase } as never, {
+            preserveScroll: true,
+            onFinish: () => {
+                setBusy(false);
+                setRebase((n) => n + 1);
+            },
+        });
+    };
     const [busy, setBusy] = useState(false);
     const [body, setBody] = useState(latest && !signed ? latest.body : '');
     const [amending, setAmending] = useState(false);
@@ -525,14 +549,14 @@ export function AfterSignPanel({ caseId, data }: { caseId: number; data: AfterSi
                                     size="sm"
                                     variant="outline"
                                     disabled={busy || !body.trim()}
-                                    onClick={() => postTo(route('reports.save', caseId), { body, status: 'preliminary' }, setBusy)}
+                                    onClick={() => postEdit(route('reports.save', caseId), { body, status: 'preliminary' })}
                                 >
                                     {t('Save preliminary')}
                                 </Button>
                                 <Button
                                     size="sm"
                                     disabled={busy || !body.trim()}
-                                    onClick={() => postTo(route('reports.save', caseId), { body, status: 'final' }, setBusy)}
+                                    onClick={() => postEdit(route('reports.save', caseId), { body, status: 'final' })}
                                 >
                                     {t('Sign final report (simulated)')}
                                 </Button>
@@ -549,7 +573,7 @@ export function AfterSignPanel({ caseId, data }: { caseId: number; data: AfterSi
                                     size="sm"
                                     variant="outline"
                                     disabled={busy}
-                                    onClick={() => postTo(route('reports.release', caseId), {}, setBusy)}
+                                    onClick={() => postTo(route('reports.release', caseId), seen, setBusy)}
                                 >
                                     {t('Release signed report to patient portal')}
                                 </Button>
@@ -562,6 +586,7 @@ export function AfterSignPanel({ caseId, data }: { caseId: number; data: AfterSi
                                 variant="outline"
                                 onClick={() => {
                                     setAmending((v) => !v);
+                                    setEditBase(seen);
                                     setBody(latest.body);
                                 }}
                             >
@@ -590,7 +615,7 @@ export function AfterSignPanel({ caseId, data }: { caseId: number; data: AfterSi
                             <Button
                                 size="sm"
                                 disabled={busy || !body.trim() || !reason.trim()}
-                                onClick={() => postTo(route('reports.amend', caseId), { body, reason }, setBusy)}
+                                onClick={() => postEdit(route('reports.amend', caseId), { body, reason })}
                             >
                                 {t('Sign amendment (simulated)')}
                             </Button>
@@ -673,7 +698,7 @@ export function AfterSignPanel({ caseId, data }: { caseId: number; data: AfterSi
                                     <button
                                         type="button"
                                         className="text-brand-teal underline dark:text-teal-300"
-                                        onClick={() => router.post(route('followups.none', caseId), {}, { preserveScroll: true })}
+                                        onClick={() => router.post(route('followups.none', caseId), seen, { preserveScroll: true })}
                                     >
                                         {t('I reviewed the signed report: no follow-up is needed')}
                                     </button>

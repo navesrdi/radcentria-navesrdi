@@ -43,8 +43,8 @@ it('R08: ignores past studies, flags conditional advice, dedupes, and needs a hu
     app(AfterSignService::class)->amend($case, $rad, 'IMPRESSION: No acute abnormality (synthetic).', 'Synthetic correction');
     $stage = fn () => collect(app(CasePresenter::class)->careTimeline($case->refresh())['stages'])->firstWhere('key', 'followup')['status'];
     expect($stage())->not->toBe('not_applicable'); // extraction found nothing, but no human confirmed yet
-    $this->actingAs(demoUser('demo-sp', 'nurse'))->post(route('followups.none', $case))->assertForbidden();
-    $this->actingAs($rad)->post(route('followups.none', $case))->assertSessionHas('success');
+    $this->actingAs(demoUser('demo-sp', 'nurse'))->post(route('followups.none', $case), reportSeen($case))->assertForbidden();
+    $this->actingAs($rad)->post(route('followups.none', $case), reportSeen($case))->assertSessionHas('success');
     expect($stage())->toBe('not_applicable');
 });
 

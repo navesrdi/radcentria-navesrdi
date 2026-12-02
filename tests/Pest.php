@@ -3,6 +3,7 @@
 use App\Domain\Workflow\ClinicalGuard;
 use App\Models\ImagingCase;
 use App\Models\Institution;
+use App\Models\ReportVersion;
 use App\Models\User;
 use Database\Seeders\DemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -76,6 +77,14 @@ function demoUser(string $slug, string $role): User
 {
     return User::whereHas('institution', fn ($q) => $q->where('slug', $slug))
         ->where('role', $role)->where('is_demo', true)->orderBy('id')->firstOrFail();
+}
+
+/** AfterSign: the report version a page shows ({report_version_id, report_version}) — latest by default. */
+function reportSeen(ImagingCase $case, ?int $version = null): array
+{
+    $r = ReportVersion::where('imaging_case_id', $case->id)->when($version, fn ($q) => $q->where('version', $version))->orderByDesc('version')->firstOrFail();
+
+    return ['report_version_id' => $r->id, 'report_version' => $r->version];
 }
 
 function scenarioCase(string $slug, string $scenario): ImagingCase

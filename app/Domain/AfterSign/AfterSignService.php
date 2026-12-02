@@ -7,6 +7,7 @@ use App\Domain\Cases\CaseAccess;
 use App\Domain\Workflow\CaseState;
 use App\Domain\Workflow\WorkflowException;
 use App\Enums\Role;
+use App\Models\AuditEvent;
 use App\Models\FollowupItem;
 use App\Models\ImagingCase;
 use App\Models\ReportVersion;
@@ -37,8 +38,14 @@ class AfterSignService
 
     // ---------- Report lifecycle ----------
 
-    /** Preliminary or final report. A signed (final/amended) report can only change through amend(). */
-    public function saveReport(ImagingCase $case, User $user, string $body, string $status): ReportVersion
+    /**
+     * Preliminary or final report. A signed (final/amended) report can only change through amend().
+     * $seenId/$seenVersion: the report version the radiologist was looking at (null, null when there was none). If
+     * another version was saved meanwhile, the request is refused as stale (409): a draft written on top of an
+     * older version never silently replaces, or signs over, a newer one. An identical repeated request (double
+     * click, browser retry) returns the version it already created instead of creating another one.
+     */
+    public function saveReport(ImagingCase $case, User $user, string $body, string $status, ?int $seenId = null, ?int $seenVersion = null): ReportVersion
     {
         $this->authorize($case, $user, [Role::Radiologist]);
         if (! in_array($case->state, self::REPORT_STATES, true)) {
@@ -48,8 +55,13 @@ class AfterSignService
             throw new WorkflowException(__('Enter the report text and choose preliminary or final.'));
         }
 
-        $r = Tx::run(function () use ($case, $user, $body, $status) {
+        $body = mb_substr(trim($body), 0, 10000);
+        $r = Tx::run(function () use ($case, $user, $body, $status, $seenId, $seenVersion) {
             $latest = $this->latest($case);
+            if ($this->isReplay($latest, $user, $seenId, $seenVersion, ['status' => $status, 'body' => $body])) {
+                return $latest;
+            }
+            $this->requireSeen($latest, $seenId, $seenVersion);
             if ($latest?->isSigned()) {
                 throw new WorkflowException(__('This report is already signed. Use "Amend report" — the signed version is preserved.'));
             }
@@ -57,7 +69,7 @@ class AfterSignService
                 'imaging_case_id' => $case->id,
                 'version' => ($latest?->version ?? 0) + 1,
                 'status' => $status,
-                'body' => mb_substr(trim($body), 0, 10000),
+                'body' => $body,
                 'author_id' => $user->id,
                 'supersedes_id' => $latest?->id,
                 'signed_at' => $status === 'final' ? now() : null,
@@ -66,24 +78,37 @@ class AfterSignService
 
             return $r;
         });
-        // Draft extraction after commit: no model call while holding the database write lock.
-        if ($status === 'final') {
+        // Draft extraction after commit: no model call while holding the database write lock. Not on a replay.
+        if ($status === 'final' && $r->wasRecentlyCreated) {
             $this->runExtraction($case, $user, $r);
         }
 
         return $r;
     }
 
-    /** Amend a signed report: new version; earlier items are superseded or flagged, never silently rewritten. */
-    public function amend(ImagingCase $case, User $user, string $body, string $reason): ReportVersion
+    /**
+     * Amend a signed report: new version; earlier items are superseded or flagged, never silently rewritten.
+     * Only the version the radiologist saw can be amended (stale → 409); an identical repeat returns the amendment.
+     * The seen version may be omitted only by internal callers (seeding, tests); every HTTP request sends it.
+     */
+    public function amend(ImagingCase $case, User $user, string $body, string $reason, ?int $seenId = null, ?int $seenVersion = null): ReportVersion
     {
         $this->authorize($case, $user, [Role::Radiologist]);
         if (trim($body) === '' || trim($reason) === '') {
             throw new WorkflowException(__('An amendment needs the corrected text and a reason.'));
         }
+        $body = mb_substr(trim($body), 0, 10000);
+        $reason = mb_substr(trim($reason), 0, 1000);
+        $checkSeen = $seenId !== null || $seenVersion !== null;
 
-        $r = Tx::run(function () use ($case, $user, $body, $reason) {
+        $r = Tx::run(function () use ($case, $user, $body, $reason, $seenId, $seenVersion, $checkSeen) {
             $latest = $this->latest($case);
+            if ($checkSeen) {
+                if ($this->isReplay($latest, $user, $seenId, $seenVersion, ['status' => 'amended', 'body' => $body, 'amendment_reason' => $reason])) {
+                    return $latest;
+                }
+                $this->requireSeen($latest, $seenId, $seenVersion);
+            }
             if (! $latest?->isSigned()) {
                 throw new WorkflowException(__('Only a signed (final) report can be amended.'));
             }
@@ -91,8 +116,8 @@ class AfterSignService
                 'imaging_case_id' => $case->id,
                 'version' => $latest->version + 1,
                 'status' => 'amended',
-                'body' => mb_substr(trim($body), 0, 10000),
-                'amendment_reason' => mb_substr(trim($reason), 0, 1000),
+                'body' => $body,
+                'amendment_reason' => $reason,
                 'author_id' => $user->id,
                 'supersedes_id' => $latest->id,
                 'signed_at' => now(),
@@ -109,7 +134,9 @@ class AfterSignService
 
             return $r;
         });
-        $this->runExtraction($case, $user, $r);
+        if ($r->wasRecentlyCreated) {
+            $this->runExtraction($case, $user, $r);
+        }
 
         return $r;
     }
@@ -124,16 +151,70 @@ class AfterSignService
         return CarbonImmutable::instance($from)->add((int) $m[1], strtolower($m[2]))->toDateString();
     }
 
-    /** Release the latest signed report to the patient portal (simulated institutional release policy: clinician release). */
-    public function release(ImagingCase $case, User $user): void
+    /**
+     * Release a signed report to the patient portal (simulated institutional release policy: clinician release).
+     * The radiologist releases exactly the version they saw ($seenId AND $seenVersion). Validated in one transaction:
+     * it must still be the latest version (not superseded by an amendment), signed, on a reportable case, and the
+     * user must still be allowed to act. Anything else is a recoverable 409 — a different version is never published.
+     * Repeating the same release is harmless: it returns without changing the release time or auditing twice.
+     *
+     * @return bool true when this call released it, false when it was already released (idempotent replay)
+     */
+    public function release(ImagingCase $case, User $user, int $seenId, int $seenVersion): bool
     {
         $this->authorize($case, $user, [Role::Radiologist]);
-        $latest = $this->latest($case);
-        if (! $latest?->isSigned()) {
-            throw new WorkflowException(__('Only a signed report can be released to the patient.'));
-        }
-        $latest->update(['released_at' => now(), 'released_by' => $user->id]);
-        AuditLogger::record('report.released', $user, $case, ['report_v'.$latest->version]);
+
+        return Tx::run(function () use ($case, $user, $seenId, $seenVersion) {
+            $latest = $this->latest($case);
+            $this->requireSeen($latest, $seenId, $seenVersion);
+            $this->requireReportable($case);
+            if (! $latest->isSigned()) {
+                throw new WorkflowException(__('Only a signed report can be released to the patient.'));
+            }
+            if ($latest->released_at !== null) {
+                return false;
+            }
+            // Compare-and-swap on the exact version: never a different (newer or older) one.
+            $done = ReportVersion::where('id', $seenId)->where('version', $seenVersion)->where('imaging_case_id', $case->id)
+                ->whereIn('status', ['final', 'amended'])->whereNull('released_at')
+                ->update(['released_at' => now(), 'released_by' => $user->id]);
+            if ($done !== 1) {
+                throw WorkflowException::stale();
+            }
+            AuditLogger::record('report.released', $user, $case, ['report_v'.$latest->version]);
+
+            return true;
+        });
+    }
+
+    /**
+     * R08: a radiologist explicitly confirms that the signed report THEY SAW needs no follow-up (never automatic).
+     * Same version rules as release(); refused while open items exist. Idempotent per version.
+     *
+     * @return bool true when recorded now, false when this version was already confirmed (replay)
+     */
+    public function confirmNoFollowup(ImagingCase $case, User $user, int $seenId, int $seenVersion): bool
+    {
+        $this->authorize($case, $user, [Role::Radiologist]);
+
+        return Tx::run(function () use ($case, $user, $seenId, $seenVersion) {
+            $latest = $this->latest($case);
+            $this->requireSeen($latest, $seenId, $seenVersion);
+            $this->requireReportable($case);
+            abort_unless($latest->isSigned(), 422);
+            if (FollowupItem::where('imaging_case_id', $case->id)->whereIn('status', ['AWAITING_REVIEW', 'APPROVED', 'COMMUNICATED', 'ACKNOWLEDGED', 'FOLLOW_UP_PENDING'])->exists()) {
+                throw new WorkflowException(__('Open follow-up items exist: resolve or reject them first.'));
+            }
+            $already = AuditEvent::where('imaging_case_id', $case->id)->where('event_type', 'aftersign.no_followup_confirmed')
+                ->where('created_at', '>=', $latest->created_at)->get()
+                ->contains(fn (AuditEvent $e) => in_array('report_v'.$latest->version, (array) $e->changed_fields, true));
+            if ($already) {
+                return false;
+            }
+            AuditLogger::record('aftersign.no_followup_confirmed', $user, $case, ['report_v'.$latest->version]);
+
+            return true;
+        });
     }
 
     /** (Re)run draft extraction on a signed version; creates AWAITING_REVIEW items only. */
@@ -211,10 +292,16 @@ class AfterSignService
         return $item;
     }
 
-    public function approve(FollowupItem $item, User $user, array $data): FollowupItem
+    /** $seenId/$seenVersion: the report version the item was shown with. Stale → 409; identical repeat → no-op. */
+    public function approve(FollowupItem $item, User $user, array $data, int $seenId, int $seenVersion): FollowupItem
     {
         $case = $item->imagingCase;
         $this->authorize($case, $user, [Role::Radiologist]);
+        $this->requireItemSeen($item, $seenId, $seenVersion);
+        if ($item->status === 'APPROVED' && $item->approved_by === $user->id && $item->recipient === ($data['recipient'] ?? null)
+            && $item->recommendation === mb_substr(trim((string) ($data['recommendation'] ?? '')), 0, 2000)) {
+            return $item; // the same approval sent twice (double click / retry)
+        }
         $this->requireStatus($item, ['AWAITING_REVIEW']);
         $this->requireLatestVersion($item);
         $recipient = in_array($data['recipient'] ?? '', ['referring_physician', 'patient', 'both'], true) ? $data['recipient'] : null;
@@ -228,7 +315,7 @@ class AfterSignService
         }
         $dueDate = ! empty($data['due_date']) ? CarbonImmutable::parse($data['due_date'])->toDateString() : null;
 
-        $this->conditional($item, ['AWAITING_REVIEW'], true, [
+        $this->conditional($item, ['AWAITING_REVIEW'], [$seenId, $seenVersion], [
             'recipient' => $recipient,
             'recommendation' => mb_substr($recommendation, 0, 2000),
             'patient_message' => $patientMessage !== '' ? mb_substr($patientMessage, 0, 1000) : null,
@@ -250,19 +337,23 @@ class AfterSignService
         if (trim($reason) === '') {
             throw new WorkflowException(__('Give a reason for rejecting this item.'));
         }
-        $this->conditional($item, ['AWAITING_REVIEW', 'APPROVED'], false, ['status' => 'REJECTED', 'review_note' => mb_substr(trim($reason), 0, 1000)]);
+        $this->conditional($item, ['AWAITING_REVIEW', 'APPROVED'], null, ['status' => 'REJECTED', 'review_note' => mb_substr(trim($reason), 0, 1000)]);
         AuditLogger::record('aftersign.rejected', $user, $item->imagingCase, ['item:'.$item->id]);
 
         return $item->refresh();
     }
 
     /** Send through the in-platform channels only: demo inbox (referring physician) and/or the patient portal. */
-    public function communicate(FollowupItem $item, User $user): FollowupItem
+    public function communicate(FollowupItem $item, User $user, int $seenId, int $seenVersion): FollowupItem
     {
         $this->authorize($item->imagingCase, $user, [Role::Radiologist]);
+        $this->requireItemSeen($item, $seenId, $seenVersion);
+        if ($item->communicated_at !== null && $item->communicated_by === $user->id) {
+            return $item; // already sent by this radiologist: a repeated request never sends twice
+        }
         $this->requireStatus($item, ['APPROVED']);
         $this->requireLatestVersion($item);
-        $this->conditional($item, ['APPROVED'], true, ['status' => 'COMMUNICATED', 'communicated_by' => $user->id, 'communicated_at' => now()]);
+        $this->conditional($item, ['APPROVED'], [$seenId, $seenVersion], ['status' => 'COMMUNICATED', 'communicated_by' => $user->id, 'communicated_at' => now()]);
         AuditLogger::record('aftersign.communicated', $user, $item->imagingCase, ['item:'.$item->id, $item->recipient]);
 
         return $item->refresh();
@@ -337,17 +428,65 @@ class AfterSignService
      * expected statuses (and, when required, still on the latest report version) at write time. A concurrent
      * amendment or another reviewer's action makes it fail cleanly instead of being overwritten.
      */
-    private function conditional(FollowupItem $item, array $from, bool $latestOnly, array $changes): void
+    private function conditional(FollowupItem $item, array $from, ?array $seen, array $changes): void
     {
-        Tx::run(function () use ($item, $from, $latestOnly, $changes) {
+        Tx::run(function () use ($item, $from, $seen, $changes) {
             $q = FollowupItem::where('id', $item->id)->whereIn('status', $from);
-            if ($latestOnly) {
-                $q->where('report_version_id', $this->latest($item->imagingCase)?->id);
+            if ($seen !== null) {
+                // Re-checked at write time: the version the reviewer saw is still the latest one.
+                $this->requireSeen($this->latest($item->imagingCase), $seen[0], $seen[1]);
+                $q->where('report_version_id', $seen[0]);
             }
             if ($q->update($changes + ['updated_at' => now()]) !== 1) {
                 throw new WorkflowException(__('This item changed meanwhile (for example the report was amended, or another reviewer acted). Reload and review it again.'));
             }
         });
+    }
+
+    /**
+     * The report version the professional saw (id AND number, both from the page they acted on) must still be the
+     * latest one. Otherwise another professional saved, signed or amended meanwhile: recoverable 409, nothing done.
+     */
+    private function requireSeen(?ReportVersion $latest, ?int $seenId, ?int $seenVersion): void
+    {
+        if ($latest?->id !== $seenId || $latest?->version !== $seenVersion) {
+            throw WorkflowException::stale();
+        }
+    }
+
+    /** An item action is bound to the version the item was drafted from, and that version must be the latest. */
+    private function requireItemSeen(FollowupItem $item, int $seenId, int $seenVersion): void
+    {
+        if ($item->report_version_id !== $seenId) {
+            throw WorkflowException::stale();
+        }
+        $this->requireSeen($this->latest($item->imagingCase), $seenId, $seenVersion);
+    }
+
+    /** Reports are released/reviewed only on a case still in a reporting state (re-read, not the request's copy). */
+    private function requireReportable(ImagingCase $case): void
+    {
+        if (! in_array(ImagingCase::whereKey($case->id)->first()?->state, self::REPORT_STATES, true)) {
+            throw WorkflowException::stale();
+        }
+    }
+
+    /**
+     * A repeated identical request (double click, retry): the latest version was created by this user directly on
+     * top of the version they saw, with exactly the same content. Returning it is the idempotent answer.
+     */
+    private function isReplay(?ReportVersion $latest, User $user, ?int $seenId, ?int $seenVersion, array $same): bool
+    {
+        if (! $latest || $latest->author_id !== $user->id || $latest->supersedes_id !== $seenId || $latest->version !== ($seenVersion ?? 0) + 1) {
+            return false;
+        }
+        foreach ($same as $k => $v) {
+            if ($latest->{$k} !== $v) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private function requireLatestVersion(FollowupItem $item): void

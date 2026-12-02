@@ -22,7 +22,7 @@ it('distinguishes a signed report from a report released to the patient', functi
         ->and(s5Stage($p->careTimeline($case, false), 'report')['note'])->toContain('not released')
         ->and(s5Stage($p->careTimeline($case, true), 'report')['status'])->toBe('current')
         ->and(s5Stage($p->careTimeline($case, true), 'report')['note'])->toContain('will share it');
-    app(AfterSignService::class)->release($case, demoUser('demo-sp', 'radiologist'));
+    app(AfterSignService::class)->release($case, demoUser('demo-sp', 'radiologist'), ...array_values(reportSeen($case)));
     expect(s5Stage($p->careTimeline($case->refresh(), true), 'report')['status'])->toBe('done');
 });
 
@@ -42,7 +42,7 @@ it('marks follow-up as not applicable when the extraction found no explicit reco
     app(AfterSignService::class)->amend($case, $rad, 'FINDINGS: Normal study (synthetic). IMPRESSION: No acute abnormality.', 'Synthetic correction');
     // R08: "no follow-up" is never concluded automatically; the radiologist confirms it explicitly.
     expect(s5Stage(app(CasePresenter::class)->careTimeline($case->refresh()), 'followup')['status'])->not->toBe('not_applicable');
-    $this->actingAs($rad)->post(route('followups.none', $case))->assertSessionHas('success');
+    $this->actingAs($rad)->post(route('followups.none', $case), reportSeen($case))->assertSessionHas('success');
     $st = s5Stage(app(CasePresenter::class)->careTimeline($case->refresh()), 'followup');
     expect(FollowupItem::where('imaging_case_id', $case->id)->whereIn('status', ['AWAITING_REVIEW', 'APPROVED'])->count())->toBe(0)
         ->and($st['status'])->toBe('not_applicable');
@@ -75,7 +75,7 @@ it('never lets an approval overwrite an item superseded by a concurrent amendmen
     $item = FollowupItem::where('imaging_case_id', $case->id)->where('status', 'AWAITING_REVIEW')->firstOrFail();
     // The amendment lands between the reviewer opening the item and pressing "approve".
     FollowupItem::where('id', $item->id)->update(['status' => 'SUPERSEDED']);
-    expect(fn () => app(AfterSignService::class)->approve($item, $rad, ['recipient' => 'referring_physician', 'recommendation' => 'x', 'responsible_role' => 'Referring physician']))
+    expect(fn () => app(AfterSignService::class)->approve($item, $rad, ['recipient' => 'referring_physician', 'recommendation' => 'x', 'responsible_role' => 'Referring physician'], ...array_values(reportSeen($case))))
         ->toThrow(WorkflowException::class);
     expect($item->refresh()->status)->toBe('SUPERSEDED');
 });
