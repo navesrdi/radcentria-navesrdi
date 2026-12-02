@@ -15,7 +15,7 @@ Rules in force: no production deploy, no `demo:reset` on production, no destruct
 | 3 | §5/§7 Protocol integrity + order ↔ case link (relevant change → stale decision + radiologist review) | P0 | ✅ done |
 | 4 | §10 Marie three-level presentation (conversation / grounding / audit) | P1 | ✅ done |
 | 5 | §22 Judge experience: scenarios, guide states incl. urgent, role transitions | P1 | ✅ done |
-| 6 | §11 CareLoop patient view, §13 My Questions, §16 .ics, §15 facility navigation | P1/P2 | pending |
+| 6 | §11 CareLoop patient view, §13 My Questions, §16 .ics, §15 facility navigation | P1/P2 | ✅ done (facility editing UI pending) |
 | 7 | §26 i18n residuals (Marie steps, risk factors), §25 a11y re-run | P2 | pending |
 | 8 | §34 competitiveness report, §35 demo scripts, final report | — | pending |
 
@@ -72,9 +72,18 @@ Rules in force: no production deploy, no `demo:reset` on production, no destruct
   policy. Technologist step text updated for the Marie redesign.
 - Tests: `JudgeScenariosTest` (5); urgent-check, role-switch-check, E2E, marie-check PASS.
 
+### Block 6 — Patient journey (§11, §13, §15, §16)
+- CareLoop: "Exam requested" is the first stage when a requisition is linked (recorded fact).
+- My Questions: patient → nursing / technologist / radiologist; duplicates ignored; staff answer with their name
+  (separate from Marie); patient marks "clarified"; not a channel for urgent symptoms. Migration
+  `2026_12_05_000300_create_patient_questions`.
+- Calendar: `.ics` (UTC, 1-day reminder, no clinical details). Facility: institution-configured `settings.facility`,
+  synthetic defaults clearly labeled, map link only for a configured non-synthetic address. Admin editing UI: pending.
+- Tests: `PatientJourneyExtrasTest` (3); a11y (fixed a 320 px overflow found by the check), ui, responsive, E2E PASS.
+
 ## Next exact step
-Block 6: patient CareLoop (§11) with the order as first stage, My Questions (§13), calendar .ics (§16), facility
-navigation (§15, institution-configured, synthetic) — keep scope small and real.
+Block 7: docs (KNOWN_LIMITATIONS, NEXT_SPRINT, REVIEW, DEMO 60/90/180 s, DEPLOY with 3 new migrations), competitiveness
+report (§34), final self-audit, full validation matrix, final report.
 
 ## External dependencies / blockers
 - Live AI smoke: needs explicit authorization for paid calls (not given in this sprint brief) → mocks only.

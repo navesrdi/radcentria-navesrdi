@@ -3,6 +3,7 @@
 namespace App\Domain\Cases;
 
 use App\Domain\Evidence\EvidenceCatalog;
+use App\Domain\Facility\FacilityGuide;
 use App\Domain\Protocols\ExamCatalog;
 use App\Domain\Safety\UrgencyService;
 use App\Domain\Screening\ScreeningEngine;
@@ -19,6 +20,7 @@ use App\Models\EvidenceSource;
 use App\Models\FollowupItem;
 use App\Models\ImagingCase;
 use App\Models\ImagingOrder;
+use App\Models\PatientQuestion;
 use App\Models\Protocol;
 use App\Models\ReportVersion;
 use App\Models\User;
@@ -227,6 +229,8 @@ class CasePresenter
                 CaseState::ReadyForAcquisition, CaseState::Hold, CaseState::InformationRequired, CaseState::AcquisitionComplete], true)
                 ? $this->clinical->progressionBlockers($case) : [],
             'policy' => $policy->toArray(),
+            // "My Questions" the patient left for the care team (answers are a professional's, never Marie's).
+            'patientQuestions' => PatientQuestion::with('answerer')->where('imaging_case_id', $case->id)->orderByRaw("CASE WHEN status = 'open' THEN 0 ELSE 1 END")->orderByDesc('id')->get()->map->present()->values(),
             // Orders linked to this case (the requisition behind the exam), with any change waiting for review.
             'orders' => ImagingOrder::where('imaging_case_id', $case->id)->latest('id')->get()->map(fn ($o) => [
                 'id' => $o->id, 'reference' => $o->reference, 'status' => $o->status, 'version' => $o->version, 'source' => $o->source,
@@ -442,6 +446,13 @@ class CasePresenter
                 : $stage('followup', __('Follow-up'), $itemsClosed, $signed && ! $itemsClosed, $forPatient ? __('Your care team') : $role('radiologist'),
                     $signed && $items->isEmpty() ? ($forPatient ? null : __('No follow-up items recorded yet.')) : null),
         ];
+        // The journey starts with the requisition when one is linked to the case (recorded fact, never assumed).
+        $order = ImagingOrder::where('imaging_case_id', $case->id)->latest('id')->first();
+        if ($order) {
+            array_unshift($stages, ['key' => 'order', 'label' => __('Exam requested'), 'status' => 'done',
+                'owner' => $forPatient ? null : __('Requesting physician'),
+                'note' => $forPatient ? __('Your exam request was received.') : __('Requisition :ref (:status).', ['ref' => $order->reference, 'status' => __(str_replace('_', ' ', $order->status))])]);
+        }
         if ($urgent && ! $canceled) {
             foreach ($stages as &$st) {
                 if (in_array($st['status'], ['current', 'blocked'], true)) {
@@ -542,6 +553,8 @@ class CasePresenter
             'learnMore' => EvidenceSource::where('audience', 'patient')->orderBy('id')->get()
                 ->map(fn ($s) => ['id' => $s->id, 'title' => $s->title, 'publisher' => $s->organization, 'url' => $s->url, 'language' => 'en', 'status' => $s->status])->values(),
             'questions' => $questions,
+            'myQuestions' => PatientQuestion::with('answerer')->where('imaging_case_id', $case->id)->orderByDesc('id')->get()->map->present()->values(),
+            'facility' => FacilityGuide::for($case->institution),
             'drafts' => $drafts,
             'journey' => $this->journey($case),
             'care' => $this->careTimeline($case, true),

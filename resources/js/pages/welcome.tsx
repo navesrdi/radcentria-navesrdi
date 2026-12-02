@@ -345,7 +345,7 @@ export default function Welcome() {
                                     {t('Explore on your own')}
                                 </a>
                             </div>
-                            <fieldset className="mt-4">
+                            <fieldset className="mt-4 min-w-0">
                                 <legend className="text-sm font-semibold">{t('Or start one focused scenario:')}</legend>
                                 <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
                                     <label htmlFor="judge-inst" className="text-muted-foreground text-xs">
@@ -353,7 +353,7 @@ export default function Welcome() {
                                     </label>
                                     <select
                                         id="judge-inst"
-                                        className="border-input bg-background h-9 rounded-md border px-2 text-sm"
+                                        className="border-input bg-background h-9 w-full max-w-full min-w-0 rounded-md border px-2 text-sm sm:w-auto"
                                         value={judgeInst ?? ''}
                                         onChange={(e) => setJudgeInst(Number(e.target.value))}
                                     >
@@ -374,7 +374,7 @@ export default function Welcome() {
                                                     localStorage.setItem('demo-guide-open', 'true');
                                                     startSandbox(judgeInst!, s.key);
                                                 }}
-                                                className="bg-card hover:border-brand-teal flex h-full w-full flex-col items-start rounded-lg border p-3 text-left disabled:opacity-60"
+                                                className="bg-card hover:border-brand-teal flex h-full w-full min-w-0 flex-col items-start rounded-lg border p-3 text-left break-words disabled:opacity-60"
                                             >
                                                 <span className="text-sm font-semibold">
                                                     {entering !== null && judgeScenario === s.key ? t('Creating…') : t(s.title)}

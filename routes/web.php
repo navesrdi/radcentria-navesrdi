@@ -9,6 +9,7 @@ use App\Http\Controllers\HomeController;
 use App\Http\Controllers\LandingController;
 use App\Http\Controllers\LocaleController;
 use App\Http\Controllers\Patient\PatientCaseController;
+use App\Http\Controllers\PatientQuestionController;
 use App\Http\Controllers\Staff\CareTaskController;
 use App\Http\Controllers\Staff\CaseController;
 use App\Http\Controllers\Staff\FhirController;
@@ -48,6 +49,9 @@ Route::middleware(['auth'])->group(function () {
         Route::delete('cases/{case}/passport', [PatientCaseController::class, 'revokePassport'])->name('passport.revoke');
         // Explicit urgency: independent of the chat, the AI and the assistant quota.
         Route::post('cases/{case}/urgent', [PatientCaseController::class, 'raiseUrgent'])->middleware('throttle:10,1')->name('urgent');
+        Route::post('cases/{case}/questions', [PatientQuestionController::class, 'store'])->middleware('throttle:20,1')->name('questions.store');
+        Route::post('cases/{case}/questions/{question}/clarified', [PatientQuestionController::class, 'clarified'])->name('questions.clarified');
+        Route::get('cases/{case}/calendar.ics', [PatientCaseController::class, 'calendar'])->name('calendar');
     });
 
     // Workflow actions: any role, authorized per case and action on the server.
@@ -84,6 +88,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('orders/{order}/decide', [OrderController::class, 'decide'])->name('orders.decide');
         Route::post('orders/{order}/link', [OrderController::class, 'link'])->name('orders.link');
         Route::post('orders/{order}/case-reviewed', [OrderController::class, 'caseReviewed'])->name('orders.case-reviewed');
+        Route::post('cases/{case}/questions/{question}/answer', [PatientQuestionController::class, 'answer'])->name('questions.answer');
         Route::post('cases/{case}/urgent/{alert}/{step}', [UrgentAlertController::class, 'step'])
             ->whereNumber('alert')->whereIn('step', ['acknowledge', 'assess', 'refer'])->middleware('throttle:30,1')->name('urgent.step');
         Route::post('care-tasks/{task}/resolve', [CareTaskController::class, 'resolve'])->middleware('role:nurse,radiologist')->name('care-tasks.resolve');

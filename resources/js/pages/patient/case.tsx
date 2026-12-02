@@ -1,6 +1,7 @@
 import { CareTimeline, type CareTimelineData } from '@/components/rc/journey';
 import { SafeMarkdown } from '@/components/rc/marie';
 import { MarieFloating } from '@/components/rc/marie-floating';
+import { MyQuestions, WhereToGo, type Facility, type MyQuestion } from '@/components/rc/patient-extras';
 import { Questionnaire, type PatientQuestion } from '@/components/rc/questionnaire';
 import { formatDate, formatDateTime, formatValue } from '@/components/rc/status';
 import { Button } from '@/components/ui/button';
@@ -41,6 +42,8 @@ interface Props {
         firstName: string;
     };
     canEdit: boolean;
+    myQuestions: MyQuestion[];
+    facility: Facility;
     questions: PatientQuestion[];
     drafts: { id: number; key: string; label: string; value: string }[];
     care: CareTimelineData;
@@ -105,7 +108,7 @@ export default function PatientCase() {
     const p = usePage<Props>().props;
     const c = p.case;
     const [saving, setSaving] = useState<string | null>(null);
-    usePoll(10000, { only: ['case', 'care', 'passport', 'urgent', 'urgentAlert', 'aftersign', 'postExamTask'] });
+    usePoll(10000, { only: ['case', 'care', 'passport', 'urgent', 'urgentAlert', 'aftersign', 'postExamTask', 'myQuestions'] });
 
     const reload = () => router.reload({ only: ['messages', 'questions', 'drafts', 'urgent', 'urgentAlert', 'case', 'care'] });
     const confirmDraft = (id: number, accept: boolean) => {
@@ -228,7 +231,9 @@ export default function PatientCase() {
 
             {p.aftersign && done && <AfterYourScan data={p.aftersign} />}
 
+            {c.state !== 'CANCELED' && <WhereToGo caseId={c.id} facility={p.facility} scheduled={!!c.scheduledAt} />}
             <AboutYourExam p={p} />
+            <MyQuestions caseId={c.id} questions={p.myQuestions} />
 
             <MarieFloating
                 caseId={c.id}

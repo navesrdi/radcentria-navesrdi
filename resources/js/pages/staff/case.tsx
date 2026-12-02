@@ -10,6 +10,7 @@ import { EvidenceCardView } from '@/components/rc/evidence-card';
 import { Panel } from '@/components/rc/fields';
 import { CareTimeline, type CareTimelineData } from '@/components/rc/journey';
 import { MarieAvatar } from '@/components/rc/marie';
+import { PatientQuestionsPanel, type MyQuestion } from '@/components/rc/patient-extras';
 import { StatusPill, formatDateTime } from '@/components/rc/status';
 import { Timeline } from '@/components/rc/timeline';
 import AppLayout from '@/layouts/app-layout';
@@ -48,6 +49,7 @@ interface Props {
     messages: ChatMessage[];
     passport: { issuedAt: string; redeemedAt: string | null; expired: boolean; revoked: boolean } | null;
     urgent: UrgentData;
+    patientQuestions: MyQuestion[];
     orders: {
         id: number;
         reference: string;
@@ -286,6 +288,7 @@ export default function CasePage() {
 
                 <CareTimeline data={p.care} />
                 <UrgentPanel caseId={c.id} version={baseVersion} locked={stale} data={p.urgent} />
+                <PatientQuestionsPanel caseId={c.id} questions={p.patientQuestions} role={role} />
                 <NextForYou
                     actions={p.actions.filter((a) => a.name !== 'resolve_urgent_alert')}
                     urgentOpen={p.urgent.active && role !== 'admin'}

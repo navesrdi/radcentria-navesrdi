@@ -7,6 +7,7 @@ use App\Domain\Cases\CasePresenter;
 use App\Domain\Cases\FactCatalog;
 use App\Domain\Cases\FactService;
 use App\Domain\Cases\FactSource;
+use App\Domain\Facility\FacilityGuide;
 use App\Domain\Passport\PassportService;
 use App\Domain\Safety\UrgencyService;
 use App\Domain\Workflow\CaseState;
@@ -99,6 +100,42 @@ class PatientCaseController extends Controller
         }
 
         return back();
+    }
+
+    /**
+     * Calendar file (.ics) for the appointment. No clinical detail in the title or description by default (a calendar
+     * may be shared or synced); times are written in UTC so every calendar converts them to the device's time zone.
+     */
+    public function calendar(Request $request, ImagingCase $case): \Symfony\Component\HttpFoundation\Response
+    {
+        Gate::authorize('view', $case);
+        abort_unless($case->scheduled_at !== null, 404);
+        $facility = FacilityGuide::for($case->institution);
+        $start = $case->scheduled_at->copy()->utc();
+        $esc = fn (string $v) => str_replace([chr(92), ';', ',', "\n"], [chr(92).chr(92), chr(92).';', chr(92).',', chr(92).'n'], $v);
+        $desc = __('Imaging appointment at :institution. Arrive :min minutes early and bring: :docs', [
+            'institution' => $case->institution->name, 'min' => $facility['arrive_minutes_before'], 'docs' => $facility['documents'],
+        ]);
+        $lines = [
+            'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//RadCentria//Hackathon prototype//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+            'BEGIN:VEVENT',
+            'UID:radcentria-case-'.$case->id.'-'.$start->format('Ymd\THis\Z').'@radcentria.invalid',
+            'DTSTAMP:'.now()->utc()->format('Ymd\THis\Z'),
+            'DTSTART:'.$start->format('Ymd\THis\Z'),
+            'DTEND:'.$start->copy()->addHour()->format('Ymd\THis\Z'),
+            'SUMMARY:'.$esc(__('Imaging appointment')),
+            'LOCATION:'.$esc(trim($case->institution->name.' · '.($facility['address'] ?? $facility['unit']))),
+            'DESCRIPTION:'.$esc($desc),
+        ];
+        if ($request->boolean('reminder', true)) {
+            array_push($lines, 'BEGIN:VALARM', 'TRIGGER:-P1D', 'ACTION:DISPLAY', 'DESCRIPTION:'.$esc(__('Imaging appointment tomorrow')), 'END:VALARM');
+        }
+        array_push($lines, 'END:VEVENT', 'END:VCALENDAR');
+
+        return response(implode("\r\n", $lines)."\r\n", 200, [
+            'Content-Type' => 'text/calendar; charset=utf-8',
+            'Content-Disposition' => 'attachment; filename="imaging-appointment.ics"',
+        ]);
     }
 
     /** "I have symptoms now": raises an urgent alert for the care team. Works without the assistant or AI. */
