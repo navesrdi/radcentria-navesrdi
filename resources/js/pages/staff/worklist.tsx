@@ -1,12 +1,26 @@
-import { ScreeningPill, StatusPill, formatDateTime } from '@/components/rc/status';
+import { StatusPill, formatDateTime } from '@/components/rc/status';
 import AppLayout from '@/layouts/app-layout';
+import { useT } from '@/lib/i18n';
+import { cn } from '@/lib/utils';
 import { type SharedData } from '@/types';
 import { type WorklistRow } from '@/types/case';
 import { Head, Link, router, usePage, usePoll } from '@inertiajs/react';
-import { ArrowRight, CheckCircle2, ClipboardList, FlaskConical, Inbox, Lock, PauseCircle, Siren, Stethoscope } from 'lucide-react';
-import { useState } from 'react';
+import {
+    ArrowRight,
+    CheckCircle2,
+    ChevronRight,
+    Circle,
+    ClipboardList,
+    FlaskConical,
+    Hourglass,
+    Inbox,
+    Lock,
+    PauseCircle,
+    Siren,
+    Stethoscope,
+} from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 
-import { t } from '@/lib/i18n';
 interface Props {
     queue: WorklistRow[];
     others: WorklistRow[];
@@ -31,141 +45,120 @@ interface CareTaskRow {
     resolvedAt: string | null;
 }
 
-/** Post-exam tasks (e.g. symptoms reported after the case was closed): owner, date, status, mandatory human resolution. */
-function CareTasks({ tasks }: { tasks: CareTaskRow[] }) {
-    const [open, setOpen] = useState<number | null>(null);
-    const [text, setText] = useState('');
-    const [busy, setBusy] = useState(false);
-    if (!tasks.length) return null;
+const linkClass = 'rounded-sm font-medium underline-offset-2 hover:underline';
+
+/** Section heading with a count; the same markup inside a <summary> for collapsible sections. */
+function SectionTitle({ id, icon, children, count }: { id: string; icon?: ReactNode; children: ReactNode; count: ReactNode }) {
     return (
-        <section aria-labelledby="q-tasks">
-            <h2 id="q-tasks" className="mb-2 flex items-center gap-1.5 text-sm font-semibold">
-                <ClipboardList className="size-4" aria-hidden /> {t('Post-exam tasks')}{' '}
-                <span className="text-muted-foreground font-normal">
-                    ({tasks.filter((x) => x.status === 'OPEN').length} {t('open')})
-                </span>
-            </h2>
-            <ul className="bg-card divide-y rounded-lg border text-sm">
-                {tasks.map((task) => (
-                    <li key={task.id} className="p-3">
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                            <div>
-                                <p className="font-medium">
-                                    {task.status === 'OPEN' ? (
-                                        <span className="mr-1.5 inline-flex items-center gap-1 rounded bg-red-700 px-1.5 py-0.5 text-[11px] font-bold text-white">
-                                            <Siren className="size-3" aria-hidden /> {t('Open item')}
-                                        </span>
-                                    ) : (
-                                        <span className="mr-1.5 inline-flex items-center gap-1 rounded bg-teal-50 px-1.5 py-0.5 text-[11px] font-semibold text-teal-900 ring-1 ring-teal-300 dark:bg-teal-950 dark:text-teal-100">
-                                            <CheckCircle2 className="size-3" aria-hidden /> {t('Resolved')}
-                                        </span>
-                                    )}
-                                    {task.kind} · {task.patient}
-                                </p>
-                                <p className="text-muted-foreground text-xs">
-                                    {task.reference} · {t('Reported :time', { time: formatDateTime(task.createdAt) })} ·{' '}
-                                    {t('Owner: :role', { role: task.assignee })}
-                                </p>
-                                {task.resolution && (
-                                    <p className="mt-1 text-xs">
-                                        {t('Resolution:')} {task.resolution}
-                                    </p>
-                                )}
-                            </div>
-                            {task.status === 'OPEN' && open !== task.id && (
-                                <button
-                                    type="button"
-                                    className="text-brand-teal min-h-9 text-sm font-medium underline"
-                                    onClick={() => {
-                                        setOpen(task.id);
-                                        setText('');
-                                    }}
-                                >
-                                    {t('Resolve after assessment')}
-                                </button>
-                            )}
-                        </div>
-                        {open === task.id && (
-                            <form
-                                className="mt-2 space-y-2"
-                                onSubmit={(e) => {
-                                    e.preventDefault();
-                                    setBusy(true);
-                                    router.post(
-                                        route('care-tasks.resolve', task.id),
-                                        { resolution: text },
-                                        {
-                                            preserveScroll: true,
-                                            onFinish: () => {
-                                                setBusy(false);
-                                                setOpen(null);
-                                            },
-                                        },
-                                    );
-                                }}
-                            >
-                                <label htmlFor={`res-${task.id}`} className="block text-xs font-medium">
-                                    {t('What was done (required, recorded with your name)')}
-                                </label>
-                                <textarea
-                                    id={`res-${task.id}`}
-                                    required
-                                    minLength={5}
-                                    value={text}
-                                    onChange={(e) => setText(e.target.value)}
-                                    className="bg-background w-full rounded-md border p-2 text-sm"
-                                    rows={2}
-                                />
-                                <div className="flex gap-2">
-                                    <button
-                                        type="submit"
-                                        disabled={busy || text.trim().length < 5}
-                                        className="bg-brand-navy min-h-9 rounded-md px-3 text-sm font-medium text-white disabled:opacity-60"
-                                    >
-                                        {t('Record resolution')}
-                                    </button>
-                                    <button type="button" className="min-h-9 rounded-md border px-3 text-sm" onClick={() => setOpen(null)}>
-                                        {t('Cancel')}
-                                    </button>
-                                </div>
-                            </form>
-                        )}
-                    </li>
-                ))}
-            </ul>
+        <h2 id={id} className="flex items-center gap-1.5 text-sm font-semibold">
+            {icon}
+            {children} <span className="text-muted-foreground font-normal">({count})</span>
+        </h2>
+    );
+}
+
+/** A section that starts collapsed (native <details>: keyboard accessible, state kept across polling). */
+function Collapsible({
+    id,
+    title,
+    count,
+    defaultOpen,
+    children,
+}: {
+    id: string;
+    title: string;
+    count: number;
+    defaultOpen?: boolean;
+    children: ReactNode;
+}) {
+    return (
+        <section aria-labelledby={id}>
+            <details className="group" open={defaultOpen}>
+                <summary className="hover:bg-muted/60 -mx-2 flex min-h-9 cursor-pointer list-none items-center gap-1 rounded-md px-2 [&::-webkit-details-marker]:hidden">
+                    <ChevronRight className="text-muted-foreground size-4 shrink-0 transition-transform group-open:rotate-90" aria-hidden />
+                    <SectionTitle id={id} count={count}>
+                        {title}
+                    </SectionTitle>
+                </summary>
+                <div className="mt-2">{children}</div>
+            </details>
         </section>
     );
 }
 
-/** Visible priority marker (icon + text, never color alone). Rows are already sorted by priority on the server. */
-function PriorityBadge({ r }: { r: WorklistRow }) {
-    if (r.priority === 0)
+/** Priority marker: icon + text + contrast, never color alone. Rows are already sorted by priority on the server. */
+function PriorityBadge({ priority }: { priority: number | undefined }) {
+    const t = useT();
+    const base = 'inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] leading-4 whitespace-nowrap';
+    if (priority === 0)
         return (
-            <span className="mb-1 inline-flex items-center gap-1 rounded bg-red-700 px-1.5 py-0.5 text-[11px] font-bold text-white">
+            <span className={cn(base, 'bg-red-700 font-bold text-white')}>
                 <Siren className="size-3" aria-hidden /> {t('Urgent alert')}
             </span>
         );
-    if (r.priority === 1)
+    if (priority === 1)
         return (
-            <span className="mb-1 inline-flex items-center gap-1 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-950 ring-1 ring-amber-400 dark:bg-amber-900 dark:text-amber-50">
+            <span className={cn(base, 'bg-amber-100 font-semibold text-amber-950 ring-1 ring-amber-400 dark:bg-amber-900 dark:text-amber-50')}>
                 <PauseCircle className="size-3" aria-hidden /> {t('On hold — re-review')}
             </span>
         );
-    if (r.priority === 2)
+    if (priority === 2)
         return (
-            <span className="mb-1 inline-flex items-center gap-1 rounded bg-sky-50 px-1.5 py-0.5 text-[11px] font-semibold text-sky-950 ring-1 ring-sky-300 dark:bg-sky-950 dark:text-sky-50">
+            <span className={cn(base, 'bg-sky-50 font-semibold text-sky-950 ring-1 ring-sky-300 dark:bg-sky-950 dark:text-sky-50')}>
                 <Stethoscope className="size-3" aria-hidden /> {t('Needs a clinician')}
             </span>
         );
-    return null;
+    return (
+        <span className={cn(base, 'text-muted-foreground')}>
+            <Circle className="size-3" aria-hidden /> {t('Routine')}
+        </span>
+    );
 }
 
-function Rows({ rows, emptyText, sandboxCaseId }: { rows: WorklistRow[]; emptyText: string; sandboxCaseId: number | null }) {
+/** The one thing to do next on this row: the next action, else why it is blocked, else who acts next. */
+function PendingItem({ r }: { r: WorklistRow }) {
+    const t = useT();
+    if (r.nextAction) {
+        const urgent = r.priority === 0;
+        const Icon = urgent ? Siren : ArrowRight;
+        return (
+            <span className={cn('inline-flex items-start gap-1', urgent ? 'font-semibold text-red-800 dark:text-red-300' : 'text-foreground')}>
+                <Icon className="mt-0.5 size-3.5 shrink-0" aria-hidden /> {r.nextAction}
+            </span>
+        );
+    }
+    if (r.nextActionBlocked)
+        return (
+            <span className="inline-flex items-start gap-1 text-amber-900 dark:text-amber-300">
+                <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden /> {t('Blocked: :action', { action: r.nextActionBlocked })}
+            </span>
+        );
+    if (r.owner)
+        return (
+            <span className="text-muted-foreground inline-flex items-start gap-1">
+                <Hourglass className="mt-0.5 size-3.5 shrink-0" aria-hidden /> {t('Acts next: :who', { who: r.owner })}
+            </span>
+        );
+    return <span className="text-muted-foreground">—</span>;
+}
+
+function Rows({
+    rows,
+    emptyText,
+    sandboxCaseId,
+    closed,
+}: {
+    rows: WorklistRow[];
+    emptyText: string;
+    sandboxCaseId: number | null;
+    closed?: boolean;
+}) {
+    const t = useT();
     if (!rows.length) {
         return (
-            <div className="text-muted-foreground flex items-center gap-2 rounded-lg border border-dashed p-6 text-sm">
+            <p className="text-muted-foreground flex items-center gap-2 rounded-lg border border-dashed px-3 py-2.5 text-sm">
                 <Inbox className="size-4" aria-hidden /> {emptyText}
-            </div>
+            </p>
         );
     }
     return (
@@ -173,144 +166,274 @@ function Rows({ rows, emptyText, sandboxCaseId }: { rows: WorklistRow[]; emptyTe
             <table className="w-full text-sm">
                 <thead className="bg-muted/60 text-muted-foreground text-left text-xs">
                     <tr>
-                        <th scope="col" className="px-3 py-2 font-medium">
-                            {t('Patient (synthetic)')}
+                        <th scope="col" className="py-2 pr-2 pl-3 font-medium">
+                            {t('Patient')}
                         </th>
-                        <th scope="col" className="hidden px-3 py-2 font-medium md:table-cell">
+                        <th scope="col" className="hidden px-2 py-2 font-medium md:table-cell">
                             {t('Exam')}
                         </th>
-                        <th scope="col" className="px-3 py-2 font-medium">
-                            {t('Step')}
+                        <th scope="col" className="hidden px-2 py-2 font-medium md:table-cell">
+                            {t('Status')}
                         </th>
-                        <th scope="col" className="hidden px-3 py-2 font-medium lg:table-cell">
-                            {t('Screening')}
-                        </th>
-                        <th scope="col" className="hidden px-3 py-2 font-medium xl:table-cell">
-                            {t('Updated')}
-                        </th>
-                        <th scope="col" className="px-3 py-2">
+                        {!closed && (
+                            <th scope="col" className="hidden px-2 py-2 font-medium md:table-cell">
+                                {t('Main pending item')}
+                            </th>
+                        )}
+                        {!closed && (
+                            <th scope="col" className="hidden px-2 py-2 font-medium lg:table-cell">
+                                {t('Priority')}
+                            </th>
+                        )}
+                        <th scope="col" className="py-2 pr-3 pl-2">
                             <span className="sr-only">{t('Open')}</span>
                         </th>
                     </tr>
                 </thead>
                 <tbody className="divide-y">
-                    {rows.map((r) => (
-                        <tr
-                            key={r.id}
-                            className={
-                                r.priority === 0 ? 'bg-red-50 dark:bg-red-950/40' : r.id === sandboxCaseId ? 'bg-teal-50/60 dark:bg-teal-950/40' : ''
-                            }
-                        >
-                            <td className="px-3 py-2.5">
-                                <div className="font-medium">
-                                    {r.patient}{' '}
-                                    <span className="text-muted-foreground font-normal">
-                                        · {r.age}
-                                        {r.sex}
+                    {rows.map((r) => {
+                        const urgent = r.priority === 0;
+                        const sandbox = r.id === sandboxCaseId;
+                        const href = route('cases.show', r.id);
+                        const chips = (
+                            <>
+                                {sandbox && (
+                                    <span className="inline-flex items-center gap-0.5 text-xs font-medium text-teal-800 dark:text-teal-300">
+                                        <FlaskConical className="size-3" aria-hidden /> {t('your sandbox')}
                                     </span>
-                                </div>
-                                <div className="text-muted-foreground flex flex-wrap items-center gap-1.5 text-xs">
-                                    {r.reference}
-                                    {r.id === sandboxCaseId && (
-                                        <span className="inline-flex items-center gap-0.5 font-medium text-teal-700 dark:text-teal-300">
-                                            <FlaskConical className="size-3" aria-hidden /> {t('your sandbox')}
-                                        </span>
+                                )}
+                                {r.scenario === 'fhir' && (
+                                    <span className="text-xs font-medium text-sky-800 dark:text-sky-300">{t('SIIM FHIR import')}</span>
+                                )}
+                            </>
+                        );
+                        return (
+                            <tr key={r.id} className={urgent ? 'bg-red-50 dark:bg-red-950/40' : sandbox ? 'bg-teal-50/60 dark:bg-teal-950/30' : ''}>
+                                {/* Left accent: red for an open urgent alert (paired with the icon + "Urgent alert" text). */}
+                                <td
+                                    className={cn(
+                                        'border-l-4 py-2 pr-2 pl-2 align-top max-md:w-full max-md:max-w-0',
+                                        urgent ? 'border-l-red-700' : 'border-l-transparent',
                                     )}
-                                    {r.scenario === 'fhir' && <span className="font-medium text-sky-700">{t('SIIM FHIR import')}</span>}
-                                </div>
-                            </td>
-                            <td className="hidden px-3 py-2.5 md:table-cell">
-                                {r.exam}
-                                {r.protocol && (
-                                    <div className="text-muted-foreground text-xs">
-                                        {t('Protocol')} {r.protocol}
-                                    </div>
-                                )}
-                            </td>
-                            <td className="px-3 py-2.5">
-                                <PriorityBadge r={r} />
-                                <div>
-                                    <StatusPill tone={r.stateTone}>{r.stateLabel}</StatusPill>
-                                </div>
-                                {r.nextAction && (
-                                    <div className="text-muted-foreground mt-1 text-xs">
-                                        {t('Next:')} {r.nextAction}
-                                    </div>
-                                )}
-                                {!r.nextAction && r.nextActionBlocked && (
-                                    <div className="mt-1 inline-flex items-center gap-1 text-xs text-amber-800 dark:text-amber-300">
-                                        <Lock className="size-3" aria-hidden />{' '}
-                                        {t('Blocked: :action (see the case)', { action: r.nextActionBlocked })}
-                                    </div>
-                                )}
-                                {r.owner && <div className="text-muted-foreground mt-0.5 text-xs">{t('Acts next: :who', { who: r.owner })}</div>}
-                            </td>
-                            <td className="hidden px-3 py-2.5 lg:table-cell">
-                                <ScreeningPill status={r.screening} />
-                            </td>
-                            <td className="text-muted-foreground hidden px-3 py-2.5 text-xs xl:table-cell">{formatDateTime(r.updatedAt)}</td>
-                            <td className="px-3 py-2.5 text-right">
-                                <Link
-                                    href={route('cases.show', r.id)}
-                                    className="text-brand-teal inline-flex items-center gap-1 text-sm font-medium hover:underline"
-                                    aria-label={t('Open case :reference for :patient', { reference: r.reference, patient: r.patient })}
                                 >
-                                    {t('Open')} <ArrowRight className="size-3.5" aria-hidden />
-                                </Link>
-                            </td>
-                        </tr>
-                    ))}
+                                    {/* Phone: line 1 = priority + patient + exam (truncated); line 2 = main pending item, else status. */}
+                                    <div className="flex items-center gap-x-1.5 gap-y-0.5 md:flex-wrap">
+                                        {r.priority !== undefined && r.priority <= 2 && (
+                                            <span className="shrink-0 lg:hidden">
+                                                <PriorityBadge priority={r.priority} />
+                                            </span>
+                                        )}
+                                        <Link href={href} className={cn(linkClass, 'shrink-0 md:shrink lg:whitespace-nowrap')}>
+                                            {r.patient}
+                                        </Link>
+                                        <span className="text-muted-foreground min-w-0 truncate text-xs md:hidden">· {r.exam}</span>
+                                        <span className="hidden md:contents">{chips}</span>
+                                    </div>
+                                    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs md:hidden">
+                                        {!closed && (r.nextAction || r.nextActionBlocked) ? (
+                                            <PendingItem r={r} />
+                                        ) : (
+                                            <StatusPill tone={r.stateTone}>{r.stateLabel}</StatusPill>
+                                        )}
+                                        {chips}
+                                    </div>
+                                </td>
+                                <td className="hidden px-2 py-2 align-top md:table-cell">
+                                    {r.exam}
+                                    {r.protocol && <span className="text-muted-foreground ml-1.5 text-xs whitespace-nowrap">{r.protocol}</span>}
+                                </td>
+                                <td className="hidden px-2 py-2 align-top md:table-cell">
+                                    <StatusPill tone={r.stateTone}>{r.stateLabel}</StatusPill>
+                                </td>
+                                {!closed && (
+                                    <td className="hidden px-2 py-2 align-top text-[13px] md:table-cell">
+                                        <PendingItem r={r} />
+                                    </td>
+                                )}
+                                {!closed && (
+                                    <td className="hidden px-2 py-2 align-top lg:table-cell">
+                                        <PriorityBadge priority={r.priority} />
+                                    </td>
+                                )}
+                                <td className="pt-0 pr-3 pb-1 pl-2 text-right align-top">
+                                    <Link
+                                        href={href}
+                                        className="text-brand-teal inline-flex min-h-9 items-center gap-1 rounded-sm text-sm font-medium whitespace-nowrap hover:underline"
+                                        aria-label={t('Open case :reference for :patient', { reference: r.reference, patient: r.patient })}
+                                    >
+                                        {t('Open')} <ArrowRight className="size-3.5" aria-hidden />
+                                    </Link>
+                                </td>
+                            </tr>
+                        );
+                    })}
                 </tbody>
             </table>
         </div>
     );
 }
 
+/** Post-exam tasks (e.g. symptoms reported after the case was closed): owner, date, status, mandatory human resolution. */
+function CareTaskItem({ task, editing, onEdit }: { task: CareTaskRow; editing: boolean; onEdit: (open: boolean) => void }) {
+    const t = useT();
+    const [text, setText] = useState('');
+    const [busy, setBusy] = useState(false);
+    const isOpen = task.status === 'OPEN';
+    return (
+        <li className={cn('border-l-4 py-2 pr-3 pl-2', isOpen ? 'border-l-red-700' : 'border-l-transparent')}>
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                <div className="min-w-0">
+                    <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                        {isOpen ? (
+                            <span className="inline-flex items-center gap-1 rounded bg-red-700 px-1.5 py-0.5 text-[11px] leading-4 font-bold text-white">
+                                <Siren className="size-3" aria-hidden /> {t('Open item')}
+                            </span>
+                        ) : (
+                            <span className="inline-flex items-center gap-1 rounded bg-teal-50 px-1.5 py-0.5 text-[11px] leading-4 font-semibold text-teal-900 ring-1 ring-teal-300 dark:bg-teal-950 dark:text-teal-100">
+                                <CheckCircle2 className="size-3" aria-hidden /> {t('Resolved')}
+                            </span>
+                        )}
+                        <span className="font-medium">{task.kind}</span>
+                        <span aria-hidden>·</span>
+                        <Link href={route('cases.show', task.caseId)} className={linkClass}>
+                            {task.patient}
+                        </Link>
+                    </p>
+                    <p className="text-muted-foreground text-xs">
+                        {t('Reported :time', { time: formatDateTime(task.createdAt) })} · {t('Owner: :role', { role: task.assignee })}
+                    </p>
+                    {task.resolution && (
+                        <p className="mt-0.5 text-xs">
+                            {t('Resolution:')} {task.resolution}
+                        </p>
+                    )}
+                </div>
+                {isOpen && !editing && (
+                    <button
+                        type="button"
+                        className="text-brand-teal min-h-9 rounded-sm text-sm font-medium underline"
+                        onClick={() => {
+                            setText('');
+                            onEdit(true);
+                        }}
+                    >
+                        {t('Resolve after assessment')}
+                    </button>
+                )}
+            </div>
+            {editing && (
+                <form
+                    className="mt-2 space-y-2"
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        setBusy(true);
+                        router.post(
+                            route('care-tasks.resolve', task.id),
+                            { resolution: text },
+                            {
+                                preserveScroll: true,
+                                onFinish: () => {
+                                    setBusy(false);
+                                    onEdit(false);
+                                },
+                            },
+                        );
+                    }}
+                >
+                    <label htmlFor={`res-${task.id}`} className="block text-xs font-medium">
+                        {t('What was done (required, recorded with your name)')}
+                    </label>
+                    <textarea
+                        id={`res-${task.id}`}
+                        required
+                        minLength={5}
+                        value={text}
+                        onChange={(e) => setText(e.target.value)}
+                        className="bg-background w-full rounded-md border p-2 text-sm"
+                        rows={2}
+                    />
+                    <div className="flex gap-2">
+                        <button
+                            type="submit"
+                            disabled={busy || text.trim().length < 5}
+                            className="bg-brand-navy min-h-9 rounded-md px-3 text-sm font-medium text-white disabled:opacity-60"
+                        >
+                            {t('Record resolution')}
+                        </button>
+                        <button type="button" className="min-h-9 rounded-md border px-3 text-sm" onClick={() => onEdit(false)}>
+                            {t('Cancel')}
+                        </button>
+                    </div>
+                </form>
+            )}
+        </li>
+    );
+}
+
+function CareTasks({ tasks }: { tasks: CareTaskRow[] }) {
+    const t = useT();
+    const [editing, setEditing] = useState<number | null>(null);
+    if (!tasks.length) return null;
+    const open = tasks.filter((x) => x.status === 'OPEN');
+    const resolved = tasks.filter((x) => x.status !== 'OPEN');
+    const item = (task: CareTaskRow) => (
+        <CareTaskItem key={task.id} task={task} editing={editing === task.id} onEdit={(on) => setEditing(on ? task.id : null)} />
+    );
+    return (
+        <section aria-labelledby="q-tasks" className="space-y-2">
+            <SectionTitle id="q-tasks" icon={<ClipboardList className="size-4" aria-hidden />} count={`${open.length} ${t('open')}`}>
+                {t('Post-exam tasks')}
+            </SectionTitle>
+            {open.length > 0 && <ul className="bg-card divide-y overflow-hidden rounded-lg border text-sm">{open.map(item)}</ul>}
+            {resolved.length > 0 && (
+                <details className="group">
+                    <summary className="text-muted-foreground hover:bg-muted/60 -mx-2 inline-flex min-h-9 cursor-pointer list-none items-center gap-1 rounded-md px-2 text-xs [&::-webkit-details-marker]:hidden">
+                        <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" aria-hidden />
+                        {t('Resolved')} ({resolved.length})
+                    </summary>
+                    <ul className="bg-card mt-1 divide-y overflow-hidden rounded-lg border text-sm">{resolved.map(item)}</ul>
+                </details>
+            )}
+        </section>
+    );
+}
+
 export default function Worklist() {
+    const t = useT();
     const { auth } = usePage<SharedData>().props;
     const { queue, others, completed, policy, sandboxCaseId, careTasks } = usePage<Props>().props;
     usePoll(8000, { only: ['queue', 'others', 'completed', 'careTasks'] });
+    // The visitor's own sandbox case is never hidden behind a collapsed section.
+    const sandboxInOthers = sandboxCaseId !== null && others.some((r) => r.id === sandboxCaseId);
 
     return (
         <AppLayout breadcrumbs={[{ title: t('Worklist'), href: '/worklist' }]}>
             <Head title={t('Worklist')} />
-            <div className="flex flex-1 flex-col gap-6 p-4 lg:p-6">
-                <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
-                    <div>
-                        <h1 className="text-xl font-semibold">{t(':role worklist', { role: auth.user.roleLabel })}</h1>
-                        <p className="text-muted-foreground text-sm">
-                            {auth.user.institution} · {policy.presetLabel} ·{' '}
-                            {policy.protocol_assignment_actor === 'radiologist'
-                                ? t('protocol assigned by the radiologist')
-                                : t('protocol selected by the technologist')}
-                        </p>
-                    </div>
-                    <p className="text-muted-foreground text-xs">{t('Updates automatically every few seconds.')}</p>
-                </div>
+            <div className="flex flex-1 flex-col gap-5 p-4 lg:p-6">
+                <header>
+                    <h1 className="text-xl font-semibold">{t(':role worklist', { role: auth.user.roleLabel })}</h1>
+                    <p className="text-muted-foreground text-sm">
+                        {auth.user.institution} · {policy.presetLabel}
+                    </p>
+                </header>
 
-                <CareTasks tasks={careTasks ?? []} />
-
-                <section aria-labelledby="q-mine">
-                    <h2 id="q-mine" className="mb-2 text-sm font-semibold">
-                        {t('Needs your action')} <span className="text-muted-foreground font-normal">({queue.length})</span>
-                    </h2>
+                <section aria-labelledby="q-mine" className="space-y-2">
+                    <SectionTitle id="q-mine" count={queue.length}>
+                        {t('Needs your action')}
+                    </SectionTitle>
                     <Rows rows={queue} emptyText={t('Nothing needs your action right now.')} sandboxCaseId={sandboxCaseId} />
                 </section>
 
-                <section aria-labelledby="q-others">
-                    <h2 id="q-others" className="mb-2 text-sm font-semibold">
-                        {t('In progress with others')} <span className="text-muted-foreground font-normal">({others.length})</span>
-                    </h2>
+                <CareTasks tasks={careTasks ?? []} />
+
+                <Collapsible id="q-others" title={t('In progress with others')} count={others.length} defaultOpen={sandboxInOthers}>
                     <Rows rows={others} emptyText={t('No other active cases.')} sandboxCaseId={sandboxCaseId} />
-                </section>
+                </Collapsible>
 
                 {completed.length > 0 && (
-                    <section aria-labelledby="q-done">
-                        <h2 id="q-done" className="mb-2 text-sm font-semibold">
-                            {t('Recently closed')}
-                        </h2>
-                        <Rows rows={completed} emptyText="" sandboxCaseId={sandboxCaseId} />
-                    </section>
+                    <Collapsible id="q-done" title={t('Recently closed')} count={completed.length}>
+                        <Rows rows={completed} emptyText="" sandboxCaseId={sandboxCaseId} closed />
+                    </Collapsible>
                 )}
             </div>
         </AppLayout>
