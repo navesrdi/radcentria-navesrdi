@@ -1,8 +1,16 @@
 #!/usr/bin/env bash
 # Return to a previous release. Restores the code AND a database snapshot taken by deploy.sh together, so code,
 # migrations, vendor and committed assets match again. Never prints or modifies .env.
-# Usage: bash scripts/rollback.sh storage/app/backups/<stamp>-<sha>.sqlite <previous-sha>
+# Usage: bash scripts/rollback.sh storage/app/backups/<stamp>-<sha12>.sqlite <previous-full-40-char-sha>
 # Script outside the project (e.g. /tmp): RC_APP_DIR=~/radcentria.navesrdi.com bash /tmp/rc-rollback.sh <backup> <sha>
+#
+# Guards (all checked BEFORE the site is touched):
+#   - the target must be a full 40-hex SHA that exists in the repository;
+#   - the snapshot must belong to that release: deploy.sh names it <stamp>-<first 12 chars of the release that was
+#     live when it was taken>.sqlite, so those 12 chars must be a prefix of the target SHA
+#     (FORCE_SNAPSHOT_MISMATCH=1 overrides this deliberately);
+#   - the snapshot must pass integrity + foreign-key checks.
+# Then writes are stopped FIRST: if `php artisan down` fails, the rollback stops (exit 1) and nothing is restored.
 #
 # Every check here is standalone (PHP + PDO only), so it works whatever release is being restored — including
 # releases older than the db:verify / db:path artisan commands.
@@ -13,14 +21,19 @@
 # and is not used here.
 main() {
     set -euo pipefail
-    local app_dir php composer backup sha stamp db emergency stage head
+    local app_dir php composer backup sha stamp db emergency stage head name snap_sha
     app_dir="${RC_APP_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
     app_dir="$(cd "$app_dir" 2>/dev/null && pwd || echo "$app_dir")"
     php="${PHP_BIN:-php}"
     composer="${COMPOSER_BIN:-$HOME/bin/composer.phar}"
-    backup="${1:?usage: rollback.sh <backup.sqlite> <previous-sha>}"
-    sha="${2:?usage: rollback.sh <backup.sqlite> <previous-sha>}"
+    backup="${1:?usage: rollback.sh <backup.sqlite> <previous-full-sha>}"
+    sha="$(printf '%s' "${2:?usage: rollback.sh <backup.sqlite> <previous-full-sha>}" | tr 'A-F' 'a-f')"
     stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+
+    if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+        echo "ERROR: rollback.sh needs the full 40-character SHA of the release to return to (got '$2'). Nothing was changed." >&2
+        exit 2
+    fi
 
     # R01: refuse to run anywhere but this project's root (never another site on the hosting account).
     if [ ! -f "$app_dir/artisan" ] || [ ! -f "$app_dir/composer.json" ] || ! grep -q '"laravel/framework"' "$app_dir/composer.json" \
@@ -39,10 +52,37 @@ main() {
     stage="checks"
 
     [ -f "$backup" ] || { echo "Backup not found: $backup" >&2; exit 1; }
+    # The snapshot must have been taken while the target release was live (deploy.sh names it after that SHA).
+    name="$(basename "$backup")"
+    snap_sha=""
+    [[ "$name" =~ ^[0-9]{8}T[0-9]{6}Z-([0-9a-f]{12})\.sqlite$ ]] && snap_sha="${BASH_REMATCH[1]}"
+    if [ -z "$snap_sha" ] || [[ "$sha" != "$snap_sha"* ]]; then
+        if [ "${FORCE_SNAPSHOT_MISMATCH:-0}" = 1 ]; then
+            echo "WARNING: snapshot ${name} is not named after ${sha:0:12}; restoring it anyway (FORCE_SNAPSHOT_MISMATCH=1)." >&2
+        else
+            echo "ERROR: snapshot ${name} does not belong to ${sha:0:12} (expected <stamp>-${sha:0:12}.sqlite, taken while that" >&2
+            echo "       release was live). Restoring it would pair code and data of different releases. Nothing was changed." >&2
+            echo "       Pick the matching snapshot in storage/app/backups/, or set FORCE_SNAPSHOT_MISMATCH=1 deliberately." >&2
+            exit 1
+        fi
+    fi
     git fetch origin >/dev/null 2>&1 || true
     git cat-file -e "${sha}^{commit}" 2>/dev/null || { echo "Commit not found: $sha" >&2; exit 1; }
     echo "==> Verifying the snapshot before using it"
     rc_sqlite_verify "$backup"
+
+    # Writes must be stopped before anything is copied or restored. No `|| true`: if maintenance mode cannot be
+    # enabled, stop here with nothing restored.
+    echo "==> Maintenance mode (stops writes before the restore)"
+    if ! "$php" artisan down --retry=15; then
+        echo "ERROR: could not enable maintenance mode ('php artisan down' failed); writes may still be arriving." >&2
+        echo "       Nothing was restored and the code was not changed. Fix the cause and run the rollback again." >&2
+        exit 1
+    fi
+    if [ ! -f storage/framework/down ] && ! grep -qE '^APP_MAINTENANCE_DRIVER=.*cache' .env 2>/dev/null; then
+        echo "ERROR: 'php artisan down' reported success but storage/framework/down is missing. Nothing was restored." >&2
+        exit 1
+    fi
 
     on_error() {
         echo "" >&2
@@ -52,7 +92,6 @@ main() {
     }
     trap on_error ERR
 
-    "$php" artisan down --retry=15 || true
     stage="emergency-snapshot"
     echo "==> Consistent snapshot of the CURRENT database (WAL included) → $(basename "$emergency")"
     if ! rc_sqlite_snapshot "$db" "$emergency"; then
@@ -64,9 +103,9 @@ main() {
 
     stage="code"
     echo "==> Code back to ${sha}"
-    git reset --hard "$sha"
+    git reset -q --hard "$sha"
     head="$(git rev-parse HEAD)"
-    [[ "$head" == "$sha"* ]] || { echo "ERROR: HEAD is ${head}, expected ${sha}" >&2; false; }
+    [ "$head" = "$sha" ] || { echo "ERROR: HEAD is ${head}, expected ${sha}" >&2; false; }
     "$php" "$composer" install --no-dev --optimize-autoloader --no-interaction --no-progress
 
     stage="database"
@@ -85,13 +124,15 @@ main() {
     rc_assets_check "$app_dir"
     "$php" artisan optimize:clear
     "$php" artisan optimize
-    printf '{"commit":"%s","deployedAt":"%s","rollback":true}\n' "$head" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > storage/app/release.json
+    [ "$(git rev-parse HEAD)" = "$sha" ] || { echo "ERROR: HEAD moved during the rollback (expected ${sha})" >&2; false; }
+    printf '{"commit":"%s","deployedAt":"%s","rollback":true,"backup":"%s"}\n' "$sha" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$name" > storage/app/release.json
     mkdir -p storage/app/deploys
-    echo "${stamp} rollback -> ${head} from $(basename "$backup") (pre-rollback copy: $(basename "$emergency"))" >> storage/app/deploys/history.log
+    echo "${stamp} rollback -> ${sha} from ${name} (pre-rollback copy: $(basename "$emergency"))" >> storage/app/deploys/history.log
     "$php" artisan up
     trap - ERR
-    echo "==> Rolled back to ${head:0:12}. From the PC: bash scripts/smoke.sh https://radcentria.navesrdi.com ${head}"
+    echo "==> Rolled back to ${sha:0:12}. From the PC: bash scripts/smoke.sh https://radcentria.navesrdi.com ${sha}"
 }
+
 
 # ---------- standalone helpers (same as deploy.sh; PHP + PDO only) ----------
 
