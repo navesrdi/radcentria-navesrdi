@@ -137,6 +137,39 @@ const JOURNEY: { icon: typeof Route; title: string; body: string; features: { la
     },
 ];
 
+/** Existing institutional systems around RadCentria. Only the SIIM test server is actually read today; nothing else is connected. */
+const SYSTEMS: { title: string; body: string; avail: Avail }[] = [
+    { title: 'EHR (such as Epic)', body: 'Orders, results and in-basket', avail: 'planned' },
+    { title: 'RIS', body: 'Scheduling and exam workflow', avail: 'planned' },
+    { title: 'PACS', body: 'Images and reports', avail: 'planned' },
+    { title: 'Patient portal', body: 'Messages and instructions', avail: 'planned' },
+    { title: 'SIIM FHIR test server', body: 'Synthetic FHIR R5 data', avail: 'now' },
+];
+
+/** Interoperability standards, implemented vs planned (truthful: see README "Built to connect, not replace"). */
+const STANDARDS: { avail: Avail; title: string; items: { label: string }[] }[] = [
+    {
+        avail: 'now',
+        title: 'Implemented in this demo',
+        items: [
+            {
+                label: 'FHIR R5 read (Patient, ImagingStudy, ServiceRequest) from the SIIM hackathon server: read-only, with labeled offline fixtures',
+            },
+            { label: 'FHIR ServiceRequest status and intent mapping for imaging orders' },
+        ],
+    },
+    {
+        avail: 'planned',
+        title: 'Planned (not built)',
+        items: [
+            { label: 'HL7 v2 messaging (ADT, ORM, ORU)' },
+            { label: 'DICOM / DICOMweb study access' },
+            { label: 'Writing tasks and notifications back to the EHR' },
+            { label: 'SMART on FHIR launch' },
+        ],
+    },
+];
+
 const CAPABILITIES: { icon: typeof Route; title: string; body: string }[] = [
     {
         icon: QrCode,
@@ -180,14 +213,15 @@ const CAPABILITIES: { icon: typeof Route; title: string; body: string }[] = [
     },
 ];
 
-function AvailChip({ avail }: { avail: Avail }) {
+/** `label` (already translated) replaces the default chip text. */
+function AvailChip({ avail, label }: { avail: Avail; label?: string }) {
     const t = useT();
     const map = {
         now: { text: 'Available', cls: 'bg-teal-50 text-teal-900 ring-teal-400 dark:bg-teal-950 dark:text-teal-100' },
         simulated: { text: 'Simulated', cls: 'bg-amber-50 text-amber-950 ring-amber-400 dark:bg-amber-950 dark:text-amber-50' },
         planned: { text: 'Planned', cls: 'bg-neutral-100 text-neutral-800 ring-neutral-300 dark:bg-neutral-800 dark:text-neutral-100' },
     }[avail];
-    return <span className={`rounded px-1 py-px text-[10px] font-semibold ring-1 ${map.cls}`}>{t(map.text)}</span>;
+    return <span className={`rounded px-1 py-px text-[10px] font-semibold ring-1 ${map.cls}`}>{label ?? t(map.text)}</span>;
 }
 
 export default function Welcome() {
@@ -422,6 +456,98 @@ export default function Welcome() {
                                 </li>
                             ))}
                         </ol>
+                    </section>
+
+                    {/* Built to connect, not replace: an orchestration layer over existing systems (no live vendor integration is claimed) */}
+                    <section aria-labelledby="connect-heading">
+                        <h2 id="connect-heading" className={h2}>
+                            {t('Built to connect, not replace')}
+                        </h2>
+                        <p className="text-muted-foreground mt-1 max-w-3xl text-sm">
+                            {t(
+                                'RadCentria connects existing clinical workflows rather than requiring healthcare organizations to replace their systems.',
+                            )}
+                        </p>
+                        <div className="mt-5 grid gap-4 lg:grid-cols-[1.4fr_1fr]">
+                            <figure className="bg-card min-w-0 rounded-2xl border p-4 sm:p-5">
+                                <figcaption className="sr-only">
+                                    {t(
+                                        'Diagram: existing institutional systems above, RadCentria as the coordination layer in the middle, and the patient and care team below.',
+                                    )}
+                                </figcaption>
+                                <p className="text-muted-foreground text-xs font-semibold">{t('Existing institutional systems')}</p>
+                                <ul className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
+                                    {SYSTEMS.map((sys) => (
+                                        <li
+                                            key={sys.title}
+                                            className={`min-w-0 rounded-lg border p-2.5 text-sm break-words ${sys.avail === 'now' ? 'border-teal-600/60' : 'border-dashed'}`}
+                                        >
+                                            <p className="font-semibold">{t(sys.title)}</p>
+                                            <p className="text-muted-foreground text-xs">{t(sys.body)}</p>
+                                            <p className="mt-1.5">
+                                                <AvailChip
+                                                    avail={sys.avail}
+                                                    label={sys.avail === 'now' ? t('Read-only, available') : t('Interface planned')}
+                                                />
+                                            </p>
+                                        </li>
+                                    ))}
+                                </ul>
+                                <div aria-hidden className="flex justify-center">
+                                    <span className="h-5 border-l-2 border-dashed border-teal-600/50" />
+                                </div>
+                                <div className="bg-brand-navy flex items-center gap-3 rounded-xl p-3.5 text-white sm:p-4">
+                                    <AppLogoIcon className="size-8 shrink-0 text-teal-300" />
+                                    <div className="min-w-0">
+                                        <p className="font-semibold">
+                                            {name} · {t('Intelligent orchestration layer')}
+                                        </p>
+                                        <p className="text-sm text-white/80">
+                                            {t(
+                                                'One shared case, the next step for each role, safety gates that wait for a human decision, and a full audit trail.',
+                                            )}
+                                        </p>
+                                    </div>
+                                </div>
+                                <div aria-hidden className="flex justify-center">
+                                    <span className="h-5 border-l-2 border-teal-600/50" />
+                                </div>
+                                <p className="text-muted-foreground text-xs font-semibold">{t('Patient and care team')}</p>
+                                <ul className="mt-2 flex flex-wrap gap-1.5 text-xs">
+                                    {[t('Patients'), t('Nurses'), t('Technologists'), t('Radiologists'), t('Requesting physicians')].map((who) => (
+                                        <li
+                                            key={who}
+                                            className="rounded-full bg-teal-50 px-2.5 py-1 font-medium text-teal-900 dark:bg-teal-950 dark:text-teal-100"
+                                        >
+                                            {who}
+                                        </li>
+                                    ))}
+                                </ul>
+                            </figure>
+                            <div className="bg-card min-w-0 rounded-2xl border p-4 sm:p-5">
+                                <h3 className="font-semibold">{t('Interoperability standards')}</h3>
+                                {STANDARDS.map((g) => (
+                                    <div key={g.title} className="mt-3">
+                                        <p className="flex flex-wrap items-center gap-1.5 text-sm font-semibold">
+                                            <AvailChip avail={g.avail} /> {t(g.title)}
+                                        </p>
+                                        <ul className="text-muted-foreground mt-1 list-disc space-y-0.5 pl-5 text-sm">
+                                            {g.items.map((item) => (
+                                                <li key={item.label}>{t(item.label)}</li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                ))}
+                                <p className="text-muted-foreground mt-4 text-xs">
+                                    {t(
+                                        'In this demo, communications between patients, nurses, technologists, radiologists and requesting physicians happen inside the platform to demonstrate the integrated workflow; in a future institutional deployment, they could be integrated with existing systems through appropriate interfaces, institutional authorization and technical validation.',
+                                    )}
+                                </p>
+                                <p className="text-muted-foreground mt-2 text-xs">
+                                    {t('Epic is named only as an example of an EHR: there is no active integration or partnership with any vendor.')}
+                                </p>
+                            </div>
+                        </div>
                     </section>
 
                     {/* Value by profile */}

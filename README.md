@@ -6,6 +6,15 @@ Created by **Guilherme Naves de Lima Alves and Victor Guerra Martins** · Team *
 
 > **Research/demo prototype. Synthetic data only. Not for clinical use.** Not a medical device, not clinically validated, not affiliated with or endorsed by RSNA. No HIPAA or regulatory claims. "RadCentria" is a working name, not a cleared trademark.
 
+## Built to connect, not replace
+
+**RadCentria connects existing clinical workflows rather than requiring healthcare organizations to replace their systems.** It is designed as an orchestration layer that sits beside the EHR (such as Epic), RIS, PACS and patient portal, not as a replacement for any of them.
+
+- **Implemented in this demo:** FHIR R5 read (Patient, ImagingStudy, ServiceRequest) from the SIIM hackathon server, read-only, with labeled offline fixtures; FHIR ServiceRequest status/intent mapping for imaging orders.
+- **Planned (not built):** HL7 v2 messaging (ADT/ORM/ORU), DICOM / DICOMweb study access, writing tasks and notifications back to the EHR, SMART on FHIR launch.
+
+In this demo, communications between patients, nurses, technologists, radiologists and requesting physicians happen inside the platform (the referring physician uses a labeled demo inbox) to demonstrate the integrated workflow. In a future institutional deployment they could be integrated with existing systems through appropriate interfaces, institutional authorization and technical validation. Epic is named only as an example of an EHR: there is no active integration with, and no commercial partnership with, Epic or any other vendor.
+
 ## The problem
 
 Before a contrast CT, the same safety questions get asked again and again: by the scheduler, by nursing, by the technologist. Answers end up on paper, in the EHR and in people's heads. When something is uncertain (say, a patient who "had a reaction once"), the technologist calls the radiologist, the context gets lost in the call, and the decision rarely makes it back to the record. Protocol assignment also varies by country and site: some technologists use standing protocols, while elsewhere a radiologist protocols every case.
@@ -104,6 +113,7 @@ flowchart LR
 - **Server-enforced authorization:** `ImagingCasePolicy` + `CaseAccess` (tenant + **sandbox** + role + assignment scoping; admins get no clinical access) + a `role:` middleware. Permissions are never implemented by hiding buttons.
 - **Visitor sandboxes:** each "fresh sandbox case" creates a private synthetic team (patient, nurse, technologist, radiologist) tagged with an unguessable key held in the visitor's session; other visitors cannot see the case, enter those identities or reach them by URL. There is no web route that resets the database.
 - **No long requests:** each assistant step is one HTTP request (measured 3–9 s with live Claude); the browser drives the loop and renders each tool step.
+- **Orchestration layer, planned integration points.** RadCentria coordinates one shared, versioned case across roles; it is not a system of record. In this prototype the only external read is the SIIM FHIR client (read-only). The integration points it is designed for, none of which is built, are: inbound orders and patient demographics (HL7 v2 ORM/ADT or FHIR ServiceRequest/Patient from the EHR or RIS), prior studies (DICOMweb from the PACS), outbound results and follow-up tasks (HL7 v2 ORU or FHIR Task/Communication written back to the EHR in-basket), patient messages (the institution's patient portal) and in-context launch (SMART on FHIR). Each would require institutional authorization and technical validation before use.
 
 ## Safety design
 

@@ -144,6 +144,11 @@ export default function AfterSignDashboard() {
                         </span>
                     }
                 >
+                    <p className="text-muted-foreground mb-2 text-xs">
+                        {t(
+                            "Demo inbox: in a real deployment this message would be delivered through the institution's existing systems (for example the EHR in-basket), after integration and validation.",
+                        )}
+                    </p>
                     {p.demoInbox.length === 0 ? (
                         <p className="text-muted-foreground text-sm">{t('No messages yet.')}</p>
                     ) : (
