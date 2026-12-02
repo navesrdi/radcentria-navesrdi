@@ -11,7 +11,7 @@ import { Fragment, useId, useState, type ReactNode } from 'react';
 export type MarieContext = 'patient' | 'nurse' | 'technologist' | 'radiologist' | 'aftersign';
 
 export const MARIE_SUBTITLES: Record<MarieContext, string> = {
-    patient: 'Your Imaging Care Assistant',
+    patient: 'Your AI Imaging Assistant',
     nurse: 'Clinical Screening Assistant',
     technologist: 'Imaging Protocol Assistant',
     radiologist: 'Clinical Evidence Assistant',

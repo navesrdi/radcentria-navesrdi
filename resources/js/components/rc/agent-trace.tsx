@@ -45,23 +45,27 @@ export function responseKind(meta?: ResponseMeta | null, mode?: string | null): 
     return null;
 }
 
-const kindStyle: Record<Kind, { label: string; icon: typeof Sparkles; cls: string }> = {
+const kindStyle: Record<Kind, { label: string; short: string; icon: typeof Sparkles; cls: string }> = {
     live_ai: {
+        short: 'AI · live',
         label: 'AI-generated (live model)',
         icon: Sparkles,
         cls: 'border-teal-300 bg-teal-50 text-teal-900 dark:bg-teal-950 dark:text-teal-200',
     },
     offline_scripted: {
+        short: 'Scripted demo · not live AI',
         label: 'Offline demo mode: scripted, not live AI',
         icon: FlaskConical,
         cls: 'border-amber-400 bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-200',
     },
     fallback: {
+        short: 'Fallback · no AI answer',
         label: 'Fallback: no validated AI answer',
         icon: ShieldAlert,
         cls: 'border-amber-400 bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-200',
     },
     safety_rule: {
+        short: 'Safety rule · not AI',
         label: 'Deterministic safety rule: not AI',
         icon: ShieldCheck,
         cls: 'border-red-300 bg-red-50 text-red-900 dark:bg-red-950 dark:text-red-200',
@@ -75,8 +79,9 @@ export function ResponseOrigin({ meta, mode }: { meta?: ResponseMeta | null; mod
     if (!kind) return null;
     const k = kindStyle[kind];
     return (
-        <span className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-semibold ${k.cls}`}>
-            <k.icon className="size-3" aria-hidden /> {t(k.label)}
+        <span className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-semibold ${k.cls}`} title={t(k.label)}>
+            <k.icon className="size-3" aria-hidden /> {t(k.short)}
+            <span className="sr-only"> — {t(k.label)}</span>
         </span>
     );
 }
@@ -95,17 +100,23 @@ export function ResponseDetails({
     mode,
     trace,
     audience,
+    caseVersion,
+    ruleIds = [],
 }: {
     meta?: ResponseMeta | null;
     mode?: string | null;
     trace?: TraceStep[];
     audience: 'patient' | 'professional';
+    caseVersion?: number | null;
+    ruleIds?: string[];
 }) {
     const t = useT();
     const kind = responseKind(meta, mode);
     return (
         <details className="group mt-1 text-xs">
-            <summary className="text-muted-foreground hover:text-foreground cursor-pointer select-none">{t('Response details')}</summary>
+            <summary className="text-muted-foreground hover:text-foreground cursor-pointer select-none">
+                {audience === 'professional' ? t('Technical audit') : t('About this answer')}
+            </summary>
             <dl className="bg-muted/40 mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 rounded-md border p-2">
                 {kind && (
                     <>
@@ -125,12 +136,24 @@ export function ResponseDetails({
                         <dd>{formatDateTime(meta.completedAt)}</dd>
                     </>
                 )}
-                {meta && (
+                {meta && audience === 'professional' && (
                     <>
                         <dt className="text-muted-foreground">{t('Validation')}</dt>
                         <dd>{meta.validated ? t('Passed the response schema check') : t('Did not pass: a neutral fallback was shown')}</dd>
                         <dt className="text-muted-foreground">{t('Audit reference')}</dt>
                         <dd className="font-mono">run #{meta.runId}</dd>
+                    </>
+                )}
+                {audience === 'professional' && caseVersion != null && (
+                    <>
+                        <dt className="text-muted-foreground">{t('Case version')}</dt>
+                        <dd className="font-mono">v{caseVersion}</dd>
+                    </>
+                )}
+                {audience === 'professional' && ruleIds.length > 0 && (
+                    <>
+                        <dt className="text-muted-foreground">{t('Rule ids')}</dt>
+                        <dd className="font-mono break-all">{ruleIds.join(', ')}</dd>
                     </>
                 )}
                 <dt className="text-muted-foreground">{t('Clinical status')}</dt>

@@ -70,7 +70,7 @@ it('runs live tool calls step by step, drops unverified references and refuses t
     expect(array_column($state['final']['evidenceReferences'], 'sourceId'))->toBe(['acr-contrast-allergic-like']);
     expect($state['final']['removedReferences'])->toBe(1);
     $labels = array_column($state['trace'], 'label');
-    expect($labels)->toContain('Model call', 'Evaluated rule set ct-iodinated v1', 'Blocked tool request: record_decision', 'Unverified reference removed');
+    expect($labels)->toContain('Model call', 'Evaluated rule set', 'Blocked tool request: record_decision', 'Unverified reference removed');
 
     // No decision was created by the agent.
     expect($case->decisions()->count())->toBe(0);
@@ -226,7 +226,7 @@ it('gives live escalation drafting the technologist tool set (regression)', func
 
     $labels = array_column($state['trace'], 'label');
     expect($labels)->not->toContain('Blocked tool request: evaluate_screening')->not->toContain('Blocked tool request: draft_escalation');
-    expect($labels)->toContain('Evaluated rule set ct-iodinated v1', 'Drafted escalation (not sent)');
+    expect($labels)->toContain('Evaluated rule set', 'Drafted escalation (not sent)');
     expect($state['final']['draft']['reason'])->toBe('Prior reaction, details unknown');
 });
 

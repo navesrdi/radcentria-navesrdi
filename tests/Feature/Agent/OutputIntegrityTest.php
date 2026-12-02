@@ -75,7 +75,7 @@ it('rejects wrong types in professional fields (partial validation is never show
 it('replaces the model next step with a deterministic template and blocks clearance in alternative fields', function () {
     $state = oiRun($this, 'demo-sp', 'worked_example', 'technologist', oiPro(['proposedNextStep' => 'Proceed with the injection now.']));
     // proposedNextStep alone: never shown (deterministic template instead), so the reply itself can stay.
-    expect($state['final']['proposedNextStep'])->toContain('Blocked by the rules engine')
+    expect($state['final']['proposedNextStep'])->toContain('open item(s) on the case')
         ->and(json_encode($state['final']))->not->toContain('Proceed with the injection');
 
     $state = oiRun($this, 'demo-sp', 'worked_example', 'technologist', oiPro(['relevantCaseFacts' => ['Safe to inject per history']]));

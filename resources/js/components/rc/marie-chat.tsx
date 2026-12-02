@@ -1,4 +1,4 @@
-import { AgentTrace, ResponseDetails, ResponseOrigin } from '@/components/rc/agent-trace';
+import { ResponseDetails, ResponseOrigin } from '@/components/rc/agent-trace';
 import { Textarea } from '@/components/rc/fields';
 import { CopyButton, MarieAvatar, MarieThinking } from '@/components/rc/marie';
 import { formatDateTime } from '@/components/rc/status';
@@ -96,7 +96,7 @@ export function MarieChat({
                         ) : (
                             <>
                                 <MarieAvatar size={28} className="mt-0.5" />
-                                <div className="bg-card min-w-0 flex-1 rounded-2xl rounded-tl-sm border px-3 py-2 text-sm">
+                                <div className="bg-card min-w-0 flex-1 rounded-2xl rounded-tl-sm border px-3 py-2 text-sm" data-marie-answer>
                                     <div className="mb-1 flex flex-wrap items-center gap-1.5">
                                         <span className="text-xs font-semibold">Marie</span>
                                         <ResponseOrigin meta={m.payload?.meta} mode={m.payload?.mode} />
@@ -110,6 +110,10 @@ export function MarieChat({
                                                 mode={m.payload.mode}
                                                 trace={m.payload.trace as TraceStep[] | undefined}
                                                 audience={audience}
+                                                caseVersion={m.payload.deterministic?.caseVersion ?? null}
+                                                ruleIds={(m.payload.deterministic?.blockers ?? [])
+                                                    .map((b: string) => b.match(/\[([a-z0-9_.-]+)\]\s*$/i)?.[1])
+                                                    .filter((x: string | undefined): x is string => !!x)}
                                             />
                                         ) : (
                                             <span />
@@ -129,10 +133,9 @@ export function MarieChat({
             </ol>
             {busy && (
                 <div className="space-y-1">
-                    <MarieThinking />
-                    {audience === 'professional' && run && run.trace.length > 0 && (
-                        <AgentTrace steps={run.trace} running={run.status === 'running'} />
-                    )}
+                    <MarieThinking
+                        label={run && run.trace.length > 0 ? `${t('Marie is working…')} ${t(run.trace[run.trace.length - 1].label)}` : undefined}
+                    />
                 </div>
             )}
             {error && (

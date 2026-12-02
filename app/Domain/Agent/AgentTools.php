@@ -293,7 +293,7 @@ class AgentTools
             'status' => $r['status']->value,
             'findings' => array_map(fn ($f) => ['ruleId' => $f['ruleId'], 'outcome' => $f['outcome'], 'message' => $f['message'], 'sources' => $f['sources']], $r['findings']),
             'egfr' => $r['egfr'],
-        ], 'Evaluated rule set '.$set['id'].' '.$set['version'], $r['status']->value];
+        ], 'Evaluated rule set', $set['id'].' '.$set['version'].' → '.$r['status']->value];
     }
 
     private function protocols(ImagingCase $case): array

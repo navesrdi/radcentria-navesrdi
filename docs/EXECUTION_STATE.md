@@ -13,7 +13,7 @@ Rules in force: no production deploy, no `demo:reset` on production, no destruct
 | 1 | §3 Urgent alert lifecycle (P0) | P0 | ✅ done |
 | 2 | §4 Order interpretation robustness (negation, history, separate sentences, contrast absence) | P0 | ✅ done |
 | 3 | §5/§7 Protocol integrity + order ↔ case link (relevant change → stale decision + radiologist review) | P0 | ✅ done |
-| 4 | §10 Marie three-level presentation (conversation / grounding / audit) | P1 | pending |
+| 4 | §10 Marie three-level presentation (conversation / grounding / audit) | P1 | ✅ done |
 | 5 | §22 Judge experience: scenarios, guide states incl. urgent, role transitions | P1 | pending |
 | 6 | §11 CareLoop patient view, §13 My Questions, §16 .ics, §15 facility navigation | P1/P2 | pending |
 | 7 | §26 i18n residuals (Marie steps, risk factors), §25 a11y re-run | P2 | pending |
@@ -53,10 +53,20 @@ Rules in force: no production deploy, no `demo:reset` on production, no destruct
   adds a progression blocker until a radiologist documents the review. Migration `2026_12_05_000200_order_case_review`.
   Also fixed: the case panel labeled any contrast as "IV iodinated" (gadolinium MR orders).
 
+### Block 4 — Marie presentation (§10)
+- Level 1 (default): answer, "human review required" chip, next step, contextual buttons that jump to the existing
+  case panels (record the assessment, review pending items, go to the decision, see the protocol, see references);
+  compact honest origin chip ("Scripted demo · not live AI" / "AI · live"). Level 2 "Why this guidance?": open items
+  without internal rule ids, facts, unknowns, sources, limitations. Level 3 "Technical audit" (professionals only):
+  origin, model, time, validation, run id, case version, rule ids, tool steps; patients see "About this answer"
+  without run ids. While working: one translated status line instead of the tool log. Step labels translated
+  ("Evaluated rule set" no longer concatenates the rule id). Patient subtitle "Your AI Imaging Assistant".
+- Tests: `scripts/marie-check.mjs` (EN + pt-BR, asserts no model id / run id / rule codes / tool labels by default).
+
 ## Next exact step
-Block 4: Marie three-level presentation (§10): hide model id / run id / tool log / rule codes behind "Why this
-guidance?" (level 2) and "Technical audit" (level 3, staff only); translate step labels; keep the deterministic state
-panel separate from the conversation.
+Block 5: judge experience (§22): guide awareness of urgent alerts (step text when an alert is open), scenario picker
+(routine / contrast / MRI / protocol intelligence / urgent / AfterSign) on the landing judge section, sandbox creates a
+linked order so the journey starts at "Exam requested".
 
 ## External dependencies / blockers
 - Live AI smoke: needs explicit authorization for paid calls (not given in this sprint brief) → mocks only.

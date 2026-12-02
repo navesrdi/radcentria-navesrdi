@@ -381,7 +381,7 @@ class AgentRunner
     public static function deterministicNextStep(array $blockers, string $status): string
     {
         if ($blockers !== []) {
-            return __('Blocked by the rules engine (:count item(s) listed below). Resolve each one; when a radiologist decision is needed, escalate. Marie does not clear anyone.', ['count' => count($blockers)]);
+            return __(':count open item(s) on the case. Resolve each one in the case panels; when a radiologist decision is needed, escalate. Marie does not clear anyone.', ['count' => count($blockers)]);
         }
 
         return $status === 'SCREENING_COMPLETE'
