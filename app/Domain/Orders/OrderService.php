@@ -107,6 +107,9 @@ class OrderService
             if ($order->imaging_case_id && $order->imaging_case_id !== $case->id) {
                 throw new WorkflowException(__('This order is already linked to another case.'));
             }
+            if ((int) $order->imaging_case_id === (int) $case->id) {
+                return $order; // idempotent: re-linking the same order to the same case changes nothing
+            }
             $protocol = $case->protocol_id ? Protocol::where('id', $case->protocol_id)->where('institution_id', $case->institution_id)->first() : null;
             if ($problems = OrderCaseCheck::problems($order, $case, $protocol, contradictionsOnly: true)) {
                 throw new WorkflowException(__('The order does not match this case: :problems Confirm the order fields or choose the right case.', ['problems' => implode(' ', $problems)]));
@@ -115,6 +118,17 @@ class OrderService
             $hist[] = ['at' => now()->toIso8601String(), 'by' => $by->name, 'event' => 'linked_to_case', 'version' => $order->version + 1, 'note' => $case->reference.' (patient, exam and contrast checked; reconciled at link)'];
             $order = $this->bump($order, ['imaging_case_id' => $case->id, 'history' => $hist, 'linked_at' => now()] + $this->reconciliation($order, $by, $order->version + 1));
             AuditLogger::record('order.linked', $by, $case, [$order->reference]);
+
+            // A new order linked AFTER a radiologist authorization is a material change: the dependent decision becomes
+            // outdated (case to HOLD when it was progressing) and the radiologist reviews the plan against this order.
+            $authorized = $case->decisions()->where('is_stale', false)->latest('id')->first();
+            if ($authorized && $authorized->decision->permitsAcquisition()) {
+                app(FactService::class)->invalidateDecisionsIfNeeded($case->refresh(), $by, 'A new imaging order was linked after the authorization');
+                $case->refresh();
+                ImagingCase::where('id', $case->id)->where('version', $case->version)->update(['version' => $case->version + 1, 'updated_at' => now()]);
+                $order->update(['material_case_version' => $case->version + 1]);
+                AuditLogger::record('order.case_review_required', $by, $case->refresh(), [$order->reference, 'linked after authorization']);
+            }
 
             return $order;
         });

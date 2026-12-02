@@ -30,9 +30,9 @@ class UrgencyService
      */
     public const SYMPTOM_PATTERN = '/(can\'?t breathe|cannot breathe|no longer breathe|unable to breathe|trouble breathing|difficulty breathing|hard to breathe|short(ness)? of breath|chest pain|throat (is )?(swelling|closing|tight)|swollen (throat|lips|tongue|face)|(lips|tongue|face) (is |are )?swelling|faint(ed|ing)?|passing out|passed out|anaphyla'
         // Portuguese
-        .'|falta de ar|dificuldade (para|de|pra) respirar|n[ãa]o consigo respirar|n[ãa]o consigo mais respirar|dor no peito|garganta (est[áa] )?(fechando|inchada|inchando|apertada)|(l[áa]bios?|l[íi]ngua|rosto|cara) (est[áa]o? )?inchad[oa]s?|(l[áa]bios?|l[íi]ngua|rosto) inchando|desmai(ei|ando|ar|o)|anafila'
+        .'|falta de ar|dificuldade (para|de|pra) respirar|custando a respirar|dif[íi]cil respirar|n[ãa]o consigo respirar|n[ãa]o consigo mais respirar|dor no peito|garganta (est[áa] )?(fechando|inchada|inchando|apertada)|(l[áa]bios?|l[íi]ngua|rosto|cara) (est[áa]o? )?inchad[oa]s?|(l[áa]bios?|l[íi]ngua|rosto) inchando|desmai(ei|ando|ar|o)|anafila'
         // Spanish
-        .'|falta de aire|dificultad para respirar|no puedo respirar|dolor (en el|de|del) pecho|garganta (se (me )?est[áa] )?(cerr[áa]ndo(se)?|hinchada|apretada)|(labios|lengua|cara) hinchad[oa]s?|se me (hinchan|hincha) (los labios|la lengua|la cara|la garganta)|me (desmay[ée]|estoy desmayando)|desmayo|anafila)/iu';
+        .'|falta de aire|me falta el aire|dificultad para respirar|(me )?cuesta respirar|no puedo respirar|dolor (en el|de|del) pecho|garganta (se (me )?est[áa] )?(cerr[áa]ndo(se)?|hinchada|apretada)|(labios|lengua|cara) hinchad[oa]s?|se me (hinchan|hincha) (los labios|la lengua|la cara|la garganta)|me (desmay[ée]|estoy desmayando)|desmayo|anafila)/iu';
 
     /** Clear markers that the symptom happened in the past (e.g. describing a prior contrast reaction). */
     private const PAST_PATTERN = '/\b(ago|last (year|month|week|time)|years? back|in (19|20)\d\d|when i was|used to|previous(ly)?|prior (scan|ct|reaction|exam)|history of|back in|once|the last time'

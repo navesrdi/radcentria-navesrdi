@@ -2,37 +2,42 @@
 
 Kept current by the coding agent. Paste each command as **one line** in the SSH session (right-click to paste).
 
-## 0. Next deploy — Release candidate (pushed, **not deployed**; production is at `93d5548`)
+## Judging and `demo:reset`
 
-One new **additive** migration (no edits to deployed ones), no new `.env` variables:
-- `2026_12_06_000100_order_reconciliation` — `imaging_orders`: `reconciled_signature`, `reconciled_version`, `reconciled_at`,
-  `reconciled_by`, `linked_at`, `material_changed_at`, `fhir_intent`. Existing links are backfilled as reconciled at link time
-  (unless a review was pending).
+**`php artisan demo:reset` is NOT part of judging preparation.** The production database holds visitors' private
+sandboxes and must be preserved; each judge already gets an isolated sandbox with its own synthetic care team, so no
+reset is needed for a clean demo. `demo:reset` runs `migrate:fresh --seed`, which drops all data: run it only for a deliberate,
+team-approved full restore, never before or during judging as a routine step. Mentions of it in the historical
+sections below are a record of earlier rounds, not instructions.
 
-**The deploy and rollback scripts changed in this release.** Their SQLite checks are standalone (PHP + PDO only), so
-they work with any release, including ones older than `db:verify`. **`deploy.sh` now deploys one exact, audited
-commit**: it takes the full 40-character SHA as its argument and never deploys "whatever `origin/main` points at
-now". Replace `<SHA>` below with the full SHA the team approved (`git rev-parse <short-sha>` on the PC gives it).
+## 0. Deploy procedure — one exact, audited commit (current)
 
-1. On the server, fetch and copy the scripts **of that commit** outside the project (read-only for the site):
+Production SHA: check `https://radcentria.navesrdi.com/version` (or `storage/app/release.json` on the server).
+`deploy.sh` deploys **one exact commit**: it takes the full 40-character SHA as its argument and never deploys
+"whatever `origin/main` points at now". Replace `<SHA>` below with the full SHA the team approved
+(`git rev-parse <short-sha>` on the PC gives it). Paste each command as one line.
+
+1. On the server, fetch and copy the scripts **of that commit** outside the project:
    `cd ~/radcentria.navesrdi.com && git fetch origin && git show <SHA>:scripts/deploy.sh > /tmp/rc-deploy.sh && git show <SHA>:scripts/rollback.sh > /tmp/rc-rollback.sh`
 2. Deploy: `RC_APP_DIR=~/radcentria.navesrdi.com bash /tmp/rc-deploy.sh <SHA>`
    - Before maintenance mode, backup or migration it refuses (exit ≠ 0, nothing changed) when the SHA is missing,
      short or a branch name, unknown on origin, not contained in `origin/main` (`BRANCH=<name>` changes the branch
      that is fetched and checked; `ALLOW_UNMERGED=1` overrides deliberately), or when the script that runs differs
      from `<SHA>:scripts/deploy.sh` (`RC_SCRIPT_MISMATCH_OK=1` overrides deliberately).
-   - Then: maintenance mode → consistent `VACUUM INTO` snapshot (WAL included) with integrity + foreign-key checks →
-     `git reset --hard <SHA>` (exactly that commit, even if `origin/main` has moved on) → composer → migrations →
-     integrity and asset checks → `release.json` → up. HEAD is re-checked against `<SHA>` after checkout, after
-     composer, after the migrations and before `release.json`, which must name exactly `<SHA>`.
+   - Then: maintenance mode → consistent `VACUUM INTO` snapshot (WAL included) with integrity + foreign-key checks
+     (`storage/app/backups/<stamp>-<first 12 chars of the previous SHA>.sqlite`) → `git reset --hard <SHA>` → composer
+     → migrations → integrity and asset checks → `storage/app/release.json` (`commit`, `previous`, `backup`) → up.
+     HEAD is re-checked against `<SHA>` after checkout, after composer, after the migrations and before
+     `release.json`, which must name exactly `<SHA>`. On failure it prints the exact rollback command.
    - A script outside the project needs `RC_APP_DIR`; without it the root check refuses to run.
-3. From the PC: `bash scripts/smoke.sh https://radcentria.navesrdi.com <SHA>` — expect all PASS.
-4. `php artisan demo:reset` only before judging, never during.
-5. Rollback (code + data), with the snapshot this deploy took (named `<stamp>-<first 12 chars of the previous
-   release>.sqlite`) and the **full** SHA of the previous release:
-   `RC_APP_DIR=~/radcentria.navesrdi.com bash /tmp/rc-rollback.sh storage/app/backups/<stamp>-93d5548xxxxx.sqlite <full-previous-sha>`
-   (a failed deploy prints this exact command with the real file name and SHA; `storage/app/release.json` →
-   `previous` and `backup` hold them too).
+   - The database is only snapshotted, migrated and verified: visitors' sandboxes are preserved.
+3. From the PC (Git Bash): `bash scripts/smoke.sh https://radcentria.navesrdi.com <SHA>` — expect **12/12 PASS**:
+   `/` returns 200 · disclaimer banner · no debug output · `/.env` not served · HTTP→HTTPS 301 (path and query kept) ·
+   `/.well-known/` not redirected (AutoSSL) · `/up` 200 · `/version` reports a commit · deployed commit matches
+   `<SHA>` · main JS asset served · main CSS asset served · `/about` 200.
+4. Rollback (code + data), if needed, with the snapshot this deploy took and the **full** SHA of the previous release,
+   both in `storage/app/release.json` (`backup` = snapshot file name, `previous` = full SHA):
+   `RC_APP_DIR=~/radcentria.navesrdi.com bash /tmp/rc-rollback.sh storage/app/backups/<backup> <previous-full-sha>`
    - It refuses before touching the site when the target SHA is not 40 characters, when the snapshot name does not
      start with that release (`FORCE_SNAPSHOT_MISMATCH=1` overrides deliberately), or when the snapshot fails its
      integrity check.
@@ -40,9 +45,16 @@ now". Replace `<SHA>` below with the full SHA the team approved (`git rev-parse 
      database with a consistent snapshot (`<db>.before-rollback-<stamp>`, WAL data included), restores code +
      snapshot, and verifies integrity, assets and SHA.
 
-From the next deploy on: `bash ~/radcentria.navesrdi.com/scripts/deploy.sh <SHA>` works in place only while the script
-in the project equals `<SHA>:scripts/deploy.sh`; when a release changes `scripts/deploy.sh`, use the bootstrap in steps
-1–2 again (the script refuses otherwise).
+In place, `bash ~/radcentria.navesrdi.com/scripts/deploy.sh <SHA>` works only while the script in the project equals
+`<SHA>:scripts/deploy.sh`; when a release changes `scripts/deploy.sh`, use the bootstrap in steps 1–2 (the script
+refuses otherwise). Always using the bootstrap is the simplest rule.
+
+### 0a. Release candidate notes (Dec 2)
+
+One new **additive** migration (no edits to deployed ones), no new `.env` variables:
+- `2026_12_06_000100_order_reconciliation` — `imaging_orders`: `reconciled_signature`, `reconciled_version`, `reconciled_at`,
+  `reconciled_by`, `linked_at`, `material_changed_at`, `fhir_intent`. Existing links are backfilled as reconciled at link time
+  (unless a review was pending).
 
 Rehearsed locally on a disposable clone (`TMPDIR=<scratch> bash scripts/deploy-drill.sh`, 40/40 PASS): refusals
 before any change (no SHA, short SHA, branch name, unknown SHA, SHA not in `origin/main`, script that differs from the
@@ -71,7 +83,7 @@ Three new **additive** migrations (no edits to deployed ones), no new `.env` var
 Steps (server, from the project root — the scripts refuse to run anywhere else):
 1. `bash ~/radcentria.navesrdi.com/scripts/deploy.sh` (maintenance mode, VACUUM INTO snapshot with integrity/FK checks, migrate, `db:verify`, `release.json`).
 2. From the PC: `bash scripts/smoke.sh https://radcentria.navesrdi.com <final-sha>` — expect all PASS.
-3. `php artisan demo:reset` only before judging, never during (the scenarios work on a reset database).
+3. _(Historical; superseded: `demo:reset` is not part of judging preparation, see the top of this file.)_
 4. Rollback (code + data): `bash scripts/rollback.sh storage/app/backups/<stamp>-<sha>.sqlite <previous-sha>`.
 
 > Historical (before the 2026-12-02 unification into a single radiologist-led workflow; see [DECISIONS.md](DECISIONS.md) D83). The two workflow
@@ -86,7 +98,7 @@ One new **additive** migration: `2026_12_04_000100_create_imaging_orders` (order
 
 1. `bash ~/radcentria.navesrdi.com/scripts/deploy.sh` (maintenance mode, VACUUM INTO snapshot with integrity/FK checks, migrate, `db:verify`, `release.json`).
 2. From the PC: `bash scripts/smoke.sh https://radcentria.navesrdi.com <expected-sha>` — expect all PASS (now also checks the served JS asset).
-3. `php artisan demo:reset` only before judging, never during.
+3. _(Historical; superseded: `demo:reset` is not part of judging preparation, see the top of this file.)_
 4. Rollback (code + data): `bash scripts/rollback.sh storage/app/backups/<stamp>-<sha>.sqlite <previous-sha>`.
 
 ## 0c. Previous plan — Sprint 5.0 (Dec 1, 2026): pushed to GitHub, **not deployed**
@@ -97,7 +109,7 @@ Three **additive** migrations: `2026_12_03_000100_sprint5_integrity` (policy sna
 2. **Deploy**: `bash /tmp/rc-deploy.sh` (it is self-contained: maintenance mode → consistent `VACUUM INTO` snapshot in `storage/app/backups/` with integrity + foreign-key checks → code → migrations → `db:verify` → `storage/app/release.json` → up). From the next deploy on, `bash scripts/deploy.sh` is enough.
 3. **Check legacy rows**: `php artisan legacy:audit` (read-only). Expect "legacy sandbox cases without owner" = "quarantined".
 4. **Smoke from the PC**: `bash scripts/smoke.sh https://radcentria.navesrdi.com <expected-commit-sha>` (now also checks `/version`, the SHA and `/about`).
-5. `php artisan demo:reset` **only before judging, never during** (adds the MRI example cases and Knowledge Hub sources to seeded data; the migration already adds the sources).
+5. _(Historical; superseded: `demo:reset` is not part of judging preparation, see the top of this file.)_
 
 **Rollback** (code + data together; `migrate:rollback` alone is not a recovery): `bash scripts/rollback.sh storage/app/backups/<stamp>-<sha>.sqlite <previous-sha>`. Writes after the snapshot are kept aside as `database/database.sqlite.before-rollback-<stamp>`. The procedure was drilled on an isolated database (`Sprint5SecurityTest`).
 
@@ -109,7 +121,7 @@ The code on `origin/main` includes the final sprint (Blocks 1–5) and Sprint 4.
    - `2026_12_01_000100` sandbox keys · `2026_12_01_000200` clinical integrity (backfills `body_region`) · `2026_12_01_000300` institution names (data only) · `2026_12_01_000400` AfterSign tables
    - `2026_12_02_000100` `sandbox_settings` table, `audit_events.sandbox_key` (backfilled), `users.locale`
    - `2026_12_02_000200` synthetic DRAFT placeholder protocols for MR/US/XR (data only; never selectable)
-2. Recommended, **only before judging starts, never during** (it drops all data): `cd ~/radcentria.navesrdi.com && php artisan demo:reset`. It clears sandbox cases created before isolation and seeds the AfterSign example cases and the private sandbox admins.
+2. _(Historical; superseded.)_ At the time, `php artisan demo:reset` was recommended to clear sandbox cases created before isolation. It is **not** part of judging preparation now (see the top of this file).
 3. On the PC: `bash scripts/smoke.sh` (expect 7/7). Then open the site and switch the language to Português and Español once (the dictionaries are separate build chunks).
 
 New `.env` variables are all optional: `AFTERSIGN_ENABLED` (default `true`), `DB_JOURNAL_MODE` (default `wal`), `DB_BUSY_TIMEOUT` (5000), `DB_SYNCHRONOUS` (normal). No new variable for languages or accessibility. The language cookie `rc_locale` is intentionally not encrypted (it only holds `en`, `pt-BR` or `es-419`).
@@ -177,30 +189,31 @@ Variables marked "default" can be omitted; the app uses the value shown.
 
 | Purpose | Command |
 |---|---|
-| Restore the synthetic demo seed (drops all data) | `cd ~/radcentria.navesrdi.com && php artisan demo:reset` (SSH only — the web reset was removed) |
+| Full restore of the synthetic demo seed — **drops all data, including visitors' sandboxes; only for a deliberate, team-approved full restore, never as judging preparation** | `cd ~/radcentria.navesrdi.com && php artisan demo:reset` (SSH only — the web reset was removed) |
 | Check SIIM FHIR from the server (after pasting `SIIM_API_KEY` and running `deploy.sh`) | `cd ~/radcentria.navesrdi.com && php artisan siim:check` |
 
 ## 5. After each deploy (from the PC, Git Bash)
 
 ```
-bash scripts/smoke.sh
+bash scripts/smoke.sh https://radcentria.navesrdi.com <SHA>
 ```
 
-Checks HTTPS 200, banner present, no debug output, `/.env` not served, HTTP→HTTPS 301 (path and query kept), `/.well-known/` still reachable over HTTP for AutoSSL, `/up` health.
+12 checks with the SHA (11 without it): HTTPS 200, banner present, no debug output, `/.env` not served, HTTP→HTTPS 301 (path and query kept), `/.well-known/` still reachable over HTTP for AutoSSL, `/up` health, `/version` reports a commit, deployed commit matches `<SHA>`, main JS and CSS assets served, `/about` 200.
 
 ## Change log for the server
 
 > Historical (before the 2026-12-02 unification into a single radiologist-led workflow; see [DECISIONS.md](DECISIONS.md) D83). Rows that mention presets
-> or the two demo institutions are a historical record.
+> or the two demo institutions are a historical record. Rows that mention `demo:reset` are superseded: it is **not** part of
+> judging preparation (see the top of this file).
 
 | Date (BRT) | Change | Action needed |
 |---|---|---|
 | 2026-11-30 | Initial app (Phases 0–3) — **done by the team at `abdd474`** | — |
-| 2026-11-30 (late) | Live-AI fixes, both-preset E2E, Judge guide, docs (no new migrations, no new `.env` variables) | `bash ~/radcentria.navesrdi.com/scripts/deploy.sh` — nothing else. Optional: `php artisan demo:reset` over SSH for a clean demo state |
+| 2026-11-30 (late) | Live-AI fixes, both-preset E2E, Judge guide, docs (no new migrations, no new `.env` variables) | `bash ~/radcentria.navesrdi.com/scripts/deploy.sh` — nothing else |
 | 2026-11-30 (night) | SIIM client follows the official skill (shared Retry-After/5xx/403 cooldowns, daily-reset awareness); no migrations, no new variables | `bash ~/radcentria.navesrdi.com/scripts/deploy.sh`. After pasting `SIIM_API_KEY` (starts with `siimrsna_`) in `.env`: `deploy.sh` again, then `php artisan siim:check` |
 | 2026-11-30 (night) | HTTP→HTTPS 301 in `public/.htaccess` (cPanel "Force HTTPS Redirect" is not supported on this host); `/.well-known/` excluded for AutoSSL | `bash ~/radcentria.navesrdi.com/scripts/deploy.sh`, then from the PC: `bash scripts/smoke.sh` (expect 7/7 PASS) |
-| 2026-12-01 (sprint, not deployed yet) | Block 1: web demo reset removed; private sandbox identities. **New migration** `2026_12_01_000100_add_sandbox_key_to_users_and_cases` (adds nullable columns; existing data untouched) | `bash ~/radcentria.navesrdi.com/scripts/deploy.sh` (runs the migration). Recommended: `php artisan demo:reset` afterwards so old sandbox cases created before isolation are cleared |
+| 2026-12-01 (sprint, not deployed yet) | Block 1: web demo reset removed; private sandbox identities. **New migration** `2026_12_01_000100_add_sandbox_key_to_users_and_cases` (adds nullable columns; existing data untouched) | `bash ~/radcentria.navesrdi.com/scripts/deploy.sh` (runs the migration). (A follow-up `demo:reset` was recommended at the time; superseded) |
 | 2026-12-01 (sprint, not deployed yet) | Block 2: clinical guard, urgency, lab integrity, agent output integrity, FHIR integrity. **New migration** `2026_12_01_000200_clinical_integrity` (new table + nullable/defaulted columns, backfills `body_region` for existing cases). No new `.env` variables | `bash ~/radcentria.navesrdi.com/scripts/deploy.sh` (runs both new migrations) |
 | 2026-12-01 (sprint, not deployed yet) | Block 3: institution names (**data migration** `2026_12_01_000300_rename_demo_institutions`, no reset needed), radiologist layout, worklist priority, contrast/responsive fixes, SQLite WAL now actually enabled. Optional new `.env` keys: `DB_JOURNAL_MODE` (default `wal`), `DB_BUSY_TIMEOUT` (5000), `DB_SYNCHRONOUS` (normal) | `bash ~/radcentria.navesrdi.com/scripts/deploy.sh`. WAL creates `database.sqlite-wal` / `-shm` next to the DB file; the `database/` folder must stay writable (it already is). If the host reports locking or WAL errors, add `DB_JOURNAL_MODE=delete` to `.env` and run `php artisan config:cache` |
-| 2026-12-01 (sprint, not deployed yet) | Block 4: AfterSign Lite. **New migration** `2026_12_01_000400_create_aftersign_tables` (two new tables). Optional `.env`: `AFTERSIGN_ENABLED` (default `true`; `false` hides it). The seeded AfterSign example cases appear only after a re-seed | `bash ~/radcentria.navesrdi.com/scripts/deploy.sh`; then, for the seeded AfterSign example cases, `php artisan demo:reset` (drops all data — do it before judging starts, not during) |
-| 2026-12-01 (Sprint 4.0, deployed by the team at `6797585`; smoke 7/7) | Sandbox-private admin toggles, read-only shared admin, scoped audit, passport GET without side effects; Marie; en / pt-BR / es-419; Accessibility & Appearance; care timeline; multimodality placeholders. **New migrations** `2026_12_02_000100_sandbox_settings_audit_scope_locale` (new table + nullable columns, backfill) and `2026_12_02_000200_add_multimodality_placeholder_protocols` (data only). No new `.env` variables | `bash ~/radcentria.navesrdi.com/scripts/deploy.sh`; before judging (not during): `php artisan demo:reset`; then `bash scripts/smoke.sh` from the PC |
+| 2026-12-01 (sprint, not deployed yet) | Block 4: AfterSign Lite. **New migration** `2026_12_01_000400_create_aftersign_tables` (two new tables). Optional `.env`: `AFTERSIGN_ENABLED` (default `true`; `false` hides it). The seeded AfterSign example cases appear only after a re-seed | `bash ~/radcentria.navesrdi.com/scripts/deploy.sh`. (A `demo:reset` was listed here for the seeded AfterSign examples; superseded: not part of judging preparation) |
+| 2026-12-01 (Sprint 4.0, deployed by the team at `6797585`; smoke 7/7) | Sandbox-private admin toggles, read-only shared admin, scoped audit, passport GET without side effects; Marie; en / pt-BR / es-419; Accessibility & Appearance; care timeline; multimodality placeholders. **New migrations** `2026_12_02_000100_sandbox_settings_audit_scope_locale` (new table + nullable columns, backfill) and `2026_12_02_000200_add_multimodality_placeholder_protocols` (data only). No new `.env` variables | `bash ~/radcentria.navesrdi.com/scripts/deploy.sh`; then `bash scripts/smoke.sh` from the PC |

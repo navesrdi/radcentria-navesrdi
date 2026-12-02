@@ -129,7 +129,7 @@ A test added on 2026-12-01 (`7d76f95`, `ClinicalIntegrityTest`) called Marie wit
 
 ### P0
 - Clinical review of REVIEW §H (unknown/conflict rules, mandatory review set, MRI safety rules and wording, translations).
-- Deploy this round (DEPLOY §0, new deploy.sh) and smoke with the expected SHA; `demo:reset` only before judging.
+- Deploy this round (DEPLOY §0, new deploy.sh) and smoke with the expected SHA. (Superseded: `demo:reset` is not part of judging preparation; see DEPLOY.md.)
 - Confirm the creator name spelling (README/landing previously said "Vitor Guerra"; the addendum says "Victor Guerra Martins").
 
 ### P1
@@ -204,7 +204,7 @@ Representative screenshots (synthetic data): `docs/screenshots/sprint4-*.png` �
 
 ### P0
 - Clinical review of `docs/REVIEW.md` §G (translations, multilingual safety patterns, Marie wording) and the earlier sections.
-- Deploy this round (DEPLOY.md §0) and run the production smoke; `demo:reset` only before judging, never during.
+- Deploy this round (DEPLOY.md §0) and run the production smoke. (Superseded: `demo:reset` is not part of judging preparation; see DEPLOY.md.)
 - Atomic AI budget counters; revoke demo sessions when `DEMO_MODE` is turned off.
 - Live SIIM FHIR import once `SIIM_API_KEY` is available.
 

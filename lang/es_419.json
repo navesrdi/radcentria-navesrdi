@@ -957,6 +957,7 @@
     "No changes since the patient submitted.": "No hay cambios desde que el paciente envió el cuestionario.",
     "No completed exams without a signed report.": "No hay estudios completados sin informe firmado.",
     "no contrast": "sin contraste",
+    "No current radiologist authorization for this protocol (it is missing, outdated by a change of the order, safety facts or policy, or predates radiologist authorization). Escalate to the radiologist for review.": "No hay autorización radiológica vigente para este protocolo (ausente, desactualizada por un cambio de la orden, de los datos de seguridad o de la política, o anterior a la autorización radiológica). Escale para revisión del radiólogo.",
     "No events yet.": "Aún no hay eventos.",
     "No exception, so nothing needs the radiologist here. The central guard re-checks everything at each step.": "Sin excepción, nada aquí necesita al radiólogo. La protección central vuelve a verificar todo en cada paso.",
     "No flags": "Sin alertas",

@@ -26,14 +26,6 @@ async function openAs(page, role) {
     await page.waitForLoadState('networkidle');
     await page.waitForTimeout(800);
 }
-async function enterRole(page, role) {
-    // Switch to another member of the private sandbox team via the guide's "Open as" of any step for that role.
-    await page.evaluate(() => localStorage.setItem('demo-guide-open', 'true'));
-    await page.reload({ waitUntil: 'networkidle' });
-    const steps = page.locator('aside[aria-label="Guided demo"]');
-    await steps.waitFor();
-    return openAs(page, role);
-}
 
 async function shared(page, hospital, role, caseId) {
     await page.goto(base + '/', { waitUntil: 'networkidle' });

@@ -38,7 +38,16 @@ _Last updated: 2026-12-02 BRT (single clinical workflow)_
 ## In progress
 - Code changes for the single workflow (landing, seed, guide, routing) on a parallel branch; test numbers in the README
   are filled in only after a verified run.
-- Waiting on the team: `demo:reset` before judging (not during) if not yet run, clinical review (REVIEW.md, now with §G for translations and Marie), `SIIM_API_KEY` for the live FHIR test, backup recording.
+- Waiting on the team: clinical review (REVIEW.md, now with §G for translations and Marie), `SIIM_API_KEY` for the live FHIR test, backup recording.
+
+- Judging preparation: **no `demo:reset`**. The production database (visitors' private sandboxes) is preserved;
+  each judge gets an isolated sandbox. `demo:reset` is only for a deliberate, team-approved full restore
+  ([DEPLOY.md](DEPLOY.md)).
+
+## Last verified run
+
+_Pending: the lead records the final numbers here with the commit SHA they belong to (Pest, browser end-to-end,
+scenario acceptance, production smoke). The README points here instead of quoting numbers._
 
 ## Blockers
 - None.

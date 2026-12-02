@@ -7,12 +7,14 @@ use App\Domain\Cases\FactService;
 use App\Domain\Orders\OrderCaseCheck;
 use App\Domain\Protocols\ExamCatalog;
 use App\Domain\Safety\UrgencyService;
+use App\Enums\Role;
 use App\Domain\Screening\ScreeningEngine;
 use App\Models\ClinicianDecision;
 use App\Models\ImagingCase;
 use App\Models\ImagingOrder;
 use App\Models\MriImplant;
 use App\Models\Protocol;
+use App\Models\User;
 
 /**
  * Centralized, server-side clinical guard. Every permissive transition (protocol selection, decision
@@ -235,15 +237,52 @@ class ClinicalGuard
         return $this->orderBlockers($case)[0] ?? null;
     }
 
+    /**
+     * Radiologist-led (D83/D87): safety verification and acquisition require a CURRENT radiologist authorization —
+     * the latest decision, not stale, permitting acquisition (assign / approve / modify), recorded by a radiologist of
+     * the case's institution for the case's patient and CURRENT protocol, under the same safety facts and pinned
+     * policy version, and made at or after the latest material change of any linked order. Legacy cases (e.g. a
+     * technologist-selected protocol or a decision without bindings) do not pass: the technologist escalates and the
+     * radiologist reviews; history is never deleted.
+     */
+    public function authorizationBlocker(ImagingCase $case): ?string
+    {
+        $message = __('No current radiologist authorization for this protocol (it is missing, outdated by a change of the order, safety facts or policy, or predates radiologist authorization). Escalate to the radiologist for review.');
+        $d = $case->decisions()->latest('id')->first();
+        if (! $d || $d->is_stale || ! $d->decision->permitsAcquisition()) {
+            return $message;
+        }
+        $reviewer = User::find($d->reviewer_id);
+        if (! $reviewer || $reviewer->role !== Role::Radiologist || (int) $reviewer->institution_id !== (int) $case->institution_id) {
+            return $message;
+        }
+        if (! $case->protocol_id || (int) $d->protocol_id !== (int) $case->protocol_id) {
+            return $message;
+        }
+        if ($d->facts_fingerprint === null || $d->facts_fingerprint !== self::factsFingerprint($case)) {
+            return $message;
+        }
+        if ($d->policy_version !== null && (int) $d->policy_version !== (int) $case->policy_version) {
+            return $message;
+        }
+        $orderChange = (int) ImagingOrder::where('imaging_case_id', $case->id)->max('material_case_version');
+        if ($orderChange > 0 && (int) $d->case_version < $orderChange) {
+            return $message;
+        }
+
+        return null;
+    }
+
     /** @return list<string> every reason progression toward acquisition is blocked (empty = clear). */
     public function progressionBlockers(ImagingCase $case, ?array $result = null): array
     {
-        return array_values(array_filter([
+        return array_values(array_unique(array_filter([
             $this->urgentBlocker($case),
             ...$this->orderBlockers($case),
             $this->consentBlocker($case),
             ...$this->exceptionBlockers($case, $result),
             $this->protocolBlocker($case),
-        ]));
+            $this->authorizationBlocker($case),
+        ])));
     }
 }

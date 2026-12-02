@@ -123,6 +123,19 @@ dataset('chat mentions', [
     ['Ya no puedo respirar', 'current'],
     ['I can no longer breathe', 'current'],
     ['Já não consigo respirar', 'current'],
+    // final sprint: mixed current / historical / negated / resolved mentions, each read on its own (EN / PT / ES)
+    ['I had chest pain last year, but now I have trouble breathing', 'current'],
+    ['My chest pain went away, but now my throat is closing', 'current'],
+    ['I am not dizzy anymore but I have chest pain', 'current'],
+    ['Chest pain? No. Shortness of breath? Yes, right now.', 'current'],
+    ['I do not have chest pain and I am not short of breath', null],
+    ['Tive dor no peito ano passado, mas agora estou com falta de ar', 'current'],
+    ['Não tenho mais falta de ar, mas estou com dor no peito', 'current'],
+    ['A dor no peito passou e não tenho falta de ar', 'past'],
+    ['Sem falta de ar. Mas agora a garganta está fechando', 'current'],
+    ['Ya no tengo dolor en el pecho, pero ahora me cuesta respirar', 'current'],
+    ['Tuve dolor en el pecho hace un año, pero ahora me falta el aire', 'current'],
+    ['No tengo falta de aire ni dolor en el pecho', null],
 ]);
 
 it('the chat safety rule ignores negated and hypothetical mentions and still alerts on current red flags', function (string $text, ?string $expected) {

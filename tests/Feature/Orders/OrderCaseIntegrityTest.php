@@ -157,6 +157,13 @@ it('A1: a material order change makes an earlier consent outdated when the insti
     app(FactService::class)->record($case->refresh(), $nurse, FactSource::StaffConfirmed, [['key' => 'consent_status', 'value' => 'given']], null);
     $o = rcOrder('CT abdomen and pelvis with IV contrast. Indication: follow-up of abdominal pain.');
     rcLink($o, $case)->assertSessionMissing('error');
+    // Linking an order AFTER the radiologist authorization is a material change: authorization and consent are outdated.
+    expect(app(ClinicalGuard::class)->consentBlocker($case->refresh()))->toContain('confirm consent again')
+        ->and(app(ClinicalGuard::class)->authorizationBlocker($case))->not->toBeNull()
+        ->and($case->state)->toBe(CaseState::Hold);
+    // Consent documented again for the current plan is current.
+    $this->travel(2)->seconds();
+    app(FactService::class)->record($case->refresh(), $nurse, FactSource::StaffConfirmed, [['key' => 'consent_status', 'value' => 'given', 'supersedes_id' => app(FactService::class)->current($case)['consent_status']->id]], null);
     expect(app(ClinicalGuard::class)->consentBlocker($case->refresh()))->toBeNull();
 
     $this->travel(5)->seconds();

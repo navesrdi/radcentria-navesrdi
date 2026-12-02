@@ -132,20 +132,47 @@ simulated patient and clinician inboxes. **Sent ≠ received ≠ completed**: co
 are separate, audited events. A report amendment supersedes pending items; items already sent are flagged for review,
 never silently rewritten.
 
-## Interoperability
+## Interoperability and communication: what is real
 
-**Implemented and demonstrated**
-- **SIIM Hackathon FHIR (R5) read** of synthetic `Patient` and `ImagingStudy` resources, following the official SIIM
-  guidance (`apikey` header, paging, `Retry-After`, caching), with provenance labels ("SIIM FHIR (live)" / "offline
-  fixture"). A failed live read never silently substitutes a fixture.
-- **FHIR ServiceRequest-like imaging orders** (R5 fixtures, read-only), interpreted deterministically.
+**Implemented and tested: SIIM Hackathon FHIR read**
+- Read-only **SIIM Hackathon FHIR (R5)** access to synthetic `Patient` and `ImagingStudy` resources
+  (`app/Domain/Fhir/SiimFhirClient.php`, `FhirImporter.php`), following the official SIIM guidance: `apikey` header,
+  `Retry-After` honored across requests, 5xx back-off, stop on `403`, daily-reset awareness. Imported facts carry
+  provenance labels ("SIIM FHIR (live)" or "SIIM FHIR offline fixture (not from server)"). A failed live read imports
+  nothing and never silently substitutes a fixture. Covered by `tests/Feature/Fhir/SiimFhirTest.php` (SIIM faked with
+  `Http::fake`); a live read with the team key was verified once in a local, isolated database (see
+  [docs/SPRINT.md](docs/SPRINT.md)). Nothing is ever written to SIIM.
+- **The SIIM event key expires on Dec 2, 2026 at 6:00 PM US Central**; after that every live request returns `403`.
+  Labeled **offline fixtures** (`database/seeders/data/siim-fhir-fixtures.json`) keep the import demonstrable, always
+  marked as not from the server.
+- FHIR `ServiceRequest`-like imaging orders (R4/R5 fixtures, read-only) are interpreted by the deterministic order
+  interpreter.
 
-**Future (not implemented)**
-- EHR integration (Epic is only an example of an EHR; there is **no** active integration, partnership or endorsement
-  with Epic or any vendor), HL7 v2, SMART on FHIR launch, write-back of tasks and results.
-- RIS / PACS / DICOMweb integration and image viewing.
-- Institutional routing and notifications (today all communication stays inside the platform).
-- Clinical validation.
+**Simulated: internal communication**
+- AfterSign inboxes, the referring-physician demo inbox, acknowledgements, "Need help now?" alerts and care-team
+  notifications are **simulated, in-platform demo inboxes**. Nothing leaves the platform: no email, SMS, push or
+  messaging integration (mail is configured to the log driver only).
+
+**Future possibilities only (not implemented)**
+- EHR integration (Epic is mentioned only as an example of an EHR), HL7 v2, SMART on FHIR launch, write-back of tasks
+  and results.
+- RIS, PACS and DICOMweb integration, and image viewing.
+- Institutional routing and notifications.
+- There is **no** integration, partnership or endorsement with Epic or any other vendor.
+
+**Clinical guidance is DRAFT**
+- Contrast rules, MRI safety rules, evidence cards, protocols, synthetic reports and patient wording are **DRAFT
+  content pending clinician review** ([docs/REVIEW.md](docs/REVIEW.md)). Evidence cards summarize public pages (ACR
+  Manual on Contrast Media, RadiologyInfo, NIDDK) for manual consultation; this implies no affiliation or endorsement.
+
+## Implementation status
+
+| Status | What |
+|---|---|
+| **Fully implemented** | Shared versioned case with optimistic version checks; role-scoped, server-enforced access and per-visitor sandboxes; facts with provenance (originals never erased); deterministic contrast screening (adult CT, iodinated) with CKD-EPI 2021 eGFR; central clinical guard; urgent-alert lifecycle; Imaging Passport (HMAC tokens); deterministic order interpretation (EN/PT/ES); radiologist decisions (Approve / Modify protocol / Request information / Decline) with rationale and audit; AfterSign extraction validated against verbatim report quotes, with human review and approval; Marie's conversational assistant with tool allowlist, output validation and labeled offline mode; SIIM FHIR read of `Patient` / `ImagingStudy`; EN / PT-BR / ES interface; accessibility settings |
+| **Partially implemented** | **Marie's protocol recommendation** chooses only among the institution's approved protocols compatible with the case (modality, region, contrast), validated server-side with a labeled deterministic fallback; the recommendation card **shows no references**. References are retrieved only in **Marie's conversational flow**, from the curated catalog ("Why this guidance?"). **MRI Safety Navigator** records devices and human verification, but **MR acquisition is never simulated** (MR, US and XR base protocols are DRAFT and cannot be used). Gadolinium handling is experimental |
+| **Simulated** | Image acquisition and radiology reporting are simulated steps (synthetic reports, no images); clinical decisions are recorded on synthetic cases only; AfterSign, referring-physician and patient inboxes, acknowledgements and notifications are in-platform demo inboxes |
+| **Future** | EHR (e.g. Epic), HL7 v2, SMART on FHIR, RIS, PACS, DICOMweb, image viewing, institutional routing and notifications, scheduling, production authentication, clinical validation |
 
 ## Responsible AI and clinical safeguards
 
@@ -212,17 +239,20 @@ in its labeled offline modes. `DEMO_MODE=true` enables the one-click synthetic d
 - **Static checks:** `npx tsc --noEmit`, `npm run lint`, `npm run build`.
 - **Deployed site:** `bash scripts/smoke.sh <url> <sha>` after each deploy.
 
-Verified on 2026-12-02 for this release: Pest **390 passed** (7,486 assertions); browser end-to-end journey PASS; scenario acceptance 7/7; urgent handoff PASS. Engineering verification only, not clinical validation.
+**Last verified run:** see [docs/PROGRESS.md](docs/PROGRESS.md) (numbers are recorded there with the commit SHA they
+belong to). Engineering verification only, not clinical validation.
 
 Live-AI evaluation (synthetic, smoke-level, not a validation): [docs/MARIE_EVAL.md](docs/MARIE_EVAL.md).
 
 ## Live demonstration
 
-**https://radcentria.navesrdi.com/** — on the landing page, **Are you a hackathon judge?** → *Start guided judge
-experience*, or pick one focused synthetic scenario: routine imaging journey, contrast safety, MRI safety, Protocol
-Intelligence, urgent handoff or AfterSign. Each starts a private sandbox at the fictitious **RadCentria Medical Center**
-(synthetic data only). The floating **Judge guide** follows the same case across roles with one-click "Open as …" links,
-on one device. Step-by-step script: [docs/DEMO.md](docs/DEMO.md).
+**https://radcentria.navesrdi.com/** — best path: on the landing page, **Are you a hackathon judge?** → **Start the
+guided demo**. It opens the contrast safety scenario as one journey: patient pre-screening → nurse verification →
+radiologist reviews **Marie's protocol recommendation** and decides → technologist safety verification and simulated
+acquisition → AfterSign. Focused synthetic scenarios (routine imaging journey, contrast safety, MRI safety, Protocol
+Intelligence, urgent handoff, AfterSign) are also available. Each starts a private sandbox at the fictitious
+**RadCentria Medical Center** (synthetic data only). The floating **Judge guide** follows the same case across roles
+with one-click "Open as …" links, on one device. Step-by-step script: [docs/DEMO.md](docs/DEMO.md).
 
 ## Presentation
 
@@ -263,4 +293,4 @@ Full prioritized list: [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).
 
 [Demo script](docs/DEMO.md) · [Decisions](docs/DECISIONS.md) · [Progress](docs/PROGRESS.md) ·
 [Clinical review checklist](docs/REVIEW.md) · [Known limitations](docs/KNOWN_LIMITATIONS.md) · [Deploy](docs/DEPLOY.md) ·
-[Brief](docs/BRIEF.md) · [Sprint log](docs/SPRINT.md)
+[Brief](docs/BRIEF.md) · [Sprint log](docs/SPRINT.md) · [Presentation notes](docs/PRESENTATION_NOTES.md)

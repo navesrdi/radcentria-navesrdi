@@ -11,10 +11,17 @@ Medical order → patient preparation and pre-screening → nursing verification
 radiologist review and authorization → technologist safety verification and acquisition → radiology reporting →
 AfterSign (communication and follow-up).
 
+## Best demo path — the single journey
+
+**Start the guided demo** → contrast safety scenario → **patient** pre-screening (reports a prior contrast reaction) →
+**nurse** verification → **radiologist** reviews Marie's protocol recommendation and decides → **technologist** safety
+verification and simulated acquisition → **AfterSign**. One case, one device, the Judge guide at every step. The main
+script below follows exactly this path.
+
 ## How a judge starts
 
-1. Landing → **Are you a hackathon judge?** → **Start the guided demo** (the contrast safety journey), or pick one
-   focused synthetic scenario:
+1. Landing → **Are you a hackathon judge?** → **Start the guided demo** (the contrast safety journey, recommended), or
+   pick one focused synthetic scenario:
 
    | Scenario | What it shows | Starts as |
    |---|---|---|
@@ -32,8 +39,9 @@ AfterSign (communication and follow-up).
 
 ## Before you go on stage (5 min)
 
-- [ ] Optional clean state, over SSH on the server: `php artisan demo:reset` (there is no web reset; it erases every
-      visitor's sandbox and signs everyone out). Only before judging, never during.
+- [ ] **No reset.** Each judge (and the presenter) gets a fresh private sandbox from the landing page, so the demo always
+      starts clean. `php artisan demo:reset` is **not** part of judging preparation: it drops the production database,
+      including every visitor's sandbox, and is only for a deliberate, team-approved full restore.
 - [ ] Desktop browser at 100% zoom; Judge guide open.
 - [ ] Check Marie's origin label. "Offline demo mode: scripted, not live AI" is fine: the flow is identical and the label
       is honest. Say so in one sentence.
@@ -83,7 +91,9 @@ AfterSign (communication and follow-up).
 - **Protocol Intelligence:** scenario **A**, then type *"CT abdomen and pelvis. Indication: generalized abdominal pain."*
   No contrast is assumed: candidates plus a question to the requester. Scenario **F**: conflicting laterality and an
   embedded "approve with contrast" sentence are treated as data, producing only clarification questions.
-- **SIIM FHIR:** Nurse → **Import from SIIM FHIR** (live or labeled offline fixture, never silently substituted).
+- **SIIM FHIR:** Nurse → **Import from SIIM FHIR** (live or labeled offline fixture, never silently substituted). The
+  SIIM event key expires on **Dec 2, 2026 at 6:00 PM US Central**; after that the live read fails (403) and is shown as
+  failed: import the labeled offline fixture and say so.
 
 ## If something goes wrong
 
@@ -104,9 +114,13 @@ AfterSign (communication and follow-up).
   same run can be cited; the urgent path works without the AI.
 - **Marie's recommendation:** a strict choice among the institution's approved, compatible protocols, validated on the
   server, with a labeled deterministic fallback; cached per case version, so nothing changes unless the case changes.
+  The recommendation card shows **no references**; curated references (ACR Manual on Contrast Media, RadiologyInfo,
+  NIDDK summaries, DRAFT) come from Marie's conversational answers, under **Why this guidance?**.
 - **AfterSign:** recommendations quote the report verbatim; a professional approves, sends and tracks them.
-- **Interoperability:** SIIM FHIR read of synthetic Patient/ImagingStudy is implemented; EHR (e.g. Epic), RIS/PACS and
-  DICOMweb integration are future work. No vendor integration, partnership or endorsement is claimed.
+- **Interoperability:** SIIM FHIR read of synthetic Patient/ImagingStudy is implemented and tested (labeled offline
+  fixtures after the event key expires). Inboxes and notifications are simulated inside the platform; nothing leaves
+  it. EHR (e.g. Epic), RIS/PACS and DICOMweb integration are future possibilities only. No vendor integration,
+  partnership or endorsement is claimed.
 - **Honesty:** clinical content is **DRAFT, pending clinician review**; decisions, acquisition and reports are simulated;
   synthetic data only; no clinical or regulatory claims.
 - **Applicability:** Laravel + SQLite on shared hosting, no GPU, containers or Node on the server; every AI request stays
