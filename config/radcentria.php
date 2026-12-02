@@ -9,6 +9,10 @@ return [
     // One-click role entry for synthetic demo users. Never enable with real data.
     'demo_mode' => (bool) env('DEMO_MODE', false),
 
+    // The single fictitious demo institution offered to visitors (slug). Other seeded institutions exist only for
+    // multi-institution isolation and are never offered on the landing page.
+    'demo_institution' => env('DEMO_INSTITUTION', 'demo-us'),
+
     'banner' => 'RSNA Hackathon prototype • Synthetic data only • Not for clinical use.',
 
     'repository_url' => env('REPOSITORY_URL', 'https://github.com/navesrdi/radcentria-navesrdi'),

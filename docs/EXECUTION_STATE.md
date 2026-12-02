@@ -1,5 +1,8 @@
 # Execution state — Final release candidate (2026-12-02)
 
+> Historical checkpoint (before the 2026-12-02 unification into a single radiologist-led workflow; see
+> [DECISIONS.md](DECISIONS.md) D83). References to "both presets" describe the earlier two workflow examples.
+
 Checkpoint file for resuming work without re-planning. Previous sprint ("Road to 20/20") is in git history and in
 [SPRINT.md](SPRINT.md).
 

@@ -460,9 +460,7 @@ export default function Order() {
                                     </div>
                                     <p className="text-muted-foreground text-xs">
                                         {role === 'technologist'
-                                            ? t(
-                                                  'Standing protocol: you may approve a proposal without adaptations on an approved protocol; anything else goes to the radiologist.',
-                                              )
+                                            ? t('Only the radiologist authorizes the protocol: forward the proposal or request information.')
                                             : t(
                                                   'Approving confirms the protocol plan only. It never authorizes contrast, an implant or the acquisition: the case workflow and the safety guard still decide.',
                                               )}

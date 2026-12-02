@@ -210,11 +210,10 @@ class ScenarioFactory
         return $complete ? $this->engine->perform($case, 'complete_nursing_review', $nurse, [], $case->version) : $case;
     }
 
+    /** The technologist raises a safety concern to the radiologist (no protocol choice: the radiologist authorizes it). */
     public function technologistEscalate(ImagingCase $case): ImagingCase
     {
         $tech = User::find($case->assigned_technologist_id);
-        $protocol = Protocol::where('institution_id', $case->institution_id)->where('code', 'CT-AP-IV')->first();
-        $case = $this->engine->perform($case, 'select_protocol', $tech, ['protocol_id' => $protocol->id], $case->version);
 
         return $this->engine->perform($case, 'escalate', $tech, [
             'reason' => 'Safety check blocked: prior reaction to contrast with incomplete details.',
@@ -242,11 +241,8 @@ class ScenarioFactory
         $ex = $this->createPatient($institution, $br ? 'Beatriz Amostra' : 'Alex Placeholder', $br ? '1972-11-30' : '1958-01-22', $br ? 'F' : 'M');
         $c = $this->createCase($institution, $ex, 'worked_example');
         $c = $this->submitIntake($c, self::heroAnswers($ex->sex));
-        $c = $this->nurseValidate($c, $br ? 0.9 : 1.1);
-        if ($br) {
-            $this->technologistEscalate($c); // standing: technologist hits the exception -> radiologist
-        }
-        // physician-first: stays in PROTOCOL_REVIEW, in the radiologist's queue.
+        $this->nurseValidate($c, $br ? 0.9 : 1.1);
+        // Radiologist-led: stays in PROTOCOL_REVIEW, in the radiologist's queue, with Marie's recommendation ready.
 
         // 5. MRI safety example (Sprint 5): MRI brain, the patient reports an implant they cannot identify. Pre-screening
         //    submitted; the nurse verifies and records it in the MRI Safety Navigator; nothing is ever cleared automatically.

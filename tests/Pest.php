@@ -93,6 +93,29 @@ function scenarioCase(string $slug, string $scenario): ImagingCase
         ->where('scenario', $scenario)->orderBy('id')->firstOrFail();
 }
 
+/** The radiologist who authorizes this case's protocol (radiologist-led workflow). */
+function caseRadiologist(ImagingCase $case): User
+{
+    return User::find($case->assigned_radiologist_id)
+        ?? User::where('institution_id', $case->institution_id)->where('role', 'radiologist')->where('is_demo', true)->orderBy('id')->firstOrFail();
+}
+
+/**
+ * Institutional option: let a nurse (as well as a radiologist) resolve an urgent alert after a documented assessment.
+ * Saved by a real institution admin and applied explicitly to active cases (policy versioning), like in production.
+ */
+function allowNurseUrgentResolution(string $slug): void
+{
+    $admin = User::where('email', 'real-admin-'.$slug.'@example.test')->first() ?? realAdmin($slug);
+    test()->actingAs($admin)->put(route('admin.settings'), [
+        'nursing_verification_required' => true,
+        'protocol_assignment_actor' => 'radiologist',
+        'physician_review_trigger' => 'any_flag',
+        'review_flags' => [],
+        'urgent_resolution' => 'nurse_or_radiologist',
+    ])->assertSessionHasNoErrors()->assertSessionMissing('error');
+}
+
 function act(User $user, ImagingCase $case, string $action, array $data = [])
 {
     $case->refresh();

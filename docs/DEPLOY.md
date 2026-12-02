@@ -74,6 +74,9 @@ Steps (server, from the project root — the scripts refuse to run anywhere else
 3. `php artisan demo:reset` only before judging, never during (the scenarios work on a reset database).
 4. Rollback (code + data): `bash scripts/rollback.sh storage/app/backups/<stamp>-<sha>.sqlite <previous-sha>`.
 
+> Historical (before the 2026-12-02 unification into a single radiologist-led workflow; see [DECISIONS.md](DECISIONS.md) D83). The two workflow
+> presets mentioned in this section are no longer presented in the product.
+
 Behavior changes to know: existing active cases keep nurse resolution of urgent alerts (pinned policy); new physician-first
 cases require a radiologist to resolve. Urgent symptoms can no longer be edited as a fact (only through the alert panel).
 
@@ -186,6 +189,9 @@ bash scripts/smoke.sh
 Checks HTTPS 200, banner present, no debug output, `/.env` not served, HTTP→HTTPS 301 (path and query kept), `/.well-known/` still reachable over HTTP for AutoSSL, `/up` health.
 
 ## Change log for the server
+
+> Historical (before the 2026-12-02 unification into a single radiologist-led workflow; see [DECISIONS.md](DECISIONS.md) D83). Rows that mention presets
+> or the two demo institutions are a historical record.
 
 | Date (BRT) | Change | Action needed |
 |---|---|---|

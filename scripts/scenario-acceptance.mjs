@@ -43,7 +43,6 @@ async function run(name, example, viewport, fn) {
     const flashError = async () => ((await page.locator('[role="alert"]').count()) ? (await page.locator('[role="alert"]').first().innerText()).trim() : '');
     try {
         await page.goto(base + '/', { waitUntil: 'networkidle' });
-        await page.locator('#judge-inst').selectOption({ label: example });
         await Promise.all([page.waitForURL((u) => !u.pathname.endsWith('/') || u.pathname.length > 1, { timeout: 30000 }), click(page.getByRole('button', { name: new RegExp(name) }))]);
         await settle();
         await shot('01-entry');
@@ -60,13 +59,14 @@ async function run(name, example, viewport, fn) {
     }
 }
 
-const BR = 'Brazil-style example';
-const US = 'US-style example';
+// Single radiologist-led workflow at one fictitious institution (no workflow choice on the landing page).
+const US = 'RadCentria workflow';
+const BR = US;
 const desktop = { width: 1280, height: 900 };
 const phone = { width: 390, height: 844 };
 
 // Routine: patient answers "No", submits; the guide moves to the nurse and never asks for an escalation.
-for (const ex of [BR, US]) {
+for (const ex of [US]) {
     await run('Routine imaging journey', ex, desktop, async ({ page, click, guide }) => {
         await click(page.getByRole('button', { name: /Start pre-screening/ }));
         for (let s = 0; s < 10; s++) {
@@ -88,7 +88,7 @@ for (const ex of [BR, US]) {
 }
 
 // Contrast safety entry (the full journey is covered by scripts/e2e-hero.mjs in both workflow examples).
-for (const ex of [BR, US]) {
+for (const ex of [US]) {
     await run('Contrast safety', ex, desktop, async ({ guide }) => {
         const text = await guide().innerText();
         if (!/prior reaction/i.test(text)) throw new Error('guide does not mention the prior reaction');
@@ -97,7 +97,7 @@ for (const ex of [BR, US]) {
 }
 
 // Urgent handoff from its own scenario: the nurse opens from the guide, acknowledges, assesses; then resolves (BR) or refers (US).
-for (const ex of [BR, US]) {
+for (const ex of [US]) {
     await run('Urgent handoff', ex, desktop, async ({ page, click, guide, openAs, shot }) => {
         if (!/acknowledge the urgent alert/i.test(await guide().innerText())) throw new Error('guide does not start with the alert');
         await openAs();

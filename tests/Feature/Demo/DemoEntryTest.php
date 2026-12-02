@@ -10,7 +10,7 @@ beforeEach(function () {
     config(['radcentria.demo_mode' => true]);
 });
 
-it('shows the landing page with the disclaimer banner and both institutions', function () {
+it('shows the landing page with the disclaimer banner and ONE fictitious institution (no country or workflow choice)', function () {
     $this->seed(DemoSeeder::class);
 
     $this->get('/')
@@ -19,10 +19,12 @@ it('shows the landing page with the disclaimer banner and both institutions', fu
             ->component('welcome')
             ->where('banner', 'RSNA Hackathon prototype • Synthetic data only • Not for clinical use.')
             ->where('demoMode', true)
-            ->has('institutions', 2)
+            ->has('institutions', 1)
+            ->where('institutions.0.name', 'RadCentria Medical Center')
             ->has('institutions.0.users', 5)
-            ->has('institutions.1.users', 5)
         );
+    $html = $this->get('/')->getContent();
+    expect($html)->not->toMatch('/Brazil(ian)?[- ]style|US[- ]style|standing[- ]protocol|physician[- ]first/i');
 });
 
 it('logs in as a demo user with a real server-side session', function () {
@@ -68,9 +70,22 @@ it('enforces roles on the server', function () {
     $this->actingAs($radiologist)->get('/_test/radiologist-only')->assertOk();
 });
 
-it('seeds one institution per workflow preset', function () {
+it('seeds every institution with the single radiologist-led workflow', function () {
     $this->seed(DemoSeeder::class);
 
-    expect(Institution::pluck('preset')->map->value->sort()->values()->all())
-        ->toBe(['physician_first', 'standing_protocol']);
+    expect(Institution::pluck('preset')->map->value->unique()->values()->all())->toBe(['physician_first'])
+        ->and(Institution::pluck('name')->sort()->values()->all())->toBe(['RadCentria Medical Center', 'RadCentria Partner Hospital']);
+    foreach (Institution::all() as $i) {
+        expect(\App\Domain\Workflow\WorkflowPolicy::forInstitution($i)->protocolActor())->toBe(\App\Enums\Role::Radiologist);
+    }
+});
+
+it('never lets settings or a pinned legacy snapshot move protocol authorization to the technologist', function () {
+    $this->seed(DemoSeeder::class);
+    $i = Institution::where('slug', 'demo-sp')->firstOrFail();
+    $i->update(['settings' => ['protocol_assignment_actor' => 'technologist']]);
+    expect(\App\Domain\Workflow\WorkflowPolicy::forInstitution($i->fresh())->protocolActor())->toBe(\App\Enums\Role::Radiologist);
+
+    $legacy = new \App\Domain\Workflow\WorkflowPolicy(\App\Enums\WorkflowPreset::StandingProtocol, ['protocol_assignment_actor' => 'technologist']);
+    expect($legacy->protocolActor())->toBe(\App\Enums\Role::Radiologist);
 });

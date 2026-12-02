@@ -3,6 +3,10 @@
 Updated 2026-12-02 for the release candidate (after an independent audit scored the deployed `93d5548` 16/20, NO GO), from the perspective of a skeptical judge. Estimates are
 ours; they exist to find weaknesses before judges do.
 
+> Note (2026-12-02): RadCentria now presents one clinical workflow (patient-centered, radiologist-led, AI-assisted; D83)
+> at one fictitious institution. The estimates and audit scores below were made before that unification and before
+> Marie's protocol recommendation; they are kept as a record.
+
 ## 1. Relevance to Medical Imaging — estimate 4.5 / 5
 **Evidence:** the whole product is the imaging journey: requisition interpreted in context (modality, region, side,
 contrast, clinical question), protocol proposal from the institution catalog with adaptations (mesial temporal lobes
@@ -13,9 +17,9 @@ The radiologist is the decision-maker at every clinical gate.
 rule-based, so a radiologist judge may test phrasing it does not cover.
 
 ## 2. Applicability — estimate 4 / 5
-**Evidence:** two institutional workflow examples (physician-first, standing protocol) from one engine; admin policies
-(nursing verification, protocol actor, review triggers, consent, who resolves urgent alerts) with per-case policy
-versions; runs on commodity PHP hosting; FHIR R5 Patient / ImagingStudy / ServiceRequest (live read-only + labeled
+**Evidence:** one radiologist-led workflow (acquisition only after a valid radiologist authorization and satisfied
+safety requirements; material changes return the case for review); institution policy settings (consent, who resolves
+urgent alerts) with per-case policy versions; runs on commodity PHP hosting; FHIR R5 Patient / ImagingStudy / ServiceRequest (live read-only + labeled
 fixtures); three languages; accessibility checks; isolated sandboxes for concurrent visitors.
 **What stops a 5:** no real EHR/RIS connector, no production authentication, synthetic facility data, no patient-facing
 consent, translations not natively reviewed.
@@ -43,4 +47,5 @@ full redesign; the order interpreter is deterministic.
 1. A judge types an unusual requisition → mitigated: unknown/conflicting become questions, never filled in.
 2. Live AI unavailable → the labeled offline mode keeps every flow working.
 3. A judge opens an old tab or presses Back after switching role → the app returns to the current role's view.
-4. A judge presses "I have symptoms now" → the urgent panel guides the nurse; physician-first requires the radiologist.
+4. A judge presses "Need help now?" → the urgent panel guides the nurse; the guide shows which role may resolve under
+   institution policy.

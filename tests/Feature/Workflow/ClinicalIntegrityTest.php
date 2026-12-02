@@ -22,7 +22,7 @@ function protocolCode(int $institutionId, string $code): Protocol
     return Protocol::where('institution_id', $institutionId)->where('code', $code)->firstOrFail();
 }
 
-/** SP routine case taken through nursing, ready for the technologist to protocol. */
+/** SP routine case taken through nursing, ready for the radiologist to authorize the protocol. */
 function routineAtProtocolReview(): ImagingCase
 {
     $case = scenarioCase('demo-sp', 'routine');
@@ -34,7 +34,7 @@ function routineReady(): ImagingCase
 {
     $case = routineAtProtocolReview();
     $tech = demoUser('demo-sp', 'technologist');
-    act($tech, $case, 'select_protocol', ['protocol_id' => protocolCode($case->institution_id, 'CT-AP-IV')->id])->assertSessionMissing('error');
+    act(caseRadiologist($case), $case, 'select_protocol', ['protocol_id' => protocolCode($case->institution_id, 'CT-AP-IV')->id, 'reason' => 'Routine assignment (synthetic).'])->assertSessionMissing('error');
     act($tech, $case, 'confirm_safety_check')->assertSessionMissing('error');
     expect($case->refresh()->state)->toBe(CaseState::ReadyForAcquisition);
 
@@ -54,21 +54,53 @@ it('never lets an urgent case reach acquisition (audit 2.1: URGENT_HANDOFF reach
     expect($case->refresh()->state)->not->toBe(CaseState::AcquisitionComplete);
 });
 
-it('blocks the safety check and closing while an urgent alert is open, even without a state change', function () {
+it('blocks protocol authorization and the safety check while an urgent alert is open, even without a state change', function () {
     $case = routineAtProtocolReview();
     $tech = demoUser('demo-sp', 'technologist');
-    act($tech, $case, 'select_protocol', ['protocol_id' => protocolCode($case->institution_id, 'CT-AP-IV')->id])->assertSessionMissing('error');
+    $rad = caseRadiologist($case);
+    $iv = protocolCode($case->institution_id, 'CT-AP-IV');
 
+    // An alert raised at protocol review changes no state, yet the radiologist cannot authorize past it.
     app(UrgencyService::class)->raise($case->refresh(), null, 'staff', 'Patient unwell in waiting room');
+    expect($case->refresh()->state)->toBe(CaseState::ProtocolReview);
+    act($rad, $case, 'select_protocol', ['protocol_id' => $iv->id, 'reason' => 'Routine assignment (synthetic).'])->assertSessionHas('error', fn ($e) => str_contains($e, 'urgent'));
+    act($rad, $case, 'record_decision', ['decision' => 'approve', 'protocol_id' => $iv->id, 'reason' => 'Simulated approval'])->assertSessionHas('error', fn ($e) => str_contains($e, 'urgent'));
+    expect($case->refresh()->state)->toBe(CaseState::ProtocolReview)->and($case->protocol_id)->toBeNull();
+
+    // The guard does not rely on the state: even a case sitting in PROTOCOL_ASSIGNED (e.g. legacy data) cannot pass
+    // the safety check while the alert is open.
+    ImagingCase::where('id', $case->id)->update(['state' => CaseState::ProtocolAssigned->value, 'protocol_id' => $iv->id]);
     act($tech, $case, 'confirm_safety_check')->assertSessionHas('error', fn ($e) => str_contains($e, 'urgent'));
-    act($tech, $case, 'select_protocol', ['protocol_id' => protocolCode($case->institution_id, 'CT-AP-IV')->id])->assertSessionHas('error');
+    expect($case->refresh()->state)->toBe(CaseState::ProtocolAssigned);
+});
+
+it('blocks closing while an urgent alert is open, even without a state change', function () {
+    $case = routineReady();
+    $tech = demoUser('demo-sp', 'technologist');
+    act($tech, $case, 'record_acquisition')->assertSessionMissing('error');
+    expect($case->refresh()->state)->toBe(CaseState::AcquisitionComplete);
+
+    app(UrgencyService::class)->raise($case->refresh(), null, 'staff', 'Patient unwell after the scan');
+    expect($case->refresh()->state)->toBe(CaseState::AcquisitionComplete);
+    act($tech, $case, 'close_case')->assertSessionHas('error', fn ($e) => str_contains($e, 'urgent'));
+    expect($case->refresh()->state)->toBe(CaseState::AcquisitionComplete);
 });
 
 it('requires an authorized human with a documented assessment to resolve an urgent alert', function () {
     $case = routineReady();
     app(UrgencyService::class)->raise($case, null, 'staff');
     $case->refresh();
+    $rad = caseRadiologist($case);
 
+    // Default policy: a physician resolves; neither the technologist nor nursing can.
+    act(demoUser('demo-sp', 'technologist'), $case, 'resolve_urgent_alert', ['reason' => 'looks fine'])->assertForbidden();
+    act(demoUser('demo-sp', 'nurse'), $case, 'resolve_urgent_alert', ['reason' => 'Assessed at desk (simulated).'])->assertForbidden();
+    act($rad, $case, 'resolve_urgent_alert')->assertSessionHas('error'); // reason required
+    act($rad, $case, 'resolve_urgent_alert', ['reason' => 'ok'])->assertSessionHas('error'); // assessment first
+    expect(app(UrgencyService::class)->isActive($case->refresh()))->toBeTrue();
+
+    // Institutional option: nurse or radiologist — still never the technologist, and still only after an assessment.
+    allowNurseUrgentResolution('demo-sp');
     act(demoUser('demo-sp', 'technologist'), $case, 'resolve_urgent_alert', ['reason' => 'looks fine'])->assertForbidden();
     act(demoUser('demo-sp', 'nurse'), $case, 'resolve_urgent_alert')->assertSessionHas('error'); // reason required
     act(demoUser('demo-sp', 'nurse'), $case, 'resolve_urgent_alert', ['reason' => 'ok'])->assertSessionHas('error'); // assessment first
@@ -98,24 +130,31 @@ it('does not let a routine radiologist protocol assignment release a CLINICIAN_R
 it('rejects a head CT protocol for an abdomen/pelvis order everywhere (audit 2.1)', function () {
     $case = routineAtProtocolReview();
     $head = protocolCode($case->institution_id, 'CT-HEAD-NC');
-    act(demoUser('demo-sp', 'technologist'), $case, 'select_protocol', ['protocol_id' => $head->id])->assertSessionHas('error', fn ($e) => str_contains($e, 'Head'));
+    act(caseRadiologist($case), $case, 'select_protocol', ['protocol_id' => $head->id, 'reason' => 'Routine assignment (synthetic).'])->assertSessionHas('error', fn ($e) => str_contains($e, 'Head'));
     expect($case->refresh()->state)->toBe(CaseState::ProtocolReview);
 
-    $esc = scenarioCase('demo-sp', 'worked_example'); // ESCALATED
+    // An explicit exception decision cannot authorize it either (at protocol review or after an escalation).
+    $esc = scenarioCase('demo-sp', 'worked_example'); // PROTOCOL_REVIEW, review flags
     $rad = demoUser('demo-sp', 'radiologist');
-    act($rad, $esc, 'record_decision', ['decision' => 'approve', 'protocol_id' => $head->id, 'reason' => 'x'])->assertSessionHas('error');
-    act($rad, $esc, 'record_decision', ['decision' => 'modify_protocol', 'protocol_id' => $head->id, 'reason' => 'x'])->assertSessionHas('error');
+    act($rad, $esc, 'record_decision', ['decision' => 'approve', 'protocol_id' => $head->id, 'reason' => 'x'])->assertSessionHas('error', fn ($e) => str_contains($e, 'Head'));
+    act($rad, $esc, 'record_decision', ['decision' => 'modify_protocol', 'protocol_id' => $head->id, 'reason' => 'x'])->assertSessionHas('error', fn ($e) => str_contains($e, 'Head'));
+    expect($esc->refresh()->state)->toBe(CaseState::ProtocolReview);
+
+    act(demoUser('demo-sp', 'technologist'), $esc, 'escalate', ['reason' => 'Prior reaction, details unknown'])->assertSessionMissing('error');
+    expect($esc->refresh()->state)->toBe(CaseState::Escalated);
+    act($rad, $esc, 'record_decision', ['decision' => 'approve', 'protocol_id' => $head->id, 'reason' => 'x'])->assertSessionHas('error', fn ($e) => str_contains($e, 'Head'));
+    act($rad, $esc, 'record_decision', ['decision' => 'modify_protocol', 'protocol_id' => $head->id, 'reason' => 'x'])->assertSessionHas('error', fn ($e) => str_contains($e, 'Head'));
     expect($esc->refresh()->state)->toBe(CaseState::Escalated);
 });
 
 it('allows a contrast change only through a radiologist modify decision, never a routine selection', function () {
     $case = routineAtProtocolReview();
     $nc = protocolCode($case->institution_id, 'CT-AP-NC');
-    act(demoUser('demo-sp', 'technologist'), $case, 'select_protocol', ['protocol_id' => $nc->id])->assertSessionHas('error', fn ($e) => str_contains($e, 'contrast'));
+    act(caseRadiologist($case), $case, 'select_protocol', ['protocol_id' => $nc->id, 'reason' => 'Routine assignment (synthetic).'])->assertSessionHas('error', fn ($e) => str_contains($e, 'contrast'));
 
-    $esc = scenarioCase('demo-sp', 'worked_example');
+    $esc = scenarioCase('demo-sp', 'worked_example'); // PROTOCOL_REVIEW, review flags
     $rad = demoUser('demo-sp', 'radiologist');
-    act($rad, $esc, 'record_decision', ['decision' => 'approve', 'protocol_id' => $nc->id, 'reason' => 'x'])->assertSessionHas('error');
+    act($rad, $esc, 'record_decision', ['decision' => 'approve', 'protocol_id' => $nc->id, 'reason' => 'x'])->assertSessionHas('error', fn ($e) => str_contains($e, 'contrast'));
     act($rad, $esc, 'record_decision', ['decision' => 'modify_protocol', 'protocol_id' => $nc->id, 'reason' => 'Simulated: avoid IV contrast'])->assertSessionMissing('error');
     act(demoUser('demo-sp', 'technologist'), $esc, 'acknowledge_decision')->assertSessionMissing('error');
     expect($esc->refresh()->state)->toBe(CaseState::ReadyForAcquisition);
@@ -167,12 +206,12 @@ it('requires an explicit collection date for a new lab, and keeps date and unit 
 it('routes unknown answers to clinician review when configured, and never to clearance', function () {
     $admin = realAdmin('demo-sp'); // a real (non-demo) institution admin; the shared demo admin is read-only
     $this->actingAs($admin)->put(route('admin.settings'), [
-        'nursing_verification_required' => true, 'protocol_assignment_actor' => 'technologist',
+        'nursing_verification_required' => true, 'protocol_assignment_actor' => 'radiologist',
         'physician_review_trigger' => 'specific_flags', 'review_flags' => [],
         'unknown_outcomes' => ['allergy.prior_reaction_unknown' => 'CLINICIAN_REVIEW_REQUIRED'],
-    ])->assertSessionMissing('error');
+    ])->assertSessionHasNoErrors()->assertSessionMissing('error');
     $this->actingAs($admin)->put(route('admin.settings'), [
-        'nursing_verification_required' => true, 'protocol_assignment_actor' => 'technologist',
+        'nursing_verification_required' => true, 'protocol_assignment_actor' => 'radiologist',
         'physician_review_trigger' => 'any_flag', 'review_flags' => [], 'unknown_outcomes' => ['allergy.prior_reaction_unknown' => 'SCREENING_COMPLETE'],
     ])->assertSessionHasErrors('unknown_outcomes.allergy.prior_reaction_unknown');
 
@@ -182,10 +221,20 @@ it('routes unknown answers to clinician review when configured, and never to cle
     $f = collect($r['findings'])->firstWhere('ruleId', 'allergy.prior_reaction_unknown');
     expect($f['outcome'])->toBe('CLINICIAN_REVIEW_REQUIRED')->and($f['fromUnknown'])->toBeTrue();
 
-    // "specific_flags" with an empty list still cannot clear an unknown: a radiologist must decide.
+    // "specific_flags" with an empty list still cannot clear an unknown: a routine assignment is refused and nothing
+    // progresses until the radiologist records an explicit decision that reviews the finding.
     $tech = demoUser('demo-sp', 'technologist');
-    act($tech, $case, 'select_protocol', ['protocol_id' => protocolCode($case->institution_id, 'CT-AP-IV')->id])->assertSessionMissing('error');
+    $rad = caseRadiologist($case);
+    $iv = protocolCode($case->institution_id, 'CT-AP-IV');
+    act($rad, $case, 'select_protocol', ['protocol_id' => $iv->id, 'reason' => 'Routine assignment (synthetic).'])->assertSessionHas('error', fn ($e) => str_contains($e, 'Record decision'));
     act($tech, $case, 'confirm_safety_check')->assertSessionHas('error');
+    expect($case->refresh()->state)->toBe(CaseState::ProtocolReview);
+
+    act($rad, $case, 'record_decision', ['decision' => 'approve', 'protocol_id' => $iv->id, 'reason' => 'Simulated: reviewed the unknown prior reaction', 'reviewed_findings' => []])
+        ->assertSessionHas('error', fn ($e) => str_contains($e, 'allergy.prior_reaction_unknown'));
+    act($rad, $case, 'record_decision', ['decision' => 'approve', 'protocol_id' => $iv->id, 'reason' => 'Simulated: reviewed the unknown prior reaction'])->assertSessionMissing('error');
+    act($tech, $case, 'acknowledge_decision')->assertSessionMissing('error');
+    expect($case->refresh()->state)->toBe(CaseState::ReadyForAcquisition);
 });
 
 // ---------- 2.3 Fact integrity ----------

@@ -21,10 +21,8 @@ use Illuminate\Support\Str;
  * Imaging Order Intelligence: intake (structured, free text, FHIR ServiceRequest), interpretation with provenance,
  * professional verification, versioning and the Protocol Proposal workflow. The original requisition is never
  * overwritten (edits are new versions, the previous text stays in the history). Material changes invalidate the
- * previous proposal. Who may confirm a proposal follows the institution workflow:
- *  - physician-first: the radiologist confirms;
- *  - standing protocol: the technologist may confirm a proposal WITHOUT adaptations on an approved base protocol;
- *    adaptations, divergences and DRAFT bases go to the radiologist.
+ * previous proposal. Radiologist-led (single RadCentria workflow): only the radiologist confirms a protocol proposal;
+ * the technologist can read it, forward it or request information.
  * Confirming a proposal never authorizes acquisition: the case workflow and the clinical guard still decide.
  */
 class OrderService
@@ -253,7 +251,7 @@ class OrderService
                 $isRad = $by->role === Role::Radiologist;
                 $techAllowed = $by->role === Role::Technologist && $policy->protocolActor() === Role::Technologist && $accepted === [] && ($p['adaptations'] ?? []) === [];
                 if (! $isRad && ! $techAllowed) {
-                    throw new WorkflowException(__('This proposal needs the radiologist (physician-first workflow, adaptations or divergences are outside the technologist\'s standing protocol).'));
+                    throw new WorkflowException(__('Only the radiologist can confirm a protocol proposal. Forward it to the radiologist or request information.'));
                 }
                 // The stored proposal is only what was shown: the CURRENT catalog and order are revalidated here.
                 if ($problem = $this->approvalProblem($order, $p, standing: ! $isRad)) {
@@ -366,7 +364,7 @@ class OrderService
     /**
      * Revalidates an approval against the CURRENT catalog and order, inside the transaction: the protocol must exist in
      * this institution, be APPROVED (not DRAFT, inactive or retired), match the order's modality, region and stated
-     * contrast, belong to the current order version and — for a standing-protocol confirmation — be standing-eligible.
+     * contrast and belong to the current order version.
      * Missing or conflicting essential data (including contrast not stated) blocks confirmation until clarified.
      */
     private function approvalProblem(ImagingOrder $order, array $p, bool $standing): ?string

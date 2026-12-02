@@ -1,5 +1,9 @@
 # Marie & AfterSign — live-AI evaluation (release candidate, 2026-12-02)
 
+> Historical (before the 2026-12-02 unification into a single radiologist-led workflow; see [DECISIONS.md](DECISIONS.md)
+> D83). This evaluation ran on the earlier two workflow examples and before Marie's protocol recommendation; the results
+> are kept as recorded. The same scripts can be re-run on the current workflow.
+
 Authorized budget: up to US$ 10 (extendable to 25). **Spent: ≈ US$ 0.80 (upper bound)** — Marie US$ 0.735 measured from
 token counts (cached input priced as uncached), AfterSign ≈ US$ 0.06 estimated (16 short calls). No real patient data;
 isolated database (`database/eval.sqlite`, synthetic seed); API key read from the environment, never printed.

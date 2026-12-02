@@ -29,7 +29,7 @@ function rcCancelledWithAlert(string $slug): array
     $f = app(ScenarioFactory::class);
     $case = $f->nurseValidate(scenarioCase($slug, 'routine'), 0.9);
     if ($slug === 'demo-sp') {
-        $case = $f->technologistEscalate($case);
+        $case = $f->technologistEscalate($case); // the technologist raises a concern; the radiologist decides
     }
     $alert = app(UrgencyService::class)->raise($case->refresh(), demoUser($slug, 'patient'), 'patient_button');
     act(demoUser($slug, 'radiologist'), $case->refresh(), 'record_decision', ['decision' => 'decline', 'reason' => 'Exam not indicated (simulated).'])->assertSessionMissing('error');
@@ -38,7 +38,8 @@ function rcCancelledWithAlert(string $slug): array
     return [$case, $alert];
 }
 
-it('keeps an open alert on a cancelled case in the nurse queue and lets the nurse resolve it (standing-protocol example); the exam stays cancelled', function () {
+it('keeps an open alert on a cancelled case in the nurse queue and lets the nurse resolve it when the institution allows nursing to resolve; the exam stays cancelled', function () {
+    allowNurseUrgentResolution('demo-sp'); // institutional option: nurse or radiologist resolves after assessment
     [$case, $alert] = rcCancelledWithAlert('demo-sp');
     $nurse = demoUser('demo-sp', 'nurse');
 
@@ -57,7 +58,7 @@ it('keeps an open alert on a cancelled case in the nurse queue and lets the nurs
         ->and(app(UrgencyService::class)->isActive($case))->toBeFalse();
 });
 
-it('in the physician-first example the nurse refers without getting stuck and the radiologist resolves the alert on the cancelled case', function () {
+it('by default the nurse refers without getting stuck and the radiologist resolves the alert on the cancelled case', function () {
     [$case, $alert] = rcCancelledWithAlert('demo-us');
     $nurse = demoUser('demo-us', 'nurse');
     rcUrgentStep($case, 'demo-us', 'nurse', $alert, 'assess', ['assessment' => 'Seen in person (simulated).', 'action_taken' => 'Kept under observation (simulated).'])->assertSessionHas('success');

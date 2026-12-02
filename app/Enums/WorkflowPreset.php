@@ -3,7 +3,8 @@
 namespace App\Enums;
 
 /**
- * Example workflow presets (illustrative, not legal rules).
+ * Legacy column values kept for data compatibility. Since the 2026-12-02 unification there is ONE clinical model —
+ * patient-centered, radiologist-led, AI-assisted — and both values behave identically (see WorkflowPolicy).
  */
 enum WorkflowPreset: string
 {
@@ -12,26 +13,16 @@ enum WorkflowPreset: string
 
     public function label(): string
     {
-        return __(match ($this) {
-            self::StandingProtocol => 'Standing protocol (Brazil-style)',
-            self::PhysicianFirst => 'Physician-first (US-style)',
-        });
+        return __('RadCentria workflow');
     }
 
-    /** Illustrative example only — not a claim about every institution in that country. */
     public function exampleLabel(): string
     {
-        return __(match ($this) {
-            self::StandingProtocol => 'Brazil-style example',
-            self::PhysicianFirst => 'US-style example',
-        });
+        return __('Patient-centered. Radiologist-led. AI-assisted.');
     }
 
     public function summary(): string
     {
-        return __(match ($this) {
-            self::StandingProtocol => 'The technologist selects a pre-approved protocol; exceptions go to the radiologist.',
-            self::PhysicianFirst => 'The radiologist assigns the protocol before the technologist acquires.',
-        });
+        return __('Marie recommends, the radiologist authorizes the protocol, the technologist verifies safety and acquires.');
     }
 }

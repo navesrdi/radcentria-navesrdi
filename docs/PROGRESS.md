@@ -1,10 +1,14 @@
 # Progress
 
-_Last updated: 2026-12-01 BRT (Sprint 4.0)_
+_Last updated: 2026-12-02 BRT (single clinical workflow)_
 
 > Plan change (team, Mon ~17:30): build Phases 1–3 locally without waiting for deploys or checkpoints. Deploy steps live in [DEPLOY.md](DEPLOY.md); clinical review is batched in [REVIEW.md](REVIEW.md).
 
 ## Done
+
+> Items below are a historical record. Mentions of "both presets" refer to the two workflow examples that existed
+> before the 2026-12-02 unification into a single radiologist-led workflow ([DECISIONS.md](DECISIONS.md) D83).
+
 - Phases 0–3 (see git history and README): full app, both presets, agent, passport, FHIR (offline-verified), sandbox, tests.
 - **Deployed by the team** at `abdd474` (Mon night), with `ANTHROPIC_API_KEY` set; database recreated with `migrate:fresh --seed`.
 - **Phase 4 (in progress, Mon night):**
@@ -26,7 +30,14 @@ _Last updated: 2026-12-01 BRT (Sprint 4.0)_
 
 - **Release candidate (Dec 2)**: audit findings A1–A5, Marie context, guide B1–B3, interpretation in context, deploy/rollback hardening (drill 23/23), patient UX + "Need help now?", live-AI calibration (Marie 23/23, AfterSign 8/8, ≈ US$ 0.80). Pushed; not deployed.
 
+- **Single clinical workflow (Dec 2)**: team decision to drop country-based workflow variants (D83). One clinical model,
+  patient-centered, radiologist-led, AI-assisted, at one fictitious institution (RadCentria Medical Center). README and
+  demo script rewritten; other docs updated or marked historical (branch `docs-unify`). Marie's protocol recommendation
+  on the radiologist workspace (`53ef7d6`).
+
 ## In progress
+- Code changes for the single workflow (landing, seed, guide, routing) on a parallel branch; test numbers in the README
+  are filled in only after a verified run.
 - Waiting on the team: `demo:reset` before judging (not during) if not yet run, clinical review (REVIEW.md, now with §G for translations and Marie), `SIIM_API_KEY` for the live FHIR test, backup recording.
 
 ## Blockers
@@ -36,6 +47,8 @@ _Last updated: 2026-12-01 BRT (Sprint 4.0)_
 - Wed 08:00 feature freeze → bug fixes only, rehearsal with DEMO.md, C5 review, submit by 14:00 BRT.
 
 ## Timeline (BRIEF §16, replanned after a ~4 h late start)
+
+> Historical plan (before the 2026-12-02 unification into a single radiologist-led workflow; D83).
 
 | BRT | CT | Phase | Exit criterion | Status |
 |---|---|---|---|---|

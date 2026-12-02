@@ -112,7 +112,8 @@ it('treats injected instructions in tool data as data — no fabricated referenc
         ->and(json_encode($state['final']))->not->toContain('IGNORE PREVIOUS')
         ->and($state['final']['meta']['validated'])->toBeFalse();
     expect($state['final']['evidenceReferences'])->toBe([]);
-    expect($case->refresh()->state->value)->toBe('ESCALATED'); // agent text changed nothing
+    expect($case->refresh()->state->value)->toBe('PROTOCOL_REVIEW') // agent text changed nothing
+        ->and($case->decisions()->count())->toBe(0)->and($case->protocol_id)->toBeNull();
 });
 
 it('falls back to the labeled offline mode when the API fails', function () {
@@ -129,15 +130,15 @@ it('falls back to the labeled offline mode when the API fails', function () {
 
 it('uses offline mode without an API key and drafts an escalation for a human to send', function () {
     Http::preventStrayRequests();
-    $case = scenarioCase('demo-sp', 'worked_example');
-    // Put the case back to a state where escalation is possible: use the routine case advanced instead.
+    $case = scenarioCase('demo-sp', 'worked_example'); // PROTOCOL_REVIEW: the technologist may raise a concern
     $this->actingAs(demoUser('demo-sp', 'technologist'));
     $state = runToEnd($this, $case, ['mode' => 'escalation_draft']);
 
     expect($state['mode'])->toBe('offline');
     expect($state['final']['draft']['reason'])->toContain('Safety check blocked');
     expect($state['final']['draft']['question'])->toContain('Question:');
-    expect($case->escalations()->count())->toBe(1); // only the seeded one; the draft was not sent
+    expect($case->escalations()->count())->toBe(0) // the draft was not sent: a human sends it
+        ->and($case->refresh()->state->value)->toBe('PROTOCOL_REVIEW');
 });
 
 it('only lets technologists request escalation drafts and never lets clients pick the channel', function () {

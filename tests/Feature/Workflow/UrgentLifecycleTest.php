@@ -28,7 +28,8 @@ function urgentStep($test, $user, ImagingCase $case, UrgentAlert $alert, string 
     return $test->actingAs($user)->post(route('urgent.step', [$case, $alert->id, $step]), $data + ['version' => $case->version]);
 }
 
-it('takes an alert through acknowledge → assessment → physician review → resolution in the standing-protocol example; the routine path then resumes with every other check intact', function () {
+it('takes an alert through acknowledge → assessment → physician review → resolution when the institution lets nursing resolve; the routine path then resumes with every other check intact', function () {
+    allowNurseUrgentResolution('demo-sp'); // institutional option: nurse or radiologist resolves after assessment
     [$case, $alert] = urgentCase('demo-sp');
     $nurse = demoUser('demo-sp', 'nurse');
     act($nurse, $case, 'start_nursing_review')->assertSessionMissing('error');
@@ -58,7 +59,7 @@ it('takes an alert through acknowledge → assessment → physician review → r
     expect($case->refresh()->state)->toBe(CaseState::NursingReview);
 });
 
-it('requires a physician to resolve in the physician-first example; nursing documents and refers, the radiologist resolves', function () {
+it('requires a physician to resolve by default; nursing documents and refers, the radiologist resolves', function () {
     [$case, $alert] = urgentCase('demo-us');
     $nurse = demoUser('demo-us', 'nurse');
     $rad = demoUser('demo-us', 'radiologist');
@@ -101,13 +102,20 @@ it('keeps other blockers after resolution, never allows acquisition while active
     $case = app(ScenarioFactory::class)->nurseValidate($case, 0.9);
     $tech = demoUser('demo-sp', 'technologist');
     $nurse = demoUser('demo-sp', 'nurse');
+    $rad = caseRadiologist($case);
+    $iv = Protocol::where('institution_id', $case->institution_id)->where('code', 'CT-AP-IV')->value('id');
     $alert = app(UrgencyService::class)->raise($case, null, 'staff', 'Unwell in the waiting room');
-    act($tech, $case, 'select_protocol', ['protocol_id' => Protocol::where('institution_id', $case->institution_id)->where('code', 'CT-AP-IV')->value('id')])
+    act($tech, $case, 'select_protocol', ['protocol_id' => $iv])->assertForbidden();
+    act($rad, $case, 'select_protocol', ['protocol_id' => $iv, 'reason' => 'Routine assignment (synthetic).'])
         ->assertSessionHas('error', fn ($e) => str_contains($e, 'urgent'));
+    act($tech, $case, 'record_acquisition')->assertSessionHas('error');
 
     urgentStep($this, $nurse, $case, $alert, 'assess', ['assessment' => 'Vasovagal episode (simulated).', 'action_taken' => 'Rested (simulated).']);
-    act($nurse, $case, 'resolve_urgent_alert', ['reason' => 'Recovered (simulated).'])->assertSessionMissing('error');
-    expect($case->refresh()->state)->toBe(CaseState::ProtocolReview);
+    act($rad, $case, 'resolve_urgent_alert', ['reason' => 'Recovered (simulated).'])->assertSessionMissing('error');
+    expect($case->refresh()->state)->toBe(CaseState::ProtocolReview)->and($case->protocol_id)->toBeNull();
+    // Resolution is not an authorization: the technologist still cannot confirm or acquire.
+    act($tech, $case, 'confirm_safety_check')->assertSessionHas('error');
+    act($tech, $case, 'record_acquisition')->assertSessionHas('error');
 
     $again = app(UrgencyService::class)->raise($case->refresh(), demoUser('demo-sp', 'patient'), 'patient_button');
     expect($again->id)->not->toBe($alert->id)->and($again->stage)->toBe('registered')
@@ -140,16 +148,16 @@ it('lets a sandbox admin choose who resolves urgent alerts, privately, without d
     $admin = User::where('sandbox_key', $case->sandbox_key)->where('role', 'admin')->first()
         ?? User::where('institution_id', $case->institution_id)->where('role', 'admin')->whereNull('sandbox_key')->first();
     $this->actingAs($admin)->put(route('admin.settings'), [
-        'nursing_verification_required' => true, 'protocol_assignment_actor' => 'technologist', 'physician_review_trigger' => 'any_flag',
-        'review_flags' => [], 'urgent_resolution' => 'radiologist',
-    ]);
+        'nursing_verification_required' => true, 'protocol_assignment_actor' => 'radiologist', 'physician_review_trigger' => 'any_flag',
+        'review_flags' => [], 'urgent_resolution' => 'nurse_or_radiologist',
+    ])->assertSessionHasNoErrors();
     if ($admin->sandbox_key) {
-        expect(WorkflowPolicy::for($case->refresh())->urgentResolverRoles())->toBe(['radiologist']);
+        expect(WorkflowPolicy::for($case->refresh())->urgentResolverRoles())->toBe(['nurse', 'radiologist']);
     }
-    // The shared institution keeps its own policy.
-    expect(WorkflowPolicy::for(scenarioCase('demo-sp', 'routine'))->urgentResolverRoles())->toBe(['nurse', 'radiologist']);
+    // The shared institution keeps its own policy (default: a physician resolves).
+    expect(WorkflowPolicy::for(scenarioCase('demo-sp', 'routine'))->urgentResolverRoles())->toBe(['radiologist']);
     $this->actingAs($admin)->put(route('admin.settings'), [
-        'nursing_verification_required' => true, 'protocol_assignment_actor' => 'technologist', 'physician_review_trigger' => 'any_flag',
+        'nursing_verification_required' => true, 'protocol_assignment_actor' => 'radiologist', 'physician_review_trigger' => 'any_flag',
         'review_flags' => [], 'urgent_resolution' => 'nobody',
     ])->assertSessionHasErrors('urgent_resolution');
 });

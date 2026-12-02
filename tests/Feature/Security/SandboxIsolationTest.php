@@ -50,7 +50,7 @@ it('shows only fixed demo identities on the landing page, plus the visitor\'s ow
 
     asVisitor($a);
     $this->get('/')->assertInertia(fn ($p) => $p
-        ->has('institutions.0.users', 5)->has('institutions.1.users', 5)
+        ->has('institutions', 1)->has('institutions.0.users', 5)
         ->where('sandbox.caseId', $a['case']->id)
         ->has('sandbox.users', 5)
         ->where('sandbox.users', fn ($users) => collect($users)->pluck('id')->diff($a['users']->pluck('id'))->isEmpty())

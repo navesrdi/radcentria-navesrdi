@@ -41,23 +41,24 @@ it('Protocol Intelligence guide is about the requisition, never about contrast p
         ->and($g['steps'][$g['current']]['role'])->toBe('radiologist');
 });
 
-it('Routine guide never asks for an escalation; each workflow example has its own routine path', function () {
-    rcScenario($this, 'demo-sp', 'routine');
-    $sp = rcGuide($this);
-    $keys = array_column($sp['steps'], 'key');
-    expect($keys)->not->toContain('tech-escalate')->not->toContain('rad-decide')->toContain('tech-ready')
-        ->and(json_encode($sp['steps']))->not->toContain('escalation');
-
-    rcScenario($this, 'demo-us', 'routine');
-    $us = rcGuide($this);
-    expect(array_column($us['steps'], 'key'))->toContain('rad-assign')->not->toContain('tech-escalate')
-        ->and(collect($us['steps'])->firstWhere('key', 'rad-assign')['title'])->toContain('routine');
+it('Routine guide never asks for an escalation; the radiologist authorizes the protocol (same path in every institution)', function () {
+    foreach (['demo-us', 'demo-sp'] as $slug) {
+        rcScenario($this, $slug, 'routine');
+        $g = rcGuide($this);
+        $keys = array_column($g['steps'], 'key');
+        expect($keys)->toBe(['sandbox', 'patient', 'nurse', 'rad-assign', 'tech-ready', 'tech-close', 'report', 'followup'])
+            ->and(json_encode($g['steps']))->not->toContain('escalation')->not->toContain('standing')
+            ->and(collect($g['steps'])->firstWhere('key', 'rad-assign')['role'])->toBe('radiologist')
+            ->and(collect($g['steps'])->firstWhere('key', 'rad-assign')['title'])->toContain('Marie');
+    }
 });
 
-it('Contrast safety keeps its escalation path, and the patient step mentions the prior reaction', function () {
-    rcScenario($this, 'demo-sp', 'ct');
+it('Contrast safety: the radiologist reviews Marie\'s recommendation and decides explicitly; the patient step mentions the prior reaction', function () {
+    rcScenario($this, 'demo-us', 'ct');
     $g = rcGuide($this);
-    expect(array_column($g['steps'], 'key'))->toContain('tech-escalate', 'rad-decide')
+    expect(array_column($g['steps'], 'key'))->toContain('rad-assign', 'tech-close')->not->toContain('tech-escalate')
+        ->and(collect($g['steps'])->firstWhere('key', 'rad-assign')['role'])->toBe('radiologist')
+        ->and(collect($g['steps'])->firstWhere('key', 'rad-assign')['detail'])->toContain('routine assignment is blocked')
         ->and(collect($g['steps'])->firstWhere('key', 'patient')['detail'])->toContain('prior reaction');
 });
 
@@ -76,12 +77,24 @@ it('AfterSign is not "complete" when only sent: approved, sent, received and fol
 });
 
 it('the urgent scenario guide follows the real alert stage and policy', function () {
-    $case = rcScenario($this, 'demo-sp', 'urgent');
+    // Default policy: a physician resolves; the nurse acknowledges, assesses and refers.
+    $case = rcScenario($this, 'demo-us', 'urgent');
+    $g = rcGuide($this);
+    expect(array_column($g['steps'], 'key'))->toBe(['sandbox', 'u-ack', 'u-assess', 'u-refer', 'u-resolve', 'u-resume'])
+        ->and(collect($g['steps'])->firstWhere('key', 'u-resolve')['role'])->toBe('radiologist');
+    $case->urgentAlerts()->update(['stage' => 'acknowledged']);
+    expect(rcGuide($this)['steps'][rcGuide($this)['current']]['key'])->toBe('u-assess');
+
+    // An institution may let nursing resolve after the assessment (institutional option, not a workflow variant).
+    $case2 = rcScenario($this, 'demo-us', 'urgent');
+    \App\Models\SandboxSetting::updateOrCreate(
+        ['sandbox_key' => $case2->sandbox_key, 'institution_id' => $case2->institution_id],
+        ['settings' => ['urgent_resolution' => 'nurse_or_radiologist']],
+    );
+    $case2->update(['policy_snapshot' => null]);
     $g = rcGuide($this);
     expect(array_column($g['steps'], 'key'))->toBe(['sandbox', 'u-ack', 'u-assess', 'u-resolve', 'u-resume'])
         ->and(collect($g['steps'])->firstWhere('key', 'u-resolve')['role'])->toBe('nurse');
-    $case->urgentAlerts()->update(['stage' => 'acknowledged']);
-    expect(rcGuide($this)['steps'][rcGuide($this)['current']]['key'])->toBe('u-assess');
 });
 
 dataset('chat mentions', [

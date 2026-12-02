@@ -91,7 +91,7 @@ async function sandboxPatient(page, hospital) {
     await page.waitForLoadState('networkidle');
 }
 
-const HOSP = 'Brazilian Medical Center';
+const HOSP = 'RadCentria Medical Center';
 
 // 1) Languages: landing + patient + staff case, axe and <html lang>.
 for (const locale of ['en', 'pt-BR', 'es-419']) {

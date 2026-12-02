@@ -27,7 +27,7 @@ async function enterShared(hospital, role) {
 }
 
 try {
-    await enterShared('Brazilian Medical Center', 'Nurse');
+    await enterShared('RadCentria Medical Center', 'Nurse');
     await page.goto(base + '/worklist', { waitUntil: 'networkidle' });
     await Promise.all([page.waitForURL(/\/cases\/\d+$/), page.getByRole('link', { name: /Rafael Implante/ }).first().click()]);
     const caseUrl = page.url();
@@ -62,7 +62,7 @@ try {
     console.log('• nurse recorded the implant' + ((await refer.count()) ? '' : ' (referral available after nursing review)'));
 
     // Radiologist verifies it.
-    await enterShared('Brazilian Medical Center', 'Radiologist');
+    await enterShared('RadCentria Medical Center', 'Radiologist');
     await page.goto(caseUrl.replace(/\/cases\/(\d+)$/, '/cases/$1/mri-safety'), { waitUntil: 'networkidle' });
     await page.getByRole('button', { name: 'Verify as MR safety reviewer' }).click();
     await page.getByLabel('Verification note (what you checked; recorded with your name)').fill('Checked the synthetic labeling against the local scanner.');

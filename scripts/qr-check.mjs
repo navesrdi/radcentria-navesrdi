@@ -24,7 +24,7 @@ const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } })
 await ctx.addInitScript(() => localStorage.setItem('demo-guide-open', 'false'));
 const page = await ctx.newPage();
 await page.goto(base + '/', { waitUntil: 'networkidle' });
-await Promise.all([page.waitForURL(/\/my\/cases\/\d+/), page.locator('div.rounded-lg.border', { hasText: 'Brazilian Medical Center' }).getByRole('button', { name: /Start a fresh sandbox case/ }).click()]);
+await Promise.all([page.waitForURL(/\/my\/cases\/\d+/), page.locator('div.rounded-lg.border', { hasText: 'RadCentria Medical Center' }).getByRole('button', { name: /Start a fresh sandbox case/ }).click()]);
 const caseId = page.url().match(/cases\/(\d+)/)[1];
 await page.reload({ waitUntil: 'networkidle' }); // data-page reflects the first load only
 // Answer and submit through the real endpoints of this patient session.

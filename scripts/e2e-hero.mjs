@@ -1,4 +1,4 @@
-// End-to-end hero journey in a real browser (system Chrome via playwright-core), for both workflow presets.
+// End-to-end hero journey in a real browser (system Chrome via playwright-core): single radiologist-led workflow.
 // Standing protocol (São Paulo): patient -> passport -> nurse -> technologist protocols, safety check blocked,
 //   assistant-drafted escalation -> radiologist decides -> technologist acknowledges, acquires, closes.
 // Physician-first (US): patient -> passport -> nurse -> radiologist records an explicit exception decision
@@ -9,8 +9,8 @@ import fs from 'node:fs';
 
 const base = process.argv[2] ?? 'http://127.0.0.1:8765';
 const outRoot = process.argv[3] ?? 'ui-check-output/e2e';
-const which = process.argv[4] ?? 'both';
-const presets = { sp: 'Brazilian Medical Center', us: 'US Medical Center' };
+const which = process.argv[4] ?? 'us';
+const presets = { us: 'RadCentria Medical Center' };
 
 const executablePath = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find((p) => fs.existsSync(p));
 const browser = await chromium.launch({ executablePath, headless: true });
@@ -24,7 +24,7 @@ browser.newContext = async (opts) => {
 };
 let failed = 0;
 
-for (const key of which === 'both' ? ['sp', 'us'] : [which]) {
+for (const key of which === 'both' ? ['us'] : [which]) {
 const hospital = presets[key];
 const out = `${outRoot}/${key}`;
 fs.mkdirSync(out, { recursive: true });

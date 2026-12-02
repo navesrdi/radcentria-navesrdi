@@ -46,7 +46,7 @@ for (const width of [1280, 320]) {
         continue;
     }
     // Patient portal (sandbox) and a staff page.
-    const card = page.locator('div.rounded-lg.border', { hasText: 'Brazilian Medical Center' });
+    const card = page.locator('div.rounded-lg.border', { hasText: 'RadCentria Medical Center' });
     await Promise.all([page.waitForURL(/\/my\/cases\/\d+/), card.getByRole('button', { name: /sandbox|Sandbox/ }).first().click()]);
     await page.waitForLoadState('networkidle');
     check((await page.evaluate(() => document.documentElement.lang)) === 'pt-BR', `patient ${width}px: language kept after entering`);

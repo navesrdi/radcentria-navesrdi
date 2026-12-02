@@ -45,5 +45,5 @@ it('switches language back to the same page without relying on the Referer, and 
 });
 
 it('gives the landing page the release identification and keeps the demo entries', function () {
-    $this->get('/')->assertOk()->assertInertia(fn ($p) => $p->component('welcome')->where('release.version', Release::VERSION)->has('institutions', 2));
+    $this->get('/')->assertOk()->assertInertia(fn ($p) => $p->component('welcome')->where('release.version', Release::VERSION)->has('institutions', 1));
 });

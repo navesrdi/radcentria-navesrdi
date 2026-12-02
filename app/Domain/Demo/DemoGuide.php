@@ -28,11 +28,10 @@ class DemoGuide
             return null;
         }
         $case = Sandbox::case($request);
-        $institution = $case?->institution ?? Institution::orderByRaw("CASE WHEN preset = 'physician_first' THEN 0 ELSE 1 END")->orderBy('id')->first();
+        $institution = $case?->institution ?? (Institution::where('slug', config('radcentria.demo_institution'))->first() ?? Institution::orderBy('id')->first());
         if (! $institution) {
             return null;
         }
-        $other = Institution::where('id', '!=', $institution->id)->orderBy('id')->first();
 
         // Clinical steps use the visitor's private sandbox team; the admin extra uses the fixed institution admin.
         $staff = User::where('institution_id', $institution->id)->where('is_demo', true)
@@ -49,7 +48,6 @@ class DemoGuide
         $patientId = $case?->patient?->user_id;
 
         $s = $case?->state;
-        $physicianFirst = $institution->preset === WorkflowPreset::PhysicianFirst;
         $past = fn (CaseState ...$states) => $s && ! in_array($s, [CaseState::Draft, ...$states], true);
         $reached = fn (CaseState ...$states) => $s && in_array($s, $states, true);
         $late = [CaseState::DecisionRecorded, CaseState::ReadyForAcquisition, CaseState::AcquisitionComplete, CaseState::Complete];
@@ -123,26 +121,16 @@ class DemoGuide
             case 'sandbox_routine':
                 $steps[] = $patientStep(__('Routine journey: answer "No" to each question (no exceptions). A passport QR appears after you submit.'));
                 $steps[] = $nurseStep($nurseDetail);
-                if ($physicianFirst) {
-                    $steps[] = ['key' => 'rad-assign', 'title' => __('Radiologist: assign the protocol (routine, no exception)'), 'detail' => __('No screening flag: a routine assignment with a short rationale is enough.'), 'done' => $reached(CaseState::ProtocolAssigned, ...$late)] + $go('radiologist');
-                    $steps[] = ['key' => 'tech-ready', 'title' => __('Technologist: confirm the safety check'), 'detail' => __('The central guard re-checks urgency, the linked order, consent and protocol compatibility.'), 'done' => $reached(CaseState::ReadyForAcquisition, CaseState::AcquisitionComplete, CaseState::Complete)] + $go('technologist');
-                } else {
-                    $steps[] = ['key' => 'tech-ready', 'title' => __('Technologist: select the standing protocol and confirm the safety check'), 'detail' => __('No exception, so nothing needs the radiologist here. The central guard re-checks everything at each step.'), 'done' => $reached(CaseState::ReadyForAcquisition, CaseState::AcquisitionComplete, CaseState::Complete)] + $go('technologist');
-                }
+                $steps[] = ['key' => 'rad-assign', 'title' => __("Radiologist: review Marie's recommendation and authorize the protocol"), 'detail' => __('No screening flag: press "Use this protocol in my decision", add a short rationale and assign. Marie suggests; you decide.'), 'done' => $reached(CaseState::ProtocolAssigned, ...$late)] + $go('radiologist');
+                $steps[] = ['key' => 'tech-ready', 'title' => __('Technologist: confirm the safety check'), 'detail' => __('The central guard re-checks urgency, the linked order, consent and protocol compatibility.'), 'done' => $reached(CaseState::ReadyForAcquisition, CaseState::AcquisitionComplete, CaseState::Complete)] + $go('technologist');
                 $steps[] = ['key' => 'tech-close', 'title' => __('Technologist: record the simulated acquisition and close'), 'detail' => __('The timeline keeps the full audit trail.'), 'done' => $reached(CaseState::Complete)] + $go('technologist');
                 break;
 
             default: // contrast safety (and the guided journey)
                 $steps[] = $patientStep(__('Mention a prior reaction (e.g. "I had hives after CT dye"). Confirm what Marie noted. A passport QR appears.'));
                 $steps[] = $nurseStep($nurseDetail);
-                if ($physicianFirst) {
-                    $steps[] = ['key' => 'rad-assign', 'title' => __('Radiologist: record an explicit decision (approve or modify) with a rationale'), 'detail' => __('Physician-first: with a screening flag, a routine assignment is blocked; tick each finding and decide.'), 'done' => $reached(CaseState::ProtocolAssigned, ...$late)] + $go('radiologist');
-                    $steps[] = ['key' => 'tech-close', 'title' => __('Technologist: acknowledge the decision, simulated acquisition, close'), 'detail' => __('The central safety guard re-checks urgency, exceptions and protocol compatibility at every step.'), 'done' => $reached(CaseState::Complete)] + $go('technologist');
-                } else {
-                    $steps[] = ['key' => 'tech-escalate', 'title' => __('Technologist: select protocol → blocked → Marie drafts the escalation'), 'detail' => __('The safety check is blocked by the prior reaction. Ask Marie to draft the escalation; a human reviews and sends it.'), 'done' => $reached(CaseState::Escalated, CaseState::Hold, CaseState::InformationRequired, ...$late)] + $go('technologist');
-                    $steps[] = ['key' => 'rad-decide', 'title' => __('Radiologist: review the escalation and record a decision'), 'detail' => __('Tick each finding, choose approve / modify / request information, with a rationale — the AI never decides.'), 'done' => $reached(...$late)] + $go('radiologist');
-                    $steps[] = ['key' => 'tech-close', 'title' => __('Technologist: decision returned → acquire → close'), 'detail' => __('The loop closes; the timeline shows the full audit trail.'), 'done' => $reached(CaseState::Complete)] + $go('technologist');
-                }
+                $steps[] = ['key' => 'rad-assign', 'title' => __("Radiologist: review Marie's recommendation and record an explicit decision"), 'detail' => __('With a screening flag, a routine assignment is blocked: tick each finding and approve, modify or request information, with a rationale. Marie suggests; you decide.'), 'done' => $reached(CaseState::ProtocolAssigned, ...$late)] + $go('radiologist');
+                $steps[] = ['key' => 'tech-close', 'title' => __('Technologist: acknowledge the decision, simulated acquisition, close'), 'detail' => __('The central safety guard re-checks urgency, exceptions and protocol compatibility at every step.'), 'done' => $reached(CaseState::Complete)] + $go('technologist');
         }
 
         // The routine and contrast journeys continue to the report and the follow-up loop (AfterSign).
@@ -166,7 +154,7 @@ class DemoGuide
             $completion = match (true) {
                 $pendingFollowUp => __('Demo steps done. Clinically, the follow-up stays pending: it is tracked until a clinician records it as resolved.'),
                 $scenario === 'sandbox_mri' => __('Demo steps done. The device question stays open until its documentation is verified; MR acquisition is not simulated.'),
-                default => __('Journey complete. Try another scenario or the other workflow example below.'),
+                default => __('Journey complete. Try another scenario on the home page.'),
             };
         }
 
@@ -178,7 +166,7 @@ class DemoGuide
         $extras = [...$extras, ...[
             ['key' => 'orders', 'title' => __('Protocol Intelligence: interpret an MRI order'), 'detail' => __('Radiologist → Imaging orders → scenario A (suspected encephalitis): extracted fields, proposal, adaptations to accept one by one.')] + $go('radiologist', '/orders'),
             ['key' => 'fhir', 'title' => __('SIIM FHIR import (Live/Offline badge)'), 'detail' => __('Nurse → Import from SIIM FHIR.')] + $go('nurse', '/fhir'),
-            ['key' => 'admin', 'title' => __('Admin: workflow toggles and audit log'), 'detail' => $case ? __('Your sandbox admin: toggles apply only to your sandbox; safety gates stay on.') : __('Read-only shared admin. Start a sandbox to try the toggles privately.')] + $go('admin', '/admin'),
+            ['key' => 'admin', 'title' => __('Admin: institutional settings and audit log'), 'detail' => $case ? __('Your sandbox admin: toggles apply only to your sandbox; safety gates stay on.') : __('Read-only shared admin. Start a sandbox to try the toggles privately.')] + $go('admin', '/admin'),
             ['key' => 'rules', 'title' => __('Evidence & deterministic rules'), 'detail' => __('DRAFT rule set and curated sources.')] + $go('radiologist', '/evidence'),
         ]];
 
@@ -201,7 +189,7 @@ class DemoGuide
         return [
             'alert' => $alert,
             'institution' => ['id' => $institution->id, 'name' => $institution->name, 'presetLabel' => $institution->preset->label()],
-            'otherInstitution' => $other ? ['id' => $other->id, 'name' => $other->name, 'presetLabel' => $other->preset->label()] : null,
+            'otherInstitution' => null,
             'caseId' => $case?->id,
             'caseState' => $s?->label(),
             'steps' => $steps,

@@ -164,7 +164,7 @@ export function DemoGuide({ side = 'left' }: { side?: 'left' | 'right' }) {
                         </>
                     ) : (
                         <p role="status" className="text-xs">
-                            {guide.completion ?? t('Journey complete. Try another scenario or the other workflow example below.')}
+                            {guide.completion ?? t('Journey complete. Try another scenario on the home page.')}
                         </p>
                     )}
                 </div>
@@ -300,7 +300,7 @@ export function DemoGuide({ side = 'left' }: { side?: 'left' | 'right' }) {
                 </ol>
                 {guide.current === null && guide.caseId && (
                     <p role="status" className="mt-2 rounded-md bg-teal-50 p-2 text-xs text-teal-900 dark:bg-teal-950 dark:text-teal-100">
-                        {guide.completion ?? t('Journey complete. Try another scenario or the other workflow example below.')}
+                        {guide.completion ?? t('Journey complete. Try another scenario on the home page.')}
                     </p>
                 )}
 

@@ -101,9 +101,9 @@ export const FEATURES: { name: string; status: FeatureStatus; text: string }[] =
         text: 'From the signed report to approved communications and tracked follow-up, with mandatory human approval.',
     },
     {
-        name: 'Configurable workflows',
+        name: 'Institutional settings',
         status: 'implemented',
-        text: 'Standing-protocol and physician-first presets; toggles that can never disable safety gates.',
+        text: 'One radiologist-led workflow; each institution sets its protocol catalog, review triggers and logistics. No setting can bypass radiologist authorization or a safety gate.',
     },
     {
         name: 'Interoperability (SIIM FHIR)',

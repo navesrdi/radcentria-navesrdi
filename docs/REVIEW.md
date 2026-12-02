@@ -4,6 +4,10 @@ Everything below is **DRAFT**, written by the coding agent from the cited source
 
 Estimated time: ~30 min. Sections A and B matter most.
 
+> Update 2026-12-02: RadCentria now has one clinical workflow (patient-centered, radiologist-led, AI-assisted;
+> [DECISIONS.md](DECISIONS.md) D83). Items written for the earlier two workflow examples (standing protocol /
+> physician-first, country-style institutions) are marked historical below; audit records are kept as written.
+
 ---
 
 ## A. Screening rule set `ct-iodinated v1`
@@ -86,7 +90,7 @@ File: `app/Domain/Cases/FactCatalog.php` (questions), `app/Domain/Agent/Prompts.
 
 - [ ] **Decline** by the radiologist → the case moves to CANCELED.
 - [ ] **Request information** → INFORMATION_REQUIRED; the nurse supplies it and the case returns to the same escalation.
-- [ ] ~~Physician-first: a routine protocol assignment counts as the physician review~~ — **changed in the sprint (audit 2.1)**: a routine assignment never resolves a clinical exception. When screening flags exist, the radiologist must record an explicit decision (approve / modify protocol, with rationale); the routine assignment is blocked.
+- [ ] *(Historical — before the 2026-12-02 unification into a single radiologist-led workflow.)* ~~Physician-first: a routine protocol assignment counts as the physician review~~ — **changed in the sprint (audit 2.1)**: a routine assignment never resolves a clinical exception. When screening flags exist, the radiologist must record an explicit decision (approve / modify protocol, with rationale); the routine assignment is blocked.
 - [ ] Protocol compatibility (sprint 2.1): a protocol must match the order's modality and anatomical region; its contrast must match the order, except through a radiologist's "modify protocol" decision (e.g. CT-AP-IV order → CT-AP-NC). Is that the right rule?
 - [ ] Urgent alerts (sprint 2.6): an open alert blocks nursing completion, protocol selection, approve/modify decisions, safety check, acquisition and closing. Only a **nurse or radiologist** can resolve it, with a written assessment; resolving does not clear a HOLD (a fresh radiologist decision is still required). Are these the right roles?
 - [ ] Unknown answers (sprint 2.2): default outcome **INFORMATION_REQUIRED** for `allergy.prior_reaction_unknown`, `allergy.details_incomplete`, `renal.unknown_history`, `pregnancy.unknown`; Admin can switch each to CLINICIAN_REVIEW_REQUIRED (never to clearance). Unknown-derived review findings always need the radiologist, even in "specific flags" mode.
@@ -153,7 +157,7 @@ _Reviewer:_ ______________________  _Date:_ ____________
 | # | Item | Current rule / text | Expected behavior | Test | Reviewer decision |
 |---|---|---|---|---|---|
 | J1 | Urgent alert lifecycle | Acknowledge → in-person assessment + action taken → (physician review) → resolution with justification | Acknowledging or referring never resolves; resolution needs an assessment; other blockers stay | `UrgentLifecycleTest` | ☐ approve ☐ edit ☐ reject |
-| J2 | Default resolver policy | Brazil-style example: nurse or radiologist; US-style example: radiologist only (both configurable) | Matches the examples you want to show; never presented as national rules | `UrgentLifecycleTest` | ☐ |
+| J2 | Default resolver policy | *(Historical — before the 2026-12-02 unification into a single radiologist-led workflow.)* Brazil-style example: nurse or radiologist; US-style example: radiologist only (both configurable). **Open question:** confirm the single default resolver policy for the unified workflow | Matches the examples you want to show; never presented as national rules | `UrgentLifecycleTest` | ☐ |
 | J3 | Contrast not stated | CT with distinct contrast / non-contrast bases → no base chosen, question to the requester | Absence ≠ request, absence ≠ "no contrast" | `OrderIntelligenceTest` | ☐ |
 | J4 | Clause context | Negated ("no clinical suspicion of…"), historical ("previous…", "history of…") clauses never trigger adaptations or set laterality | Correct for the brief's examples; tell us phrasings to add | `OrderIntelligenceTest` | ☐ |
 | J5 | Renal questions | Mass characterization / suspected stone / hematuria / known-lesion follow-up shown as different questions; none chooses phases or contrast | Wording acceptable | `OrderIntelligenceTest` | ☐ |

@@ -15,7 +15,7 @@ function heroProtocol(int $institutionId, string $code = 'CT-AP-IV'): Protocol
     return Protocol::where('institution_id', $institutionId)->where('code', $code)->firstOrFail();
 }
 
-/** A — Hero journey, standing-protocol preset. */
+/** A — Hero journey, radiologist-led: the technologist raises the exception, the radiologist decides. */
 it('runs the hero journey end to end with provenance, escalation, decision and audit (A)', function () {
     $case = scenarioCase('demo-sp', 'hero');
     $patient = demoUser('demo-sp', 'patient');
@@ -48,10 +48,14 @@ it('runs the hero journey end to end with provenance, escalation, decision and a
     act($nurse, $case, 'complete_nursing_review')->assertSessionMissing('error');
     expect($case->refresh()->state)->toBe(CaseState::ProtocolReview);
 
-    // Technologist selects the standing protocol; the safety check is blocked by the flags.
-    act($tech, $case, 'select_protocol', ['protocol_id' => heroProtocol($case->institution_id)->id])->assertSessionMissing('error');
+    // The technologist never selects the protocol; a routine radiologist assignment cannot stand in for the
+    // exception decision the flags require, and nothing can be confirmed or acquired before authorization.
+    act($tech, $case, 'select_protocol', ['protocol_id' => heroProtocol($case->institution_id)->id])->assertForbidden();
+    act(caseRadiologist($case), $case, 'select_protocol', ['protocol_id' => heroProtocol($case->institution_id)->id, 'reason' => 'Routine assignment (synthetic).'])
+        ->assertSessionHas('error', fn ($e) => str_contains($e, 'Record decision'));
     act($tech, $case, 'confirm_safety_check')->assertSessionHas('error');
-    expect($case->refresh()->state)->toBe(CaseState::ProtocolAssigned);
+    act($tech, $case, 'record_acquisition')->assertSessionHas('error');
+    expect($case->refresh()->state)->toBe(CaseState::ProtocolReview)->and($case->protocol_id)->toBeNull();
 
     $screen = app(ScreeningEngine::class)->evaluate($case);
     expect($screen['status']->value)->toBe('CLINICIAN_REVIEW_REQUIRED');
@@ -93,8 +97,8 @@ it('runs the hero journey end to end with provenance, escalation, decision and a
     expect($json)->not->toContain('hives')->not->toContain('0.9');
 });
 
-/** B — Routine case: no flags -> SCREENING_COMPLETE; protocol still follows the preset. */
-it('clears a routine case and still follows the preset (B)', function () {
+/** B — Routine case: no flags -> SCREENING_COMPLETE; the radiologist still authorizes the protocol. */
+it('clears a routine case and still needs the radiologist to authorize the protocol (B)', function () {
     $case = scenarioCase('demo-sp', 'routine');
     $nurse = demoUser('demo-sp', 'nurse');
     $tech = demoUser('demo-sp', 'technologist');
@@ -108,9 +112,17 @@ it('clears a routine case and still follows the preset (B)', function () {
     staffFacts($nurse, $case, $items)->assertSessionMissing('error');
     act($nurse, $case, 'complete_nursing_review')->assertSessionMissing('error');
 
-    // Standing preset: the radiologist is NOT the protocol actor here.
-    act($rad, $case, 'select_protocol', ['protocol_id' => heroProtocol($case->institution_id)->id])->assertForbidden();
-    act($tech, $case, 'select_protocol', ['protocol_id' => heroProtocol($case->institution_id)->id])->assertSessionMissing('error');
+    // Radiologist-led: the technologist can neither select the protocol nor confirm / acquire before authorization.
+    act($tech, $case, 'select_protocol', ['protocol_id' => heroProtocol($case->institution_id)->id])->assertForbidden();
+    act($tech, $case, 'confirm_safety_check')->assertSessionHas('error');
+    act($tech, $case, 'record_acquisition')->assertSessionHas('error');
+    expect($case->refresh()->state)->toBe(CaseState::ProtocolReview);
+
+    // The radiologist authorizes with a rationale (required), then the technologist confirms the safety check.
+    act($rad, $case, 'select_protocol', ['protocol_id' => heroProtocol($case->institution_id)->id])->assertSessionHas('error');
+    act($rad, $case, 'select_protocol', ['protocol_id' => heroProtocol($case->institution_id)->id, 'reason' => 'Routine assignment (synthetic).'])->assertSessionMissing('error');
+    expect($case->refresh()->state)->toBe(CaseState::ProtocolAssigned)
+        ->and($case->decisions()->latest('id')->first()->reviewer_id)->toBe($rad->id);
     act($tech, $case, 'confirm_safety_check')->assertSessionMissing('error');
     expect($case->refresh()->state)->toBe(CaseState::ReadyForAcquisition);
 });
@@ -144,12 +156,12 @@ it('requires information for stale labs and ambiguous renal history (C)', functi
 
 /** D — New safety fact after a decision -> decision stale, case on HOLD. */
 it('marks the decision stale and holds the case when safety facts change (D)', function () {
-    $case = scenarioCase('demo-sp', 'worked_example'); // ESCALATED
+    $case = scenarioCase('demo-sp', 'worked_example'); // PROTOCOL_REVIEW, in the radiologist's queue
     $rad = demoUser('demo-sp', 'radiologist');
     $nurse = demoUser('demo-sp', 'nurse');
     $tech = demoUser('demo-sp', 'technologist');
 
-    act($rad, $case, 'record_decision', ['decision' => 'approve', 'reason' => 'Simulated approval'])->assertSessionMissing('error');
+    act($rad, $case, 'record_decision', ['decision' => 'approve', 'protocol_id' => heroProtocol($case->institution_id)->id, 'reason' => 'Simulated approval'])->assertSessionMissing('error');
     act($tech, $case, 'acknowledge_decision')->assertSessionMissing('error');
     expect($case->refresh()->state)->toBe(CaseState::ReadyForAcquisition);
 
@@ -164,28 +176,59 @@ it('marks the decision stale and holds the case when safety facts change (D)', f
     expect($case->refresh()->state)->toBe(CaseState::DecisionRecorded);
 });
 
-/** E — Same inputs under both presets -> correct next role; gates intact. */
-it('routes the same scenario differently under each preset (E)', function () {
-    $sp = scenarioCase('demo-sp', 'worked_example');
-    $us = scenarioCase('demo-us', 'worked_example');
+/** E — Same inputs in every institution -> same next role (radiologist-led); gates intact. */
+it('routes the same scenario identically in every institution (radiologist-led) (E)', function () {
+    foreach (['demo-us', 'demo-sp'] as $slug) {
+        $case = scenarioCase($slug, 'worked_example');
+        expect($case->state)->toBe(CaseState::ProtocolReview); // in the radiologist's queue everywhere
 
-    expect($sp->state)->toBe(CaseState::Escalated);      // standing: technologist protocolled, escalated
-    expect($us->state)->toBe(CaseState::ProtocolReview); // physician-first: radiologist protocols
+        $tech = demoUser($slug, 'technologist');
+        $rad = demoUser($slug, 'radiologist');
+        $p = heroProtocol($case->institution_id);
 
-    $usTech = demoUser('demo-us', 'technologist');
-    $usRad = demoUser('demo-us', 'radiologist');
-    $p = heroProtocol($us->institution_id);
+        act($tech, $case, 'select_protocol', ['protocol_id' => $p->id])->assertForbidden();
+        act($tech, $case, 'confirm_safety_check')->assertSessionHas('error');
+        // A routine assignment must not stand in for the exception decision (audit 2.1).
+        act($rad, $case, 'select_protocol', ['protocol_id' => $p->id, 'reason' => 'Simulated: reviewed prior reaction'])->assertSessionHas('error');
+        expect($case->refresh()->state)->toBe(CaseState::ProtocolReview);
 
-    act($usTech, $us, 'select_protocol', ['protocol_id' => $p->id])->assertForbidden();
-    // A routine assignment must not stand in for the exception decision (audit 2.1).
-    act($usRad, $us, 'select_protocol', ['protocol_id' => $p->id, 'reason' => 'Simulated: reviewed prior reaction'])->assertSessionHas('error');
-    expect($us->refresh()->state)->toBe(CaseState::ProtocolReview);
+        // The radiologist records an explicit decision instead; the technologist acknowledges it, then the check passes.
+        act($rad, $case, 'record_decision', ['decision' => 'approve', 'protocol_id' => $p->id, 'reason' => 'Simulated: reviewed prior reaction'])->assertSessionMissing('error');
+        expect($case->refresh()->state)->toBe(CaseState::DecisionRecorded);
+        act($tech, $case, 'acknowledge_decision')->assertSessionMissing('error');
+        expect($case->refresh()->state)->toBe(CaseState::ReadyForAcquisition);
+    }
+});
 
-    // The radiologist records an explicit decision instead; the technologist acknowledges it, then the check passes.
-    act($usRad, $us, 'record_decision', ['decision' => 'approve', 'protocol_id' => $p->id, 'reason' => 'Simulated: reviewed prior reaction'])->assertSessionMissing('error');
-    expect($us->refresh()->state)->toBe(CaseState::DecisionRecorded);
-    act($usTech, $us, 'acknowledge_decision')->assertSessionMissing('error');
-    expect($us->refresh()->state)->toBe(CaseState::ReadyForAcquisition);
+it('forbids technologist protocol selection even when a pinned snapshot or the settings name the technologist', function () {
+    $case = app(ScenarioFactory::class)->nurseValidate(scenarioCase('demo-sp', 'routine'), 0.9);
+    expect($case->refresh()->state)->toBe(CaseState::ProtocolReview);
+
+    // Legacy data: a case pinned under the old standing-protocol rules, and institution settings naming the technologist.
+    $snap = is_array($case->policy_snapshot) ? $case->policy_snapshot : ['settings' => []];
+    $snap['preset'] = 'standing_protocol';
+    $snap['settings']['protocol_assignment_actor'] = 'technologist';
+    $case->forceFill(['policy_snapshot' => $snap])->saveQuietly();
+    $case->institution->forceFill(['settings' => array_merge($case->institution->settings ?? [], ['protocol_assignment_actor' => 'technologist'])])->saveQuietly();
+
+    $tech = demoUser('demo-sp', 'technologist');
+    $p = heroProtocol($case->institution_id);
+    act($tech, $case, 'select_protocol', ['protocol_id' => $p->id])->assertForbidden();
+    act($tech, $case, 'select_protocol', ['protocol_id' => $p->id, 'reason' => 'Standing order'])->assertForbidden();
+    expect($case->refresh()->state)->toBe(CaseState::ProtocolReview)->and($case->protocol_id)->toBeNull();
+
+    // The radiologist authorizes; only then the technologist confirms the safety check.
+    act(caseRadiologist($case), $case, 'select_protocol', ['protocol_id' => $p->id, 'reason' => 'Routine assignment (synthetic).'])->assertSessionMissing('error');
+    act($tech, $case, 'confirm_safety_check')->assertSessionMissing('error');
+    expect($case->refresh()->state)->toBe(CaseState::ReadyForAcquisition);
+
+    // Admins cannot configure the technologist as protocol actor either.
+    $this->actingAs(realAdmin('demo-sp'))->put(route('admin.settings'), [
+        'nursing_verification_required' => true,
+        'protocol_assignment_actor' => 'technologist',
+        'physician_review_trigger' => 'any_flag',
+        'review_flags' => [],
+    ])->assertSessionHasErrors('protocol_assignment_actor');
 });
 
 it('lets an admin toggle change routing without bypassing safety gates (E)', function () {

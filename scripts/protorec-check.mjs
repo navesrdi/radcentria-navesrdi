@@ -15,7 +15,7 @@ const check = (ok, msg) => {
     if (!ok) failed++;
 };
 
-for (const [hospital, role] of [['Brazilian Medical Center', 'Radiologist'], ['Brazilian Medical Center', 'Technologist']]) {
+for (const [hospital, role] of [['RadCentria Medical Center', 'Radiologist'], ['RadCentria Medical Center', 'Technologist']]) {
     const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 } });
     await ctx.addInitScript(() => localStorage.setItem('demo-guide-open', 'false'));
     const page = await ctx.newPage();

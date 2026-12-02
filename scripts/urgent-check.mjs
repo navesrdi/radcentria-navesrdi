@@ -7,8 +7,8 @@ import fs from 'node:fs';
 import { chromium } from 'playwright-core';
 
 const base = process.argv[2] ?? 'http://127.0.0.1:8765';
-const which = process.argv[3] ?? 'both';
-const presets = { sp: 'Brazilian Medical Center', us: 'US Medical Center' };
+const which = process.argv[3] ?? 'us';
+const presets = { us: 'RadCentria Medical Center' };
 const outRoot = 'ui-check-output/urgent';
 const executablePath = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(
     (p) => fs.existsSync(p),
@@ -16,7 +16,7 @@ const executablePath = ['C:/Program Files/Google/Chrome/Application/chrome.exe',
 const browser = await chromium.launch({ executablePath, headless: true });
 let failed = 0;
 
-for (const key of which === 'both' ? ['sp', 'us'] : [which]) {
+for (const key of which === 'both' ? ['us'] : [which]) {
     const out = `${outRoot}/${key}`;
     fs.mkdirSync(out, { recursive: true });
     const ctx = await browser.newContext({ viewport: { width: 1400, height: 1000 } });

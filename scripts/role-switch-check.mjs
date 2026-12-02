@@ -1,5 +1,5 @@
 // Judge role-switch check (P0, real browser, ISOLATED server): one sandbox case followed through every role via the
-// judge guide and the landing team list, in both presets. Fails on any 403/419/500 response, any "Forbidden" page,
+// judge guide and the landing team list (single radiologist-led workflow). Fails on any 403/419/500 response, any "Forbidden" page,
 // a lost sandbox, or a different patient. Also: refresh after a switch, two tabs, and two simultaneous visitors.
 // Usage: node scripts/role-switch-check.mjs [base-url]
 import fs from 'node:fs';
@@ -46,7 +46,7 @@ async function viaGuide(v, roleLabel) {
     v.bad.length = 0;
 }
 
-for (const hospital of ['Brazilian Medical Center', 'US Medical Center']) {
+for (const hospital of ['RadCentria Medical Center']) {
     const a = await visitor(hospital, `${hospital.split(' ')[0]} A`);
     for (const r of ['Nurse', 'Technologist', 'Radiologist', 'Patient', 'Radiologist', 'Technologist', 'Nurse', 'Patient', 'Admin']) await viaGuide(a, r);
     // Stale tab: a patient tab left open keeps polling after the switch → moved to the current view, not stuck.

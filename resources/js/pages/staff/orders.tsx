@@ -40,10 +40,7 @@ export default function Orders() {
                             )}
                         </p>
                         <p className="text-muted-foreground mt-1 text-xs">
-                            {p.policy.presetLabel} ·{' '}
-                            {p.policy.protocol_assignment_actor === 'radiologist'
-                                ? t('the radiologist confirms protocols')
-                                : t('the technologist confirms standing protocols; exceptions go to the radiologist')}
+                            {p.policy.presetLabel} · {t('the radiologist authorizes protocols')}
                         </p>
                     </div>
                     <Panel title={t('New requisition (free text)')} id="new-order-h">

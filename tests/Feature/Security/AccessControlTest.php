@@ -3,6 +3,7 @@
 use App\Domain\Passport\PassportService;
 use App\Domain\Demo\ScenarioFactory;
 use App\Models\ImagingCase;
+use App\Models\Protocol;
 
 beforeEach(fn () => seedDemo());
 
@@ -38,10 +39,21 @@ it('gives admins no clinical record access (F/L)', function () {
 });
 
 it('does not let a technologist bypass the radiologist (F/L)', function () {
-    $case = scenarioCase('demo-sp', 'worked_example'); // ESCALATED with review flags
+    $case = scenarioCase('demo-sp', 'worked_example'); // PROTOCOL_REVIEW with review flags, in the radiologist's queue
     $tech = demoUser('demo-sp', 'technologist');
+    $protocolId = Protocol::where('institution_id', $case->institution_id)->where('code', 'CT-AP-IV')->value('id');
 
-    act($tech, $case, 'record_decision', ['decision' => 'approve', 'reason' => 'skip'])->assertForbidden();
+    // At protocol review: the technologist cannot authorize a protocol, decide, confirm or acquire.
+    act($tech, $case, 'select_protocol', ['protocol_id' => $protocolId, 'reason' => 'skip'])->assertForbidden();
+    act($tech, $case, 'record_decision', ['decision' => 'approve', 'protocol_id' => $protocolId, 'reason' => 'skip'])->assertForbidden();
+    act($tech, $case, 'confirm_safety_check')->assertSessionHas('error');
+    act($tech, $case, 'acknowledge_decision')->assertSessionHas('error');
+    act($tech, $case, 'record_acquisition')->assertSessionHas('error');
+    expect($case->refresh()->state->value)->toBe('PROTOCOL_REVIEW')->and($case->protocol_id)->toBeNull();
+
+    // After escalating a concern: still only the radiologist can decide.
+    act($tech, $case, 'escalate', ['reason' => 'Prior reaction, details unknown'])->assertSessionMissing('error');
+    act($tech, $case, 'record_decision', ['decision' => 'approve', 'protocol_id' => $protocolId, 'reason' => 'skip'])->assertForbidden();
     act($tech, $case, 'acknowledge_decision')->assertSessionHas('error');
     act($tech, $case, 'record_acquisition')->assertSessionHas('error');
     expect($case->refresh()->state->value)->toBe('ESCALATED');

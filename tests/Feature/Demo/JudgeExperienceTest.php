@@ -7,16 +7,19 @@ use Illuminate\Support\Facades\DB;
 
 beforeEach(fn () => seedDemo());
 
-it('shows the US-style physician-first example on the left and the Brazil-style standing-protocol example on the right', function () {
+it('offers one fictitious institution with the single RadCentria workflow (no country or workflow choice)', function () {
     $this->get('/')->assertInertia(fn ($p) => $p
-        ->where('institutions.0.name', 'US Medical Center')->where('institutions.0.preset', 'physician_first')->where('institutions.0.exampleLabel', 'US-style example')
-        ->where('institutions.1.name', 'Brazilian Medical Center')->where('institutions.1.preset', 'standing_protocol')->where('institutions.1.exampleLabel', 'Brazil-style example'));
+        ->has('institutions', 1)
+        ->where('institutions.0.name', 'RadCentria Medical Center')
+        ->where('institutions.0.presetLabel', 'RadCentria workflow')
+        ->where('institutions.0.exampleLabel', 'Patient-centered. Radiologist-led. AI-assisted.'));
 });
 
 it('orders the worklist deterministically: urgent, then on hold, then needs a clinician, then routine', function () {
     $nurse = demoUser('demo-sp', 'nurse');
     $routine = scenarioCase('demo-sp', 'routine');
-    $worked = scenarioCase('demo-sp', 'worked_example'); // ESCALATED -> needs a clinician
+    // The technologist raises a concern to the radiologist: ESCALATED -> needs a clinician.
+    $worked = app(\App\Domain\Demo\ScenarioFactory::class)->technologistEscalate(scenarioCase('demo-sp', 'worked_example'));
     $hero = scenarioCase('demo-sp', 'hero');              // DRAFT
     app(UrgencyService::class)->raise($hero, null, 'staff', 'test');
     $held = scenarioCase('demo-us', 'routine'); // other institution: not visible to this nurse
@@ -45,7 +48,7 @@ it('leaves no clinical decision preselected and records only sources the radiolo
     $case = scenarioCase('demo-sp', 'worked_example');
     $rad = demoUser('demo-sp', 'radiologist');
     act($rad, $case, 'record_decision', ['reason' => 'x'])->assertSessionHas('error'); // no decision given -> nothing recorded
-    expect($case->refresh()->state)->toBe(CaseState::Escalated);
+    expect($case->refresh()->state)->toBe(CaseState::ProtocolReview); // radiologist-led: waits in the radiologist's queue
     act($rad, $case, 'record_decision', ['decision' => 'request_information', 'reason' => 'Need outside records'])->assertSessionMissing('error');
     expect($case->decisions()->latest('id')->first()->evidence_ids)->toBe([]);
 });
@@ -54,4 +57,15 @@ it('renames existing demo institutions through a data migration (no reset needed
     DB::table('institutions')->where('slug', 'demo-sp')->update(['name' => 'Demo Hospital São Paulo']);
     (require database_path('migrations/2026_12_01_000300_rename_demo_institutions.php'))->up();
     expect(DB::table('institutions')->where('slug', 'demo-sp')->value('name'))->toBe('Brazilian Medical Center');
+});
+
+it('unifies existing institutions through a data migration (no reset needed, history untouched)', function () {
+    DB::table('institutions')->where('slug', 'demo-sp')->update(['name' => 'Brazilian Medical Center', 'preset' => 'standing_protocol', 'settings' => json_encode(['protocol_assignment_actor' => 'technologist'])]);
+    $cases = DB::table('imaging_cases')->count();
+    (require database_path('migrations/2026_12_08_000100_single_radiologist_led_workflow.php'))->up();
+    $row = DB::table('institutions')->where('slug', 'demo-sp')->first();
+    expect($row->name)->toBe('RadCentria Partner Hospital')->and($row->preset)->toBe('physician_first')
+        ->and(json_decode($row->settings, true)['protocol_assignment_actor'])->toBe('radiologist')
+        ->and(DB::table('institutions')->where('slug', 'demo-us')->value('name'))->toBe('RadCentria Medical Center')
+        ->and(DB::table('imaging_cases')->count())->toBe($cases);
 });

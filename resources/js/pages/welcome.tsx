@@ -69,11 +69,11 @@ interface WelcomeProps {
 
 type Avail = 'now' | 'simulated' | 'planned';
 
-/** Five stages, each tied to what is actually available today (no roadmap item is shown as available). */
+/** The single RadCentria journey (radiologist-led). Each stage is tied to what is actually available today. */
 const JOURNEY: { icon: typeof Route; title: string; body: string; features: { label: string; avail: Avail }[] }[] = [
     {
         icon: FileInput,
-        title: 'Imaging Order Intelligence',
+        title: 'Medical order',
         body: 'The requisition is interpreted with the exact excerpt for every field; missing or conflicting data is asked, never guessed.',
         features: [
             { label: 'Free text, structured and FHIR ServiceRequest', avail: 'now' },
@@ -81,58 +81,55 @@ const JOURNEY: { icon: typeof Route; title: string; body: string; features: { la
         ],
     },
     {
-        icon: Sparkles,
-        title: 'Protocol Intelligence',
-        body: 'A protocol proposal from the institution catalog, with each adaptation explained, for a professional to approve, edit or reject.',
-        features: [{ label: 'Protocol Proposal Card (DRAFT content)', avail: 'now' }],
-    },
-    {
         icon: ClipboardCheck,
-        title: 'Patient Preparation & Passport',
+        title: 'Patient preparation & pre-screening',
         body: 'Education, preparation, questions and step-by-step pre-screening at home; an Imaging Passport for arrival.',
         features: [
             { label: 'Step-by-step pre-screening', avail: 'now' },
-            { label: 'Marie on demand', avail: 'now' },
             { label: 'Imaging Passport', avail: 'now' },
         ],
     },
     {
         icon: UsersRound,
-        title: 'Screening & Clinical Readiness',
-        body: 'The nurse redeems the passport and verifies every answer with provenance; unknown is never treated as "no".',
+        title: 'Nursing verification',
+        body: 'The nurse verifies every answer with provenance; unknown is never treated as "no"; urgent symptoms are escalated.',
         features: [
             { label: 'Nursing verification', avail: 'now' },
             { label: 'Urgent-symptom alert', avail: 'now' },
-            { label: 'Clinical readiness view', avail: 'now' },
-            { label: 'In-building wayfinding', avail: 'planned' },
         ],
     },
     {
         icon: ShieldCheck,
-        title: 'Radiologist Review & CareLoop',
-        body: 'Protocol compatibility, deterministic CT contrast and MRI safety rules, retrieved evidence and radiologist review.',
+        title: 'Radiologist review & authorization',
+        body: "Marie's protocol recommendation, safety findings and references, ready for review. The radiologist approves, modifies, requests information or declines.",
         features: [
-            { label: 'Clinical readiness checks', avail: 'now' },
-            { label: 'MRI Safety Navigator', avail: 'now' },
+            { label: "Marie's protocol recommendation", avail: 'now' },
+            { label: 'Contrast and MRI safety rules', avail: 'now' },
             { label: 'Evidence with sources', avail: 'now' },
         ],
     },
     {
         icon: ScanLine,
-        title: 'Imaging acquisition',
-        body: 'The team acts on the same versioned case; acquisition proceeds only after human decisions clear every blocker.',
+        title: 'Technologist safety verification & acquisition',
+        body: 'The technologist receives the authorized protocol, verifies safety and acquires; any new concern returns to the radiologist.',
         features: [
-            { label: 'Escalations and explicit decisions', avail: 'now' },
+            { label: 'Safety check re-validated on the server', avail: 'now' },
             { label: 'Acquisition step', avail: 'simulated' },
         ],
     },
     {
         icon: FileSignature,
-        title: 'AfterSign & Follow-up',
+        title: 'Radiology reporting',
+        body: 'The radiologist signs the report; explicit recommendations are detected from the report text only.',
+        features: [{ label: 'Synthetic signed report', avail: 'simulated' }],
+    },
+    {
+        icon: HeartPulse,
+        title: 'AfterSign — communication & follow-up',
         body: 'Clinician-approved communication of recommendations to the referring physician and the patient, with tracked follow-up.',
         features: [
             { label: 'AfterSign', avail: 'now' },
-            { label: 'Post-exam tasks', avail: 'now' },
+            { label: 'Acknowledgement tracking', avail: 'now' },
         ],
     },
 ];
@@ -221,7 +218,11 @@ function AvailChip({ avail, label }: { avail: Avail; label?: string }) {
         simulated: { text: 'Simulated', cls: 'bg-amber-50 text-amber-950 ring-amber-400 dark:bg-amber-950 dark:text-amber-50' },
         planned: { text: 'Planned', cls: 'bg-neutral-100 text-neutral-800 ring-neutral-300 dark:bg-neutral-800 dark:text-neutral-100' },
     }[avail];
-    return <span className={`inline-block rounded px-1 py-px text-[10px] font-semibold whitespace-nowrap ring-1 ${map.cls}`}>{label ?? t(map.text)}</span>;
+    return (
+        <span className={`inline-block rounded px-1 py-px text-[10px] font-semibold whitespace-nowrap ring-1 ${map.cls}`}>
+            {label ?? t(map.text)}
+        </span>
+    );
 }
 
 export default function Welcome() {
@@ -231,10 +232,9 @@ export default function Welcome() {
     const [entering, setEntering] = useState<number | null>(null);
 
     type Scenario = 'ct' | 'mri' | 'routine' | 'urgent' | 'protocol' | 'aftersign';
-    const sortedInstitutions = [...institutions].sort(
-        (a, b) => (a.preset === 'physician_first' ? -1 : 1) - (b.preset === 'physician_first' ? -1 : 1),
-    );
-    const [judgeInst, setJudgeInst] = useState<number | null>(sortedInstitutions[0]?.id ?? null);
+    // One fictitious demo institution, one workflow: no country or workflow choice before starting.
+    const demoInst = institutions[0] ?? null;
+    const judgeInst = demoInst?.id ?? null;
     const [judgeScenario, setJudgeScenario] = useState<Scenario | null>(null);
     const SCENARIOS: { key: Scenario; title: string; detail: string }[] = [
         { key: 'routine', title: 'Routine imaging journey', detail: 'The whole journey without exceptions.' },
@@ -304,6 +304,9 @@ export default function Welcome() {
                             <p className="mt-4 text-lg font-semibold text-teal-300 sm:text-xl">
                                 {t('One patient. One journey. One connected care team.')}
                             </p>
+                            <p className="mt-1 text-sm font-medium tracking-wide text-white/80 uppercase">
+                                {t('Patient-centered. Radiologist-led. AI-assisted.')}
+                            </p>
                             <div className="mt-6 flex flex-wrap gap-3">
                                 <a
                                     href="#journey"
@@ -352,52 +355,30 @@ export default function Welcome() {
                             </p>
                             <p className="text-muted-foreground mt-1 text-sm">
                                 {t(
-                                    'You follow one synthetic patient through the patient, nursing, technologist and radiologist views, with a Judge Guide at every step. Pick a workflow example:',
+                                    'You follow one synthetic patient through the patient, nursing, radiologist and technologist views, with a Judge Guide at every step.',
                                 )}
                             </p>
                             <div className="mt-3 flex flex-wrap gap-2">
-                                {[...institutions]
-                                    .sort((a, b) => (a.preset === 'physician_first' ? -1 : 1) - (b.preset === 'physician_first' ? -1 : 1))
-                                    .map((inst) => (
-                                        <button
-                                            key={inst.id}
-                                            type="button"
-                                            disabled={entering !== null}
-                                            onClick={() => {
-                                                localStorage.setItem('demo-guide-open', 'true');
-                                                startSandbox(inst.id);
-                                            }}
-                                            className="bg-brand-teal inline-flex min-h-11 items-center gap-1.5 rounded-md px-4 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60"
-                                        >
-                                            <FlaskConical className="size-4" aria-hidden />
-                                            {entering === -inst.id
-                                                ? t('Creating…')
-                                                : t('Start guided judge experience · :example', { example: inst.exampleLabel })}
-                                        </button>
-                                    ))}
-                                <a href="#demo" className="inline-flex min-h-11 items-center gap-1.5 rounded-md border px-4 text-sm font-semibold">
+                                {demoInst && (
+                                    <button
+                                        type="button"
+                                        disabled={entering !== null}
+                                        onClick={() => {
+                                            localStorage.setItem('demo-guide-open', 'true');
+                                            startSandbox(demoInst.id);
+                                        }}
+                                        className="bg-brand-teal inline-flex min-h-12 items-center gap-1.5 rounded-md px-5 text-base font-semibold text-white hover:opacity-90 disabled:opacity-60"
+                                    >
+                                        <FlaskConical className="size-5" aria-hidden />
+                                        {entering === -demoInst.id ? t('Creating…') : t('Start the guided demo')}
+                                    </button>
+                                )}
+                                <a href="#demo" className="inline-flex min-h-12 items-center gap-1.5 rounded-md border px-4 text-sm font-semibold">
                                     {t('Explore on your own')}
                                 </a>
                             </div>
                             <fieldset className="mt-4 min-w-0">
-                                <legend className="text-sm font-semibold">{t('Or start one focused scenario:')}</legend>
-                                <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-                                    <label htmlFor="judge-inst" className="text-muted-foreground text-xs">
-                                        {t('Workflow example')}
-                                    </label>
-                                    <select
-                                        id="judge-inst"
-                                        className="border-input bg-background h-9 w-full max-w-full min-w-0 rounded-md border px-2 text-sm sm:w-auto"
-                                        value={judgeInst ?? ''}
-                                        onChange={(e) => setJudgeInst(Number(e.target.value))}
-                                    >
-                                        {sortedInstitutions.map((inst) => (
-                                            <option key={inst.id} value={inst.id}>
-                                                {inst.exampleLabel}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
+                                <legend className="text-sm font-semibold">{t('Or start one focused clinical scenario:')}</legend>
                                 <ul className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                                     {SCENARIOS.map((s) => (
                                         <li key={s.key}>
@@ -432,7 +413,9 @@ export default function Welcome() {
                             {t('The complete imaging journey')}
                         </h2>
                         <p className="text-muted-foreground mt-1 text-sm">
-                            {t('Conceptual stages, not a fixed order: each institution configures who does what and when.')}
+                            {t(
+                                'Some steps can run in parallel, but acquisition always requires a valid radiologist protocol authorization and satisfied safety checks. Marie assists every step.',
+                            )}
                         </p>
                         <ol className="relative mt-6 space-y-5 border-l-2 border-teal-600/40 pl-6 xl:grid xl:grid-cols-7 xl:gap-3 xl:space-y-0 xl:border-t-2 xl:border-l-0 xl:pt-6 xl:pl-0">
                             {JOURNEY.map((s, i) => (
@@ -456,6 +439,13 @@ export default function Welcome() {
                                 </li>
                             ))}
                         </ol>
+                        <p className="mt-6 flex items-center gap-3 rounded-xl border border-teal-200 bg-teal-50/60 px-4 py-3 text-sm dark:border-teal-900 dark:bg-teal-950/40">
+                            <MarieAvatar size={28} />
+                            <span>
+                                <strong>{t('Marie, across the whole journey:')}</strong>{' '}
+                                {t('AI suggests. The radiologist decides. The technologist verifies and executes. The patient stays at the center.')}
+                            </span>
+                        </p>
                     </section>
 
                     {/* Built to connect, not replace: an orchestration layer over existing systems (no live vendor integration is claimed) */}
@@ -561,11 +551,17 @@ export default function Welcome() {
                                 ['Nursing', 'Organized, verifiable answers with provenance; unknowns are visible, never hidden.'],
                                 [
                                     'Technologist',
-                                    'A clear protocol, its safety requirements and what is still blocked, before the patient is on the table.',
+                                    'The protocol authorized by the radiologist, its safety requirements and what is still blocked, before the patient is on the table.',
                                 ],
-                                ['Radiologist', 'Structured context, protocol proposals with references, open findings to decide explicitly.'],
+                                [
+                                    'Radiologist',
+                                    "Marie's protocol recommendation ready for review, structured context and open findings to decide explicitly.",
+                                ],
                                 ['Requesting physician', 'Questions about the order and clinician-approved follow-up communication (demo inbox).'],
-                                ['Institution', 'Configurable workflows, policy versions per case and a full audit trail.'],
+                                [
+                                    'Institution',
+                                    'Its own protocol catalog, logistics and review settings, policy versions per case and a full audit trail.',
+                                ],
                             ].map(([who, what]) => (
                                 <li key={who} className="bg-card rounded-xl border p-4">
                                     <h3 className="font-semibold">{t(who)}</h3>
@@ -598,15 +594,15 @@ export default function Welcome() {
                         </div>
                     </section>
 
-                    {/* 5. One platform, adaptable workflows (+ immediate demo access) */}
+                    {/* 5. Live demo: one fictitious institution, one workflow */}
                     {demoMode && institutions.length > 0 && (
                         <section id="demo" aria-labelledby="demo-heading" className="scroll-mt-6">
                             <h2 id="demo-heading" className={h2}>
-                                {t('One platform, adaptable workflows')}
+                                {t('Try the live demo')}
                             </h2>
                             <p className="text-muted-foreground mt-2 max-w-3xl text-sm">
                                 {t(
-                                    'Two example configurations run on the same code: a US-style physician-first workflow and a Brazil-style standing-protocol workflow. They illustrate how institutions differ; they do not represent every practice in either country.',
+                                    'RadCentria Medical Center is a fictitious institution with synthetic patients. Everyone follows the same RadCentria workflow: patient-centered, radiologist-led, AI-assisted.',
                                 )}
                             </p>
                             <p className="text-muted-foreground mt-1 text-sm">
@@ -666,13 +662,10 @@ export default function Welcome() {
                                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                                     <div className="min-w-0">
                                                         <h3 className="font-semibold">{inst.name}</h3>
-                                                        <p className="text-muted-foreground text-xs">{inst.exampleLabel}</p>
+                                                        <p className="text-muted-foreground text-xs">
+                                                            {t('Fictitious institution · synthetic data')}
+                                                        </p>
                                                     </div>
-                                                    <span className="bg-accent text-accent-foreground rounded-full px-2.5 py-0.5 text-xs font-medium">
-                                                        {inst.preset === 'physician_first'
-                                                            ? t('Physician-first preset')
-                                                            : t('Standing-protocol preset')}
-                                                    </span>
                                                 </div>
                                                 <p className="text-muted-foreground mt-1 text-sm">{inst.presetSummary}</p>
                                                 <button

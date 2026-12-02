@@ -305,8 +305,10 @@ html.reduce-motion .center-ring {
 /* Release candidate (B1): the judge guide never covers actions. On wide screens it is a column and the page makes
    room for it; on smaller screens it is a bottom sheet and the page reserves scroll room below the content. */
 @media (min-width: 1280px) {
+    /* Centered whenever there is room; shifted only as much as the guide column needs (wide screens stay centered). */
     body.guide-open:not(.guide-right) main#main {
-        margin-left: 23.5rem;
+        margin-left: max(23.5rem, calc((100% - var(--rc-main-max, 72rem)) / 2));
+        margin-right: auto;
     }
 }
 @media (max-width: 1279.98px) {
@@ -335,8 +337,9 @@ html.reduce-motion .center-ring {
 
 /* Compact judge guide: a small card; the page only keeps scroll room below the content (no column). */
 body.guide-open.guide-compact main#main {
-    margin-left: 0 !important;
-    margin-right: 0 !important;
+    /* The compact card floats: the page keeps its normal centered container (no column reserved). */
+    margin-left: auto !important;
+    margin-right: auto !important;
     padding-bottom: calc(var(--rc-guide-h, 9rem) + 1.5rem) !important;
 }
 @media (min-width: 1024px) {
@@ -348,4 +351,12 @@ body.guide-open.guide-compact main#main {
 /* Keyboard focus never lands under the judge guide: scrolling to a focused control keeps room above the guide. */
 html:has(body.guide-open) {
     scroll-padding-bottom: calc(var(--rc-guide-h, 9rem) + 1rem);
+}
+
+/* Each page container declares its max width so the guide offset keeps it centered on wide screens. */
+main#main.max-w-xl {
+    --rc-main-max: 36rem;
+}
+main#main.max-w-lg {
+    --rc-main-max: 32rem;
 }

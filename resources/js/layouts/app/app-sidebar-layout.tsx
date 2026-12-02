@@ -14,10 +14,13 @@ export default function AppSidebarLayout({ children, breadcrumbs = [] }: { child
             <AppContent variant="sidebar">
                 <DemoBanner />
                 <AppSidebarHeader breadcrumbs={breadcrumbs} />
-                <div className="px-4 pt-3 empty:hidden lg:px-6">
-                    <FlashMessages />
+                {/* One centered container with a consistent max width for every staff page (wide screens stay centered). */}
+                <div className="mx-auto flex w-full max-w-[96rem] flex-1 flex-col">
+                    <div className="px-4 pt-3 empty:hidden lg:px-6">
+                        <FlashMessages />
+                    </div>
+                    {children}
                 </div>
-                {children}
                 <DemoGuide side="right" />
             </AppContent>
         </AppShell>

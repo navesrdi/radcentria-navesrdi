@@ -19,7 +19,7 @@ class DemoSeeder extends Seeder
     {
         $institutions = [
             [
-                'name' => 'US Medical Center',
+                'name' => 'RadCentria Medical Center',
                 'slug' => 'demo-us',
                 'country' => 'US',
                 'preset' => WorkflowPreset::PhysicianFirst,
@@ -32,10 +32,12 @@ class DemoSeeder extends Seeder
                 ],
             ],
             [
-                'name' => 'Brazilian Medical Center',
+                // Second fictitious institution: kept only so multi-institution isolation is exercised (tests, access
+                // control). It is never offered on the landing page; same single radiologist-led workflow.
+                'name' => 'RadCentria Partner Hospital',
                 'slug' => 'demo-sp',
                 'country' => 'BR',
-                'preset' => WorkflowPreset::StandingProtocol,
+                'preset' => WorkflowPreset::PhysicianFirst,
                 'users' => [
                     [Role::Patient, 'Maria Exemplo', null],
                     [Role::Nurse, 'Carla Lima', 'RN'],

@@ -82,9 +82,12 @@ try {
             $f = app(ScenarioFactory::class);
             $e = app(WorkflowEngine::class);
             $c = $f->nurseValidate($case(), 0.9);
-            $tech = $role($c, 'technologist');
-            $c = $e->perform($c, 'select_protocol', $tech, ['protocol_id' => Protocol::where('institution_id', $c->institution_id)->where('code', 'CT-AP-IV')->value('id')], $c->version);
-            $c = $e->perform($c, 'confirm_safety_check', $tech, [], $c->version);
+            // Radiologist-led: the radiologist authorizes the protocol, the technologist confirms the safety check.
+            $c = $e->perform($c, 'select_protocol', $role($c, 'radiologist'), [
+                'protocol_id' => Protocol::where('institution_id', $c->institution_id)->where('code', 'CT-AP-IV')->value('id'),
+                'reason' => 'Routine assignment (synthetic race test).',
+            ], $c->version);
+            $c = $e->perform($c, 'confirm_safety_check', $role($c, 'technologist'), [], $c->version);
             $nurse = $role($c, 'nurse');
             $o = app(OrderService::class)->create($nurse->institution, $c->sandbox_key, $nurse, 'free_text', $orderText);
             $o = app(OrderService::class)->link($o, $nurse, $c, $o->version);

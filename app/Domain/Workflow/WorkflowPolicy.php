@@ -10,13 +10,16 @@ use App\Models\SandboxSetting;
 use App\Models\User;
 
 /**
- * Preset + admin toggles for one institution. Presets are examples, not legal rules.
+ * Institution settings for the single RadCentria workflow: patient-centered, radiologist-led, AI-assisted.
+ * The preset column is kept only for data compatibility (2026-12-02 unification): every institution follows the same
+ * clinical model and the radiologist always authorizes the protocol. Settings tune logistics and review triggers; no
+ * setting can move protocol authorization away from the radiologist or bypass a safety block.
  */
 class WorkflowPolicy
 {
     public const TOGGLES = [
         'nursing_verification_required' => 'bool',
-        'protocol_assignment_actor' => ['technologist', 'radiologist'],
+        'protocol_assignment_actor' => ['radiologist'],
         'physician_review_trigger' => ['any_flag', 'specific_flags'],
         'review_flags' => 'list',
         'unknown_outcomes' => 'map',
@@ -33,7 +36,8 @@ class WorkflowPolicy
     {
         return [
             'nursing_verification_required' => true,
-            'protocol_assignment_actor' => $preset === WorkflowPreset::StandingProtocol ? 'technologist' : 'radiologist',
+            // Radiologist-led: fixed, not an institutional option (see protocolActor()).
+            'protocol_assignment_actor' => 'radiologist',
             'physician_review_trigger' => 'any_flag',
             // Used only when physician_review_trigger = specific_flags.
             'review_flags' => ['allergy.prior_reaction', 'renal.dialysis', 'renal.aki', 'renal.egfr_below_threshold', 'medication.metformin_renal', 'pregnancy.possible'],
@@ -44,9 +48,9 @@ class WorkflowPolicy
             'passport_ttl_hours' => 72,
             // R04: when on, acquisition needs a documented, current consent decision (reading material is not consent).
             'consent_required' => false,
-            // Who may resolve an urgent alert after assessment (institution policy). The physician-first example
-            // requires a physician; nursing then has a working path: document the assessment and request review.
-            'urgent_resolution' => $preset === WorkflowPreset::StandingProtocol ? 'nurse_or_radiologist' : 'radiologist',
+            // Who may resolve an urgent alert after assessment (institution policy). Default: a physician; nursing
+            // has a working path: document the assessment and request review.
+            'urgent_resolution' => 'radiologist',
         ];
     }
 
@@ -123,9 +127,13 @@ class WorkflowPolicy
         return (bool) $this->settings['nursing_verification_required'];
     }
 
+    /**
+     * The radiologist authorizes the protocol — always. Stored settings or case snapshots from before the unification
+     * that name the technologist are ignored, so no configuration can bypass radiologist authorization.
+     */
     public function protocolActor(): Role
     {
-        return Role::from($this->settings['protocol_assignment_actor']);
+        return Role::Radiologist;
     }
 
     /** @return array<string, string> rule id => ScreeningStatus value (only allowed outcomes). */

@@ -30,7 +30,7 @@ function rcReady(): ImagingCase
 {
     $case = app(ScenarioFactory::class)->nurseValidate(scenarioCase('demo-sp', 'routine'), 0.9);
     $tech = demoUser('demo-sp', 'technologist');
-    act($tech, $case, 'select_protocol', ['protocol_id' => rcProtocol($case, 'CT-AP-IV')->id])->assertSessionMissing('error');
+    act(caseRadiologist($case), $case, 'select_protocol', ['protocol_id' => rcProtocol($case, 'CT-AP-IV')->id, 'reason' => 'Routine assignment (synthetic).'])->assertSessionMissing('error');
     act($tech, $case, 'confirm_safety_check')->assertSessionMissing('error');
     expect($case->refresh()->state)->toBe(CaseState::ReadyForAcquisition);
 
@@ -194,12 +194,15 @@ it('A2: approval revalidates the CURRENT catalog: inactive, retired, draft, othe
     $this->actingAs($rad)->post(route('orders.decide', $o), ['action' => 'approve', 'note' => 'ok', 'version' => $o->version])->assertSessionHas('error', fn ($e) => str_contains($e, 'no contrast'));
 });
 
-it('A2: a standing-protocol confirmation needs a standing-eligible protocol', function () {
+it('A2: only the radiologist confirms a protocol proposal, even one without adaptations (radiologist-led)', function () {
     $o = rcOrder('CT abdomen and pelvis with IV contrast. Indication: abdominal pain.');
     expect($o->proposal['adaptations'])->toBe([]);
-    rcProtocol(scenarioCase('demo-sp', 'routine'), 'CT-AP-IV')->update(['standing_eligible' => false]);
-    $this->actingAs(demoUser('demo-sp', 'technologist'))->post(route('orders.decide', $o), ['action' => 'approve', 'note' => 'Standing (simulated).', 'version' => $o->version])
-        ->assertSessionHas('error', fn ($e) => str_contains($e, 'standing'));
+    $this->actingAs(demoUser('demo-sp', 'technologist'))->post(route('orders.decide', $o), ['action' => 'approve', 'note' => 'Technologist approval (simulated).', 'version' => $o->version])
+        ->assertSessionHas('error', fn ($e) => str_contains($e, 'Only the radiologist'));
+    expect($o->refresh()->status)->not->toBe('protocol_confirmed');
+    $this->actingAs(demoUser('demo-sp', 'radiologist'))->post(route('orders.decide', $o), ['action' => 'approve', 'note' => 'Radiologist approval (simulated).', 'version' => $o->version])
+        ->assertSessionMissing('error');
+    expect($o->refresh()->status)->toBe('protocol_confirmed');
 });
 
 it('A2: a second decision based on the same version is rejected with a recoverable message; the first one is preserved', function () {

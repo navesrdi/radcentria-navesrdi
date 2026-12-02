@@ -57,7 +57,7 @@ class WorkflowEngine
             'complete_nursing_review' => ['label' => __('Complete nursing validation & route onward'), 'from' => $S(CaseState::NursingReview), 'roles' => ['nurse'], 'reason' => false],
             'information_supplied' => ['label' => __('Information supplied — return for review'), 'from' => $S(CaseState::InformationRequired), 'roles' => ['nurse'], 'reason' => false],
             'select_protocol' => [
-                'label' => $protocolActor === 'radiologist' ? 'Assign protocol (radiologist)' : 'Select standing protocol',
+                'label' => __('Authorize protocol (radiologist)'),
                 'from' => $S(CaseState::ProtocolReview), 'roles' => [$protocolActor], 'reason' => $protocolActor === 'radiologist',
             ],
             'confirm_safety_check' => ['label' => __('Confirm safety check'), 'from' => $S(CaseState::ProtocolAssigned), 'roles' => ['technologist'], 'reason' => false],
@@ -66,7 +66,7 @@ class WorkflowEngine
                 'from' => $S(CaseState::ProtocolReview, CaseState::ProtocolAssigned, CaseState::ReadyForAcquisition, CaseState::Hold),
                 'roles' => ['technologist'], 'reason' => true,
             ],
-            // Physician-first: the radiologist can resolve an exception directly at protocol review (explicit decision).
+            // Radiologist-led: the radiologist can resolve an exception directly at protocol review (explicit decision).
             'record_decision' => [
                 'label' => __('Record decision (simulated)'),
                 'from' => $protocolActor === 'radiologist' ? $S(CaseState::Escalated, CaseState::Hold, CaseState::ProtocolReview) : $S(CaseState::Escalated, CaseState::Hold),
@@ -208,7 +208,7 @@ class WorkflowEngine
                 if ($blocked = $this->clinical->urgentBlocker($case)) {
                     return $blocked;
                 }
-                // Physician-first: a routine assignment must not stand in for an exception decision.
+                // A routine assignment must not stand in for an exception decision.
                 if ($policy->protocolActor() === Role::Radiologist) {
                     // Per-finding check: any unresolved finding (even under a favorable aggregate) needs a decision.
                     if ($this->clinical->unresolvedFindings($case) !== []) {

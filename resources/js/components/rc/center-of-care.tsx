@@ -8,13 +8,22 @@ import { useId } from 'react';
  * theme (currentColor + CSS variables), so it works in light, dark and high-contrast modes. The only motion is a
  * slow ring rotation, disabled for reduced motion. A text alternative lists the same relationships.
  */
+/** Font size and, only when needed, a length cap so a label always fits its shape in every language (no truncation). */
+function fit(label: string, maxWidth: number, base: number): { style: { fontSize: string }; textLength?: number; lengthAdjust?: 'spacingAndGlyphs' } {
+    const size = label.length > 10 ? base - 1.5 : base;
+    const estimate = label.length * size * 0.6;
+    return estimate > maxWidth
+        ? { style: { fontSize: `${size}px` }, textLength: maxWidth, lengthAdjust: 'spacingAndGlyphs' }
+        : { style: { fontSize: `${size}px` } };
+}
+
 export function CenterOfCare({ className }: { className?: string }) {
     const t = useT();
     const id = useId().replace(/:/g, '');
     const nodes = [
         { x: 200, y: 62, label: t('Nursing'), sub: t('verifies and screens') },
         { x: 334, y: 262, label: t('Radiologist'), sub: t('decides'), lead: true },
-        { x: 66, y: 262, label: t('Technologist'), sub: t('protocols and acquires') },
+        { x: 66, y: 262, label: t('Technologist'), sub: t('verifies safety and acquires') },
     ];
     const requester = { x: 70, y: 96, label: t('Requesting physician'), sub: t('orders · receives results') };
     return (
@@ -66,7 +75,7 @@ export function CenterOfCare({ className }: { className?: string }) {
                         <circle
                             cx={n.x}
                             cy={n.y}
-                            r={n.lead ? 34 : 30}
+                            r={n.lead ? 36 : 34}
                             fill={n.lead ? '#ffffff' : 'var(--color-brand-navy, #0b1f33)'}
                             stroke={n.lead ? 'var(--color-brand-teal, #0f766e)' : 'currentColor'}
                             strokeWidth={n.lead ? 4 : 2}
@@ -75,12 +84,13 @@ export function CenterOfCare({ className }: { className?: string }) {
                             x={n.x}
                             y={n.y + 4}
                             textAnchor="middle"
-                            className="text-[11px] font-semibold"
+                            className="font-semibold"
                             fill={n.lead ? 'var(--color-brand-navy, #0b1f33)' : '#ffffff'}
+                            {...fit(n.label, (n.lead ? 36 : 34) * 2 - 10, 11)}
                         >
-                            {n.label.length > 12 ? n.label.slice(0, 11) + '…' : n.label}
+                            {n.label}
                         </text>
-                        <text x={n.x} y={n.y + (n.lead ? 50 : 46)} textAnchor="middle" className="fill-current text-[11px] opacity-80">
+                        <text x={n.x} y={n.y + (n.lead ? 52 : 50)} textAnchor="middle" className="fill-current text-[11px] opacity-80">
                             {n.sub}
                         </text>
                     </g>
@@ -97,17 +107,24 @@ export function CenterOfCare({ className }: { className?: string }) {
                     strokeDasharray="3 4"
                 />
                 <rect
-                    x={requester.x - 46}
+                    x={requester.x - 62}
                     y={requester.y - 14}
-                    width="92"
+                    width="124"
                     height="28"
                     rx="8"
                     fill="var(--color-brand-navy, #0b1f33)"
                     stroke="currentColor"
                     strokeWidth="1.5"
                 />
-                <text x={requester.x} y={requester.y + 4} textAnchor="middle" className="text-[10px] font-semibold" fill="#ffffff">
-                    {requester.label.length > 16 ? requester.label.slice(0, 15) + '…' : requester.label}
+                <text
+                    x={requester.x}
+                    y={requester.y + 4}
+                    textAnchor="middle"
+                    className="font-semibold"
+                    fill="#ffffff"
+                    {...fit(requester.label, 112, 10.5)}
+                >
+                    {requester.label}
                 </text>
                 <text x={requester.x} y={requester.y + 28} textAnchor="middle" className="fill-current text-[10px] opacity-80">
                     {requester.sub}

@@ -162,19 +162,10 @@ export default function AdminIndex() {
         protocols: (
             <Panel title={t('Protocols')} id="protocols-h">
                 <form className="space-y-4" onSubmit={save}>
-                    <fieldset disabled={p.readOnly} className="max-w-md disabled:opacity-70">
-                        <label htmlFor="actor" className="text-sm font-medium">
-                            {t('Who assigns the protocol')}
-                        </label>
-                        <NativeSelect
-                            id="actor"
-                            value={form.data.protocol_assignment_actor}
-                            onChange={(e) => form.setData('protocol_assignment_actor', e.target.value)}
-                        >
-                            <option value="technologist">{t('Technologist — standing protocol (Brazil-style)')}</option>
-                            <option value="radiologist">{t('Radiologist — physician-first (US-style)')}</option>
-                        </NativeSelect>
-                    </fieldset>
+                    <p className="max-w-xl text-sm">
+                        <span className="font-medium">{t('Protocol authorization')}:</span>{' '}
+                        {t('always the radiologist (RadCentria workflow). Marie recommends; no setting can transfer this authorization.')}
+                    </p>
                     {saveBar}
                 </form>
                 <h3 className="mt-6 text-xs font-medium">{t('Protocol catalog')}</h3>

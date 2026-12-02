@@ -23,7 +23,7 @@ const fail = (m) => {
 };
 try {
     await page.goto(base + '/', { waitUntil: 'networkidle' });
-    const card = page.locator('div.rounded-lg.border', { hasText: 'Brazilian Medical Center' });
+    const card = page.locator('div.rounded-lg.border', { hasText: 'RadCentria Medical Center' });
     await Promise.all([page.waitForURL((u) => u.pathname !== '/'), card.locator('button').filter({ hasText: 'Nurse' }).first().click()]);
     await page.waitForLoadState('networkidle');
     await page.goto(base + '/worklist', { waitUntil: 'networkidle' });
