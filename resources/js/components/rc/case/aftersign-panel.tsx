@@ -222,6 +222,13 @@ export function FollowupCard({
                     )}
                 </div>
             )}
+            {!closed && mode === 'view' && canEdit && item.status === 'APPROVED' && item.recipient !== 'patient' && (
+                <p className="text-muted-foreground mt-1 text-xs">
+                    {t(
+                        "Demo inbox: in a real deployment this message would be delivered through the institution's existing systems (for example the EHR in-basket), after integration and validation.",
+                    )}
+                </p>
+            )}
 
             {mode === 'approve' && (
                 <div className="bg-muted/40 mt-2 space-y-2 rounded-lg border p-2">

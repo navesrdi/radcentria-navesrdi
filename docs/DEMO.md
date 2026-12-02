@@ -16,6 +16,9 @@
 - In the Urgent handoff scenario the nurse sees the next available action after resolving.
 - Talking point for integrity: a linked requisition that is cancelled or contradicts the plan blocks acquisition, and a
   second decision on an outdated screen is refused ("updated by another professional").
+- Talking point for positioning: *Built to connect, not replace* (landing, after the journey). RadCentria is an
+  orchestration layer beside the EHR (such as Epic), RIS, PACS and portal; only the SIIM FHIR read is implemented, HL7 v2,
+  DICOMweb, EHR write-back and SMART on FHIR are planned. No vendor integration or partnership is claimed.
 
 ## Road to 20/20 — three timed scripts (rehearse on the live site before judging)
 
