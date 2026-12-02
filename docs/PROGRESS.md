@@ -46,8 +46,14 @@ _Last updated: 2026-12-02 BRT (single clinical workflow)_
 
 ## Last verified run
 
-_Pending: the lead records the final numbers here with the commit SHA they belong to (Pest, browser end-to-end,
-scenario acceptance, production smoke). The README points here instead of quoting numbers._
+Code verified at **b982401** (2026-12-02, final competition sprint; engineering verification on synthetic data,
+not clinical validation):
+- Pest **423 passed** (7,741 assertions) — full suite at 3bec9ba; b982401 changes only CSS/layout (phone header and Marie sheet).
+- Browser (isolated server, offline AI): end-to-end journey PASS · scenario acceptance 7/7 · urgent handoff PASS ·
+  role switch 19/19 · accessibility 66/66 (automated, not a WCAG certification) · wide screens 67/67 ·
+  phone overlays 320/390 px with XL text, dark theme and Escape order 43/43 · responsive 5/5 · protocol recommendation card ALL PASS.
+- Live AI (isolated DB): Marie 6/6 targeted cases (median 8.6 s, upper-bound US$ 0.13); protocol recommendation coherent in pt-BR.
+- Production smoke 12/12 at b982401.
 
 ## Blockers
 - None.
