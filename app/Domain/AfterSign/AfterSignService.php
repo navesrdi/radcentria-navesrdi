@@ -11,8 +11,8 @@ use App\Models\FollowupItem;
 use App\Models\ImagingCase;
 use App\Models\ReportVersion;
 use App\Models\User;
+use App\Support\Tx;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\DB;
 
 /**
  * AfterSign Lite: report lifecycle (pending → preliminary → final → amended) and closed-loop communication of
@@ -48,7 +48,7 @@ class AfterSignService
             throw new WorkflowException(__('Enter the report text and choose preliminary or final.'));
         }
 
-        $r = DB::transaction(function () use ($case, $user, $body, $status) {
+        $r = Tx::run(function () use ($case, $user, $body, $status) {
             $latest = $this->latest($case);
             if ($latest?->isSigned()) {
                 throw new WorkflowException(__('This report is already signed. Use "Amend report" — the signed version is preserved.'));
@@ -82,7 +82,7 @@ class AfterSignService
             throw new WorkflowException(__('An amendment needs the corrected text and a reason.'));
         }
 
-        $r = DB::transaction(function () use ($case, $user, $body, $reason) {
+        $r = Tx::run(function () use ($case, $user, $body, $reason) {
             $latest = $this->latest($case);
             if (! $latest?->isSigned()) {
                 throw new WorkflowException(__('Only a signed (final) report can be amended.'));
@@ -152,7 +152,7 @@ class AfterSignService
         // version and the reviewer is asked to run it again — the base version is never silently renewed.
         $result = $this->extractor->extract($report);
 
-        $accepted = DB::transaction(function () use ($case, $user, $report, $result) {
+        $accepted = Tx::run(function () use ($case, $user, $report, $result) {
             $latest = $this->latest($case);
             if ($latest?->id !== $report->id || ! $latest->isSigned()) {
                 return null;
@@ -339,7 +339,7 @@ class AfterSignService
      */
     private function conditional(FollowupItem $item, array $from, bool $latestOnly, array $changes): void
     {
-        DB::transaction(function () use ($item, $from, $latestOnly, $changes) {
+        Tx::run(function () use ($item, $from, $latestOnly, $changes) {
             $q = FollowupItem::where('id', $item->id)->whereIn('status', $from);
             if ($latestOnly) {
                 $q->where('report_version_id', $this->latest($item->imagingCase)?->id);

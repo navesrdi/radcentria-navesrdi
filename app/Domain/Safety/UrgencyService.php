@@ -13,7 +13,7 @@ use App\Models\ImagingCase;
 use App\Models\UrgentAlert;
 use App\Models\UrgentAlertEvent;
 use App\Models\User;
-use Illuminate\Support\Facades\DB;
+use App\Support\Tx;
 
 /**
  * Explicit urgency. Raising works without the chat, the AI or any message quota. An open alert blocks
@@ -75,7 +75,7 @@ class UrgencyService
      */
     public function raisePostExam(ImagingCase $case, ?User $by, string $source, ?string $note = null): CareTask
     {
-        return DB::transaction(function () use ($case, $by, $source, $note) {
+        return Tx::run(function () use ($case, $by, $source, $note) {
             $open = CareTask::where('imaging_case_id', $case->id)->where('kind', 'post_exam_symptoms')->where('status', 'OPEN')->first();
             if ($open) {
                 return $open;
@@ -103,7 +103,7 @@ class UrgencyService
             return $this->raisePostExam($case, $by, $source, $note);
         }
 
-        return DB::transaction(function () use ($case, $by, $source, $note) {
+        return Tx::run(function () use ($case, $by, $source, $note) {
             $case->refresh();
             $alert = $this->openAlert($case);
             if (! $alert) {
@@ -145,7 +145,8 @@ class UrgencyService
             $this->event($alert, $by, 'resolved', mb_substr($resolution, 0, 1000), null, $case->version);
         }
         $current = $this->facts->current($case);
-        if (($current['urgent_symptoms']->value ?? null) === 'yes') {
+        // A closed or cancelled case keeps its fact record unchanged; the alert itself carries the resolution.
+        if (! $case->state->isTerminal() && ($current['urgent_symptoms']->value ?? null) === 'yes') {
             $this->facts->record($case, $by, FactSource::StaffConfirmed, [[
                 'key' => 'urgent_symptoms', 'value' => 'no',
                 'note' => 'Urgent concern assessed and resolved by '.$by->role->label().': '.mb_substr($resolution, 0, 300),
@@ -199,7 +200,7 @@ class UrgencyService
     {
         abort_unless(in_array($by->role->value, $roles, true), 403);
 
-        return DB::transaction(function () use ($case, $by, $alertId, $version, $fn, $audit) {
+        return Tx::run(function () use ($case, $by, $alertId, $version, $fn, $audit) {
             $case->refresh();
             if ($case->version !== $version) {
                 throw WorkflowException::stale();
@@ -233,6 +234,9 @@ class UrgencyService
     {
         if ($case->urgentAlerts()->where('status', 'OPEN')->exists()) {
             return true;
+        }
+        if ($case->state->isTerminal()) {
+            return false; // a closed case's facts are frozen: only an open alert keeps it active
         }
 
         return ($this->facts->current($case)['urgent_symptoms']->value ?? null) === 'yes';

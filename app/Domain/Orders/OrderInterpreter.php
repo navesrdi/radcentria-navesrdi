@@ -34,7 +34,7 @@ class OrderInterpreter
     /** Markers of clause context (EN / PT / ES). Checked on each clause separately, never on the whole text. */
     private const NEGATED = '\b(no|not|without|denies|denied|negative for|ruled out|no evidence of|no (clinical )?suspicion of|no signs of|sem|nega|negou|n[ãa]o h[áa]|descartad[oa]|sem sinais de|sin|niega|no hay|sin signos de)\b';
 
-    private const HISTORICAL = '\b(history of|previous(ly)?|prior|old|healed|status post|s\/p|in (19|20)\d\d|years? ago|hist[óo]ria de|hist[óo]rico de|antecedente( de)?|pr[ée]vi[oa]|anterior|antigo|antiga|hace \d+ años|há \d+ anos|ha \d+ anos)\b';
+    private const HISTORICAL = '\b(history of|previous(ly)?|prior|old|healed|status post|s\/p|in (19|20)\d\d|years? ago|hist[óo]ria de|hist[óo]rico de|antecedente( de)?|pr[ée]vi[oa]|anterior|antigo|antiga|hace \d+ años|há \d+ anos|ha \d+ anos|last (year|month|week)|(a|one|two|\d+) (weeks?|months?) ago|ano passado|m[êe]s passado|semana passada|el a[ñn]o pasado|el mes pasado|la semana pasada|en el pasado|no passado|in the past)\b';
 
     private const UNCERTAIN = '\b(suspected|possible|probable|rule out|r\/o|evaluate for|query|suspeita( de)?|poss[íi]vel|prov[áa]vel|descartar|sospecha( de)?|posible|probable)\b|\?';
 
@@ -66,6 +66,13 @@ class OrderInterpreter
         return $out;
     }
 
+    /** A statement about the past (history, prior study) that carries no marker of the current situation. */
+    public static function isHistorical(string $statement): bool
+    {
+        return (bool) preg_match('/(*UCP)'.self::HISTORICAL.'/iu', $statement)
+            && ! preg_match('/(*UCP)\b(current(ly)?|now|today|acute|atual|agora|aguda?|actual|ahora|agudo|requested|solicitad[oa]|solicito)\b/iu', $statement);
+    }
+
     /** Text of the clauses that describe the current clinical question (current or uncertain, never negated/historical). */
     public static function currentText(string $text): string
     {
@@ -80,14 +87,25 @@ class OrderInterpreter
         // embedded instructions — never changes what was requested.
         $examLine = ' '.trim(preg_split('/(?<=[.;
 ])\s|(indication|indica[çc][ãa]o|indicaci[óo]n)/iu', trim($text), 2)[0] ?? '').' ';
+        // The CURRENT request, never a previous study: a historical exam line ("Prior CT showed a lesion;") is skipped
+        // in favor of the statement that requests the exam, and historical statements never supply the modality,
+        // region or contrast. Whatever remains ambiguous becomes "conflicting" (a question), never a guess.
+        $requestClauses = array_values(array_filter(self::clauses($text), fn ($c) => $c['kind'] !== 'historical'));
+        if (self::isHistorical($examLine)) {
+            $marked = collect($requestClauses)->first(fn ($c) => preg_match('/(*UCP)\b(requested|request|order(ed)?|exam|please|perform|solicit\w*|pedido|exame|estudio|examen|realizar)\b/iu', $c['text'])
+                && $this->pick(' '.$c['text'].' ', self::MODALITY)['state'] !== 'unknown');
+            $first = collect($requestClauses)->first(fn ($c) => $this->pick(' '.$c['text'].' ', self::MODALITY)['state'] !== 'unknown');
+            $examLine = ' '.(($marked ?? $first)['text'] ?? '').' ';
+        }
+        $requestText = ' '.implode(' . ', array_map(fn ($c) => $c['text'], $requestClauses)).' ';
         $f = [];
         $f['modality'] = $this->pick($examLine, self::MODALITY);
         if ($f['modality']['state'] === 'unknown') {
-            $f['modality'] = $this->pick($t, self::MODALITY);
+            $f['modality'] = $this->pick($requestText, self::MODALITY);
         }
         $f['body_region'] = $this->pick($examLine, self::REGION);
         if ($f['body_region']['state'] === 'unknown') {
-            $f['body_region'] = $this->pick($t, self::REGION);
+            $f['body_region'] = $this->pick($requestText, self::REGION);
         }
 
         // Laterality: never inferred; both sides stated for the CURRENT request → conflicting. A side mentioned only in a
@@ -111,20 +129,7 @@ class OrderInterpreter
             $f['laterality']['note'] = 'a side is also mentioned in a historical or negated statement ("'.$histSide.'"): not used as the requested side';
         }
 
-        $with = $this->find($examLine, '\b(with (iv )?(contrast|gadolinium)|com contraste|con contraste|contrast-enhanced|post-?contrast|gadol[ií]nio|gadolinio)\b');
-        $without = $this->find($examLine, '\b(without (iv )?contrast|non-?contrast|sem contraste|sin contraste)\b');
-        // A structured "Contrast: yes / no" line (a form field, not a free-text instruction) also counts.
-        $field = $this->find($t, '\bcontrast(e)?( requested| solicitado)?\s*:\s*(yes|no|sim|n[ãa]o|s[íi])\b');
-        if ($field && ! $with && ! $without) {
-            preg_match('/(*UCP):\s*(\w+)/iu', $field, $fm);
-            in_array(mb_strtolower($fm[1] ?? ''), ['yes', 'sim', 'si', 'sí'], true) ? $with = $field : $without = $field;
-        }
-        $f['contrast_requested'] = match (true) {
-            $with && $without => ['value' => null, 'state' => 'conflicting', 'excerpt' => $with.' / '.$without],
-            (bool) $without => ['value' => 'none', 'state' => 'documented', 'excerpt' => $without],
-            (bool) $with => ['value' => 'requested', 'state' => 'documented', 'excerpt' => $with],
-            default => ['value' => null, 'state' => 'unknown', 'excerpt' => null],
-        };
+        $f['contrast_requested'] = $this->contrast($text, $examLine);
 
         // Clinical indication / hypothesis (kept as stated; "suspected" stays suspected).
         $ind = $this->sentence($t, '(indication|clinical (question|information)|reason|indica[çc][ãa]o|motivo|indicaci[óo]n|hip[óo]tese|hip[óo]tesis|suspected|suspeita de|sospecha de|rule out|r\/o|evaluate for)');
@@ -148,7 +153,11 @@ class OrderInterpreter
             ? ['value' => trim($hyp), 'state' => 'documented', 'excerpt' => trim($hyp), 'note' => $negated ? 'negation present in the requisition: confirm the clinical question' : 'hypothesis, not a confirmed diagnosis']
             : ['value' => null, 'state' => 'unknown', 'excerpt' => null];
 
-        $prio = $this->find($t, '\b(stat|urgent|urgente|emergency|emerg[êe]ncia|emergencia|routine|rotina|rutina|eletivo|electivo)\b');
+        // Priority of THIS request: an explicit "Priority:" field wins; otherwise only current statements count, and a
+        // place ("seen in the emergency department last week") or a past episode is never the current priority.
+        $prioField = $this->find($t, '\b(priority|prioridade|prioridad)\s*[:\-]\s*(stat|urgent\w*|emergency|emerg[êe]ncia|emergencia|routine|rotina|rutina|eletiv[oa]|electiv[oa]|elective)\b');
+        $curPrio = ' '.implode(' . ', array_map(fn ($c) => preg_replace('/(*UCP)\b(emergency (department|room|ward)|pronto[- ]socorro|sala de emerg\w+|servicio de urgencias|departamento de emergencia)\b/iu', ' ', $c['text']), array_filter(self::clauses($text), fn ($c) => in_array($c['kind'], ['current', 'uncertain'], true)))).' ';
+        $prio = $prioField ?? $this->find($curPrio, '\b(stat|urgent|urgente|emergency|emerg[êe]ncia|emergencia|routine|rotina|rutina|eletivo|electivo|elective)\b');
         $f['priority'] = $prio
             ? ['value' => preg_match('/stat|urgent|emerg/iu', $prio) ? 'urgent' : 'routine', 'state' => 'documented', 'excerpt' => $prio]
             : ['value' => null, 'state' => 'unknown', 'excerpt' => null];
@@ -157,6 +166,89 @@ class OrderInterpreter
         $f['requester'] = $req ? ['value' => $req, 'state' => 'documented', 'excerpt' => $req] : ['value' => null, 'state' => 'unknown', 'excerpt' => null];
 
         return $f;
+    }
+
+    /** A contrast agent mentioned as a request (EN / PT / ES, common abbreviations). */
+    private const CONTRAST_POS = '\b(with and without (iv |intravenous )?(contrast|gadolinium)|with (iv |intravenous |oral and iv |iv and oral )?(contrast|gadolinium|gad)|w\/ ?(iv )?(contrast|con|gad)|contrast[- ]enhanced|post-?contrast|gadolinium[- ]enhanced|enhanced ct|ct c\+|com (e sem )?contraste|c\/ ?contraste|contrastad[oa]|con (y sin )?(medio de )?contraste|contraste (ev|iv|endovenoso|intravenoso|venoso)|com gadol[ií]nio|con gadolinio|gadol[ií]nio|gadolinio)\b';
+
+    /** Explicitly without contrast, or a contrast request that is negated in the same statement. */
+    private const CONTRAST_NEG = '\b(without (iv |intravenous )?(contrast|gadolinium)|w\/o ?(iv )?(contrast|con)|wo contrast|non-?contrast(ed)?|noncontrast|unenhanced|no (iv |intravenous )?(contrast|gadolinium)( (is )?(needed|required|requested|indicated))?|(iv |intravenous )?contrast (is |was )?not (requested|needed|required|indicated|to be given)|do not (give|use|administer) (iv )?contrast|sem contraste|s\/ ?contraste|sem gadol[ií]nio|contraste n[ãa]o (solicitado|indicado|necess[áa]rio)|n[ãa]o (usar|administrar|fazer) contraste|sin (medio de )?contraste|sin gadolinio|contraste no (solicitado|indicado|requerido|necesario)|no (usar|administrar) contraste)\b';
+
+    /** Wording that leaves the decision open ("with or without", "if needed", "at the radiologist's discretion"). */
+    private const CONTRAST_AMBIGUOUS = '\b(with or without (iv )?(contrast|gadolinium)|w\/ or w\/o|contrast (if|as) (needed|indicated|required)|contrast per radiologist|(at|per) (the )?radiologist\'?s? discretion|com ou sem contraste|contraste (se|quando) (necess[áa]rio|indicado)|a crit[ée]rio (do|da) radiologista|con o sin contraste|contraste (si|seg[úu]n) (es )?(necesario|indicado|criterio)|a criterio del radi[óo]logo)\b';
+
+    /** Statements about a past reaction or allergy to contrast are safety history, never a request (or a refusal). */
+    private const CONTRAST_SAFETY_CONTEXT = '\b(allerg\w*|reaction|reacted|hives|rash|anaphyla\w*|urticaria|alergi\w*|rea[çc][ãa]o|reacci[óo]n|creatinine|creatinina|egfr|tfg|renal function|fun[çc][ãa]o renal|funci[óo]n renal)\b';
+
+    /**
+     * Contrast, read statement by statement. The exam line always counts; other statements count only when they are
+     * not historical ("prior CT with contrast") and not about a reaction, allergy or renal function. A request that is
+     * negated in the same statement ("with IV contrast not requested", "Contraste: no") is a "no". A request and a "no"
+     * in the current request → conflicting; open wording ("with or without", "if needed") → conflicting (ambiguous).
+     * Not stated → unknown (never read as a request, nor as "no contrast").
+     *
+     * @return array{value:?string, state:string, excerpt:?string, note?:string}
+     */
+    public function contrast(string $text, string $examLine): array
+    {
+        $statements = [trim($examLine)];
+        foreach (self::clauses($text) as $c) {
+            if (str_contains(trim($examLine), $c['text'])) {
+                continue;
+            }
+            if ($c['kind'] === 'historical') {
+                continue;
+            }
+            $statements[] = $c['text'];
+        }
+        $pos = $neg = $amb = [];
+        foreach ($statements as $st) {
+            $st = ' '.preg_replace('/\s+/u', ' ', $st).' ';
+            if (! preg_match('/(*UCP)\b(contrast\w*|gad\w*|enhanced|c\+)/iu', $st) || preg_match('/(*UCP)'.self::CONTRAST_SAFETY_CONTEXT.'/iu', $st)) {
+                continue;
+            }
+            if ($m = $this->find($st, self::CONTRAST_AMBIGUOUS)) {
+                $amb[] = $m;
+
+                continue;
+            }
+            // Structured field "Contrast: yes / no" (form data, not a free-text instruction).
+            if (preg_match('/(*UCP)\b(?:iv )?contrast(?:e)?(?: requested| solicitado| requerido)?\s*[:=]\s*(yes|no|sim|n[ãa]o|s[íi]|y|n)\b/iu', $st, $fm)) {
+                in_array(mb_strtolower($fm[1]), ['yes', 'sim', 'si', 'sí', 'y'], true) ? $pos[] = trim($fm[0]) : $neg[] = trim($fm[0]);
+                $st = str_replace($fm[0], ' ', $st);
+            }
+            // Multiphase ("with and without contrast", "pre and post contrast") is a request for contrast.
+            if ($m = $this->find($st, '\b(with and without (iv |intravenous )?(contrast|gadolinium)|w\/ and w\/o( contrast)?|pre[- ]and[- ]post[- ]contrast|com e sem contraste|sem e com contraste|con y sin (medio de )?contraste|sin y con contraste)\b')) {
+                $pos[] = $m;
+                $st = preg_replace('/'.preg_quote($m, '/').'/iu', ' ', $st, 1);
+            }
+            while ($m = $this->find($st, self::CONTRAST_NEG)) {
+                $neg[] = $m;
+                $st = preg_replace('/'.preg_quote($m, '/').'/iu', ' ', $st, 1);
+            }
+            if ($m = $this->find($st, self::CONTRAST_POS)) {
+                // A request negated right before or after it in the same statement is a "no".
+                $at = mb_stripos($st, $m);
+                $before = mb_substr($st, max(0, $at - 30), min(30, $at));
+                $after = mb_substr($st, $at + mb_strlen($m), 30);
+                if (preg_match('/(*UCP)\b(not|no need for|do not|don\'t|n[ãa]o|nao|sem necessidade de|sin necesidad de)\s+(\w+\s+){0,2}$/iu', $before)
+                    || preg_match('/(*UCP)^\W*(is |was |are )?(not|no|n[ãa]o|nao)\b/iu', $after)) {
+                    $neg[] = trim($m.' '.mb_substr($after, 0, 20));
+                } else {
+                    $pos[] = $m;
+                }
+            }
+        }
+        if ($amb) {
+            return ['value' => null, 'state' => 'conflicting', 'excerpt' => implode(' / ', $amb), 'note' => 'ambiguous wording: the use of contrast is left open — clarify with the requesting physician'];
+        }
+
+        return match (true) {
+            $pos && $neg => ['value' => null, 'state' => 'conflicting', 'excerpt' => implode(' / ', array_unique([...$pos, ...$neg]))],
+            (bool) $neg => ['value' => 'none', 'state' => 'documented', 'excerpt' => $neg[0]],
+            (bool) $pos => ['value' => 'requested', 'state' => 'documented', 'excerpt' => $pos[0]],
+            default => ['value' => null, 'state' => 'unknown', 'excerpt' => null],
+        };
     }
 
     /** Fields that must be known before a protocol can be proposed. */

@@ -40,7 +40,8 @@ class WorklistController extends Controller
             $row['nextActionBlocked'] = $runnable === [] && $actions !== [] ? $actions[0]['label'] : null;
             $row['owner'] = $presenter->ownerFor($case);
             // An open urgent alert is everyone's first task on the care team (acknowledge, assess, refer or resolve).
-            $urgentTask = $row['urgent'] && in_array($user->role->value, ['nurse', 'technologist', 'radiologist'], true) && ! $case->state->isTerminal();
+            // Cancelling or closing the exam never resolves an urgent condition: the alert stays in the queue until resolved.
+            $urgentTask = $row['urgent'] && in_array($user->role->value, ['nurse', 'technologist', 'radiologist'], true);
             if ($urgentTask) {
                 $row['nextAction'] = $row['urgentStage'] === 'referred' && $user->role->value === 'radiologist'
                     ? __('Physician review requested: urgent alert') : __('Handle the urgent alert');
@@ -67,6 +68,7 @@ class WorklistController extends Controller
             'careTasks' => in_array($user->role->value, CareTask::RESOLVER_ROLES, true)
                 ? CareTask::where('institution_id', $user->institution_id)
                     ->where(fn ($q) => $user->sandbox_key === null ? $q->whereNull('sandbox_key') : $q->where('sandbox_key', $user->sandbox_key))
+                    ->whereIn('imaging_case_id', CaseAccess::scopeVisible(ImagingCase::query(), $user)->select('id'))
                     ->with('imagingCase.patient')->orderByRaw("status = 'OPEN' desc")->orderByDesc('id')->limit(30)->get()
                     ->map(fn ($t) => ['id' => $t->id, 'caseId' => $t->imaging_case_id, 'reference' => $t->imagingCase->reference, 'patient' => $t->imagingCase->patient->name,
                         'kind' => $t->kindLabel(), 'status' => $t->status, 'source' => $t->source, 'createdAt' => $t->created_at->toIso8601String(),

@@ -10,8 +10,8 @@ use App\Domain\Workflow\WorkflowException;
 use App\Models\CaseFact;
 use App\Models\ImagingCase;
 use App\Models\User;
+use App\Support\Tx;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Append-only facts with provenance. Every write bumps the case version under an optimistic check.
@@ -67,7 +67,7 @@ class FactService
      */
     public function record(ImagingCase $case, ?User $author, FactSource $source, array $items, ?int $expectedVersion, ?string $sourceDetail = null, string $status = 'active'): array
     {
-        return DB::transaction(function () use ($case, $author, $source, $items, $expectedVersion, $sourceDetail, $status) {
+        return Tx::run(function () use ($case, $author, $source, $items, $expectedVersion, $sourceDetail, $status) {
             $case->refresh();
             if ($case->state->isTerminal()) {
                 throw new WorkflowException(__('This case is closed (:state). Its facts can no longer be changed.', ['state' => $case->state->label()]));

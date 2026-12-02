@@ -569,8 +569,8 @@ class CasePresenter
     public static function priority(ImagingCase $case, bool $urgent): int
     {
         return match (true) {
+            $urgent => 0, // an open urgent alert stays first, even on a cancelled or closed case
             $case->state->isTerminal() => 4,
-            $urgent => 0,
             $case->state === CaseState::Hold => 1,
             in_array($case->state, [CaseState::Escalated, CaseState::InformationRequired], true) => 2,
             default => 3,

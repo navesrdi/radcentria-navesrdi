@@ -8,9 +8,9 @@ use App\Domain\Workflow\WorkflowException;
 use App\Enums\Role;
 use App\Models\ImagingCase;
 use App\Models\PatientQuestion;
+use App\Support\Tx;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 /** "My Questions": the patient asks a member of the care team; staff answer; the patient marks it clarified. */
 class PatientQuestionController extends Controller
@@ -51,7 +51,7 @@ class PatientQuestionController extends Controller
         abort_unless($question->imaging_case_id === $case->id, 404);
         $d = $request->validate(['answer' => ['required', 'string', 'max:2000']]);
 
-        DB::transaction(function () use ($question, $request, $d) {
+        Tx::run(function () use ($question, $request, $d) {
             $fresh = PatientQuestion::whereKey($question->id)->lockForUpdate()->first();
             if ($fresh->status !== 'open') {
                 throw new WorkflowException(__('This question was already answered.'));

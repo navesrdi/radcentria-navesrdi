@@ -124,13 +124,23 @@ class ProtocolIntelligence
         }
         $code = $map ? ($contrast === 'none' ? ($map['noContrast'] ?? $map['code']) : $map['code']) : null;
         $protocol = $code ? Protocol::where('institution_id', $order->institution_id)->where('code', $code)->first() : null;
+        // The base must agree with the contrast the order states, whatever the mapping says (e.g. a head CT WITH
+        // contrast must never receive the non-contrast head protocol).
+        if ($protocol && $contrast !== null && ! OrderCaseCheck::contrastMatches($contrast, $protocol->contrast)) {
+            $p['status'] = 'review_required';
+            $p['limitations'][] = __('No protocol in the institution catalog matches the stated contrast (:c): :code uses :pc. Nothing is proposed as a base protocol; route to the radiologist.', [
+                'c' => $contrast === 'none' ? __('no contrast') : __('contrast requested'), 'code' => $protocol->code, 'pc' => OrderCaseCheck::contrastLabel($protocol->contrast),
+            ]);
+            $protocol = null;
+            $code = null;
+        }
         if ($protocol) {
             $p['base'] = ['protocolId' => $protocol->id, 'code' => $protocol->code, 'name' => $protocol->name, 'status' => $protocol->status,
                 'version' => $protocol->version ?? null, 'selectable' => $protocol->isActive()];
             if (! $protocol->isActive()) {
                 $p['limitations'][] = __('The matching base protocol is DRAFT and cannot be used for acquisition until it is clinically reviewed and approved.');
             }
-        } elseif ($p['status'] !== 'needs_info') {
+        } elseif (! in_array($p['status'], ['needs_info', 'review_required'], true)) {
             $p['limitations'][] = __('No reviewed institutional protocol matches this request; nothing is proposed as a base protocol.');
         }
 

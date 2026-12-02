@@ -93,7 +93,8 @@ it('F: changing the order after approval invalidates the proposal and keeps the 
     $original = $o->refresh()->raw_text;
     $this->post(route('orders.amend', $o), ['text' => 'CT abdomen and pelvis without contrast. Indication: suspected renal stone.', 'version' => $o->version])->assertSessionMissing('error');
     $o->refresh();
-    expect($o->version)->toBe(2)->and($o->proposal['status'])->toBe('proposed')->and($o->proposal['base']['code'])->toBe('CT-AP-NC')
+    // The approval itself is a version (compare-and-swap), so the amendment is version 3.
+    expect($o->version)->toBe(3)->and($o->proposal['status'])->toBe('proposed')->and($o->proposal['base']['code'])->toBe('CT-AP-NC')
         ->and($o->status)->toBe('protocol_suggested')
         ->and(collect($o->history)->firstWhere('event', 'requisition_amended')['previous_text'])->toBe($original)
         ->and(collect($o->history)->pluck('event'))->toContain('proposal_invalidated');
@@ -118,7 +119,8 @@ it('imports FHIR R5 ServiceRequest fixtures with their status (draft never activ
     expect($a->source)->toBe('fhir_fixture')->and($a->fhir_version)->toBe('R5')->and($a->raw_text)->toContain('Suspected herpetic encephalitis')
         ->and($a->raw_resource['code']['concept']['coding'][0]['code'])->toBe('24590-2'); // original coding preserved
     $this->post(route('orders.store'), ['mode' => 'fixture', 'fixture' => 'sr-fixture-ankle-draft'])->assertRedirect();
-    expect(ImagingOrder::latest('id')->first()->status)->toBe('suspended');
+    // draft + intent "proposal": kept for reference only, never an operational order (not even a suspended one).
+    expect(ImagingOrder::latest('id')->first()->status)->toBe('not_actionable');
     $svc = app(OrderService::class);
     expect(fn () => $svc->fromServiceRequest(['resourceType' => 'ServiceRequest', 'id' => 'x1', 'subject' => ['reference' => 'https://evil.example/Patient/1']], 'R5'))->toThrow(WorkflowException::class);
     expect(fn () => $svc->fromServiceRequest(['resourceType' => 'Observation', 'id' => 'x1'], 'R5'))->toThrow(WorkflowException::class);
@@ -227,9 +229,11 @@ it('links an order to its case, refuses a mismatched exam, and requires a radiol
     expect(implode(' ', app(ClinicalGuard::class)->progressionBlockers($case->refresh())))->toContain('changed');
 
     $this->actingAs($nurse)->post(route('orders.case-reviewed', $o), ['note' => 'x', 'version' => $o->version])->assertForbidden();
-    $this->actingAs(demoUser('demo-sp', 'radiologist'))->post(route('orders.case-reviewed', $o), ['note' => 'Reviewed: the request now states no contrast (simulated).', 'version' => $o->version])->assertSessionMissing('error');
-    expect($o->refresh()->case_review_required)->toBeFalse()
-        ->and(app(ClinicalGuard::class)->orderChangeBlocker($case->refresh()))->toBeNull();
+    // Audit finding: acknowledging the change must NOT clear an incompatible plan (order: no contrast; plan: IV contrast).
+    $this->actingAs(demoUser('demo-sp', 'radiologist'))->post(route('orders.case-reviewed', $o), ['note' => 'Reviewed (simulated).', 'version' => $o->version])
+        ->assertSessionHas('error', fn ($e) => str_contains($e, 'disagrees'));
+    expect($o->refresh()->case_review_required)->toBeTrue()
+        ->and(implode(' ', app(ClinicalGuard::class)->progressionBlockers($case->refresh())))->toContain('Contrast');
 });
 
 it('marks a decision stale when its linked order changes after the decision', function () {

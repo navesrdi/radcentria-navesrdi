@@ -20,6 +20,7 @@ use App\Models\ImagingCase;
 use App\Models\MriImplant;
 use App\Models\Protocol;
 use App\Models\User;
+use App\Support\Tx;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -80,10 +81,12 @@ class WorkflowEngine
             'acknowledge_decision' => ['label' => __('Acknowledge returned decision'), 'from' => $S(CaseState::DecisionRecorded), 'roles' => ['technologist'], 'reason' => false],
             'record_acquisition' => ['label' => __('Record acquisition (simulated)'), 'from' => $S(CaseState::ReadyForAcquisition), 'roles' => ['technologist'], 'reason' => false],
             'close_case' => ['label' => __('Close case'), 'from' => $S(CaseState::AcquisitionComplete), 'roles' => ['technologist'], 'reason' => false],
-            // Not a state change: authorized staff document their assessment of an urgent alert. Offered only while one is active.
+            // Not a state change: authorized staff document their assessment of an urgent alert. Offered only while one is
+            // active — in EVERY state, including a cancelled or closed case: cancelling the exam never resolves an urgent
+            // condition, and the alert must stay actionable (the case is not reopened by resolving it).
             'resolve_urgent_alert' => [
                 'label' => __('Resolve urgent alert after assessment'),
-                'from' => array_values(array_map(fn ($x) => $x->value, array_filter(CaseState::cases(), fn ($x) => ! $x->isTerminal()))),
+                'from' => array_values(array_map(fn ($x) => $x->value, CaseState::cases())),
                 'roles' => $policy->urgentResolverRoles(), 'reason' => true, 'onlyWhenUrgent' => true,
             ],
         ];
@@ -124,7 +127,7 @@ class WorkflowEngine
 
     public function perform(ImagingCase $case, string $action, User $user, array $input, int $expectedVersion): ImagingCase
     {
-        return DB::transaction(function () use ($case, $action, $user, $input, $expectedVersion) {
+        return Tx::run(function () use ($case, $action, $user, $input, $expectedVersion) {
             $case->refresh();
             abort_unless(CaseAccess::canView($user, $case), 403);
 

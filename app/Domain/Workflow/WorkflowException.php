@@ -9,6 +9,6 @@ class WorkflowException extends RuntimeException
 {
     public static function stale(): self
     {
-        return new self('This case changed since you opened it. The latest version has been loaded — please review and try again.', 409);
+        return new self('This case was updated by another professional. Review the latest information before continuing.', 409);
     }
 }

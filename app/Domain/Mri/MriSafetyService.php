@@ -11,7 +11,7 @@ use App\Enums\Role;
 use App\Models\ImagingCase;
 use App\Models\MriImplant;
 use App\Models\User;
-use Illuminate\Support\Facades\DB;
+use App\Support\Tx;
 
 /**
  * MRI Safety Navigator (Sprint 5). Structured, manual recording of what staff verified about each implant/device.
@@ -182,7 +182,7 @@ class MriSafetyService
 
     private function write(ImagingCase $case, User $by, int $expectedVersion, callable $fn, string $event): MriImplant
     {
-        return DB::transaction(function () use ($case, $by, $expectedVersion, $fn, $event) {
+        return Tx::run(function () use ($case, $by, $expectedVersion, $fn, $event) {
             $case->refresh();
             if ($case->version !== $expectedVersion) {
                 throw WorkflowException::stale();

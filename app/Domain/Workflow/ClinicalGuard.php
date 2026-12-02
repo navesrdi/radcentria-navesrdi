@@ -4,6 +4,7 @@ namespace App\Domain\Workflow;
 
 use App\Domain\Cases\FactCatalog;
 use App\Domain\Cases\FactService;
+use App\Domain\Orders\OrderCaseCheck;
 use App\Domain\Protocols\ExamCatalog;
 use App\Domain\Safety\UrgencyService;
 use App\Domain\Screening\ScreeningEngine;
@@ -12,6 +13,7 @@ use App\Models\ImagingCase;
 use App\Models\ImagingOrder;
 use App\Models\MriImplant;
 use App\Models\Protocol;
+use Illuminate\Support\Carbon;
 
 /**
  * Centralized, server-side clinical guard. Every permissive transition (protocol selection, decision
@@ -165,24 +167,80 @@ class ClinicalGuard
         if ($lastDecision && $lastDecision->created_at && $fact->created_at && $fact->created_at->lt($lastDecision->created_at)) {
             return __('Consent was documented before the latest protocol decision: confirm it again.');
         }
+        // A material change of the linked order (exam, side, contrast, cancellation) also makes an older consent outdated.
+        $orderChange = ImagingOrder::where('imaging_case_id', $case->id)->max('material_changed_at');
+        if ($orderChange && $fact->created_at && $fact->created_at->lt(Carbon::parse($orderChange))) {
+            return __('The linked imaging order changed after consent was documented: confirm consent again for the current plan.');
+        }
 
         return null;
     }
 
-    /** @return list<string> every reason progression toward acquisition is blocked (empty = clear). */
-    /** A linked imaging order changed in a relevant way (modality, region, laterality, contrast) and was not reviewed. */
-    public function orderChangeBlocker(ImagingCase $case): ?string
+    /**
+     * Every reason the case's linked imaging order(s) cannot support the current plan, evaluated on the current state:
+     * inactive (cancelled / suspended / not an operational order), incompatible with the case or the current protocol
+     * (patient, institution, modality, region, laterality, contrast), or changed since it was explicitly reconciled. A
+     * cancelled or suspended order stops blocking only when a newer, active, reconciled order is linked to the case.
+     *
+     * @return list<string>
+     */
+    public function orderBlockers(ImagingCase $case): array
     {
-        $o = ImagingOrder::where('imaging_case_id', $case->id)->where('case_review_required', true)->latest('id')->first();
+        $orders = ImagingOrder::where('imaging_case_id', $case->id)->orderBy('id')->get();
+        if ($orders->isEmpty()) {
+            return [];
+        }
+        $out = [];
+        foreach ($orders as $o) {
+            $inactive = in_array($o->status, OrderCaseCheck::INACTIVE, true);
+            $newer = fn ($n) => ((($n->linked_at ?? $n->created_at) <=> ($o->linked_at ?? $o->created_at)) ?: ($n->id <=> $o->id)) > 0;
+            if ($inactive && $orders->contains(fn ($n) => $newer($n)
+                && ! in_array($n->status, OrderCaseCheck::INACTIVE, true) && ! $n->driftedSinceReconciliation())) {
+                continue; // superseded by a newer active order (history kept on both)
+            }
+            foreach ($this->orderProblems($o, $case) as $p) {
+                $out[] = __('Linked order :ref: :problem', ['ref' => $o->reference, 'problem' => $p]);
+            }
+            if (! $inactive && $o->driftedSinceReconciliation()) {
+                $out[] = __('The linked imaging order :ref changed (:what): a radiologist must reconcile the order with the case plan before the case can progress.', [
+                    'ref' => $o->reference, 'what' => $o->case_review_reason ?: implode(', ', array_keys(array_diff_assoc(ImagingOrder::relevantSignature($o->fields), (array) $o->reconciled_signature))),
+                ]);
+            }
+        }
 
-        return $o ? __('The linked imaging order :ref changed (:what): a radiologist must review the change before the case can progress.', ['ref' => $o->reference, 'what' => $o->case_review_reason]) : null;
+        return array_values(array_unique($out));
     }
 
+    /**
+     * Problems of one order against the case and its CURRENT protocol. A contrast divergence is acceptable only
+     * through a radiologist's non-stale "modify protocol" decision on the current protocol, made after the order's
+     * latest material change (or after it was linked).
+     *
+     * @return list<string>
+     */
+    public function orderProblems(ImagingOrder $o, ImagingCase $case): array
+    {
+        $protocol = $case->protocol_id ? Protocol::where('id', $case->protocol_id)->where('institution_id', $case->institution_id)->first() : null;
+        $decision = $this->resolvingDecision($case);
+        $changedAt = $o->material_changed_at ?? $o->linked_at;
+        $accepted = $decision && $decision->decision === DecisionType::ModifyProtocol && $protocol && (int) $decision->protocol_id === (int) $protocol->id
+            && $changedAt && $decision->created_at?->gte($changedAt);
+
+        return OrderCaseCheck::problems($o, $case, $protocol, $accepted);
+    }
+
+    /** Backward-compatible: the first order blocker, or null. */
+    public function orderChangeBlocker(ImagingCase $case): ?string
+    {
+        return $this->orderBlockers($case)[0] ?? null;
+    }
+
+    /** @return list<string> every reason progression toward acquisition is blocked (empty = clear). */
     public function progressionBlockers(ImagingCase $case, ?array $result = null): array
     {
         return array_values(array_filter([
             $this->urgentBlocker($case),
-            $this->orderChangeBlocker($case),
+            ...$this->orderBlockers($case),
             $this->consentBlocker($case),
             ...$this->exceptionBlockers($case, $result),
             $this->protocolBlocker($case),

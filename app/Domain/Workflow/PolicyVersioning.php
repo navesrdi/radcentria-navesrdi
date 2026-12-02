@@ -6,7 +6,7 @@ use App\Domain\Audit\AuditLogger;
 use App\Models\ImagingCase;
 use App\Models\Institution;
 use App\Models\User;
-use Illuminate\Support\Facades\DB;
+use App\Support\Tx;
 
 /**
  * Explicit application of a changed institution/sandbox policy to ACTIVE cases (Sprint 5, P0 1.4).
@@ -47,7 +47,7 @@ class PolicyVersioning
     /** @return array{applied:bool, held:bool} */
     public function applyToCase(ImagingCase $case, ?User $actor): array
     {
-        return DB::transaction(function () use ($case, $actor) {
+        return Tx::run(function () use ($case, $actor) {
             $case->refresh();
             $old = WorkflowPolicy::for($case);
             $new = WorkflowPolicy::forInstitution($case->institution, $case->sandbox_key);

@@ -28,6 +28,8 @@ class OrderController extends Controller
         return Inertia::render('staff/orders', [
             'orders' => ImagingOrder::where('institution_id', $u->institution_id)
                 ->where(fn ($q) => $u->sandbox_key === null ? $q->whereNull('sandbox_key') : $q->where('sandbox_key', $u->sandbox_key))
+                // Linked orders follow the case's access policy (role + assignment).
+                ->where(fn ($q) => $q->whereNull('imaging_case_id')->orWhereIn('imaging_case_id', CaseAccess::scopeVisible(ImagingCase::query(), $u)->select('id')))
                 ->orderByDesc('id')->limit(50)->get()
                 ->map(fn ($o) => ['id' => $o->id, 'reference' => $o->reference, 'source' => $o->source, 'status' => $o->status, 'scenario' => $o->scenario,
                     'requested' => $o->proposal['requested'] ?? null, 'createdAt' => $o->created_at->toIso8601String()]),
