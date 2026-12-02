@@ -40,7 +40,7 @@ class CaseController extends Controller
         Gate::authorize('view', $case);
         abort_unless(in_array($request->user()->role, [Role::Radiologist, Role::Technologist], true), 403);
 
-        return response()->json($recommender->for($case, $request->user()));
+        return response()->json($recommender->for($case, $request->user(), $request->boolean('refresh')));
     }
 
     /** Clients send action names only; the server resolves target states. */
