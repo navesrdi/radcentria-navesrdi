@@ -411,3 +411,10 @@ html:has(.marie-launcher) {
 html:has(.rc-patient-header) {
     scroll-padding-top: calc(var(--rc-header-h, 4rem) + 0.75rem);
 }
+
+/* Phones and tablets: Marie's sheet never covers the patient header ("Need help now?" stays reachable). */
+@media (max-width: 1023.98px) {
+    .marie-panel {
+        max-height: calc(100dvh - var(--rc-header-bottom, 0px) - 0.25rem);
+    }
+}

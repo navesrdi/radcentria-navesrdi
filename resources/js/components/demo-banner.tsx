@@ -17,7 +17,7 @@ export function DemoBanner() {
             className="bg-brand-navy relative z-50 flex w-full items-center justify-center gap-2 px-3 py-1.5 text-center text-xs font-medium text-white sm:sticky sm:top-0"
         >
             <FlaskConical className="size-3.5 shrink-0 text-teal-300" aria-hidden="true" />
-            <span>{banner}</span>
+            <span className="min-w-0 break-words">{banner}</span>
         </div>
     );
 }

@@ -18,9 +18,21 @@ export default function PatientLayout({ children, headerAction }: { children: Re
     useEffect(() => {
         const el = header.current;
         if (!el || typeof ResizeObserver === 'undefined') return;
-        const ro = new ResizeObserver(() => document.documentElement.style.setProperty('--rc-header-h', `${el.offsetHeight}px`));
+        // Where the header ends on screen: Marie's phone sheet stops there, so "Need help now?" is never covered.
+        const bottom = () => document.documentElement.style.setProperty('--rc-header-bottom', `${Math.max(0, el.getBoundingClientRect().bottom)}px`);
+        const ro = new ResizeObserver(() => {
+            document.documentElement.style.setProperty('--rc-header-h', `${el.offsetHeight}px`);
+            bottom();
+        });
         ro.observe(el);
-        return () => ro.disconnect();
+        window.addEventListener('scroll', bottom, { passive: true });
+        window.addEventListener('resize', bottom);
+        bottom();
+        return () => {
+            ro.disconnect();
+            window.removeEventListener('scroll', bottom);
+            window.removeEventListener('resize', bottom);
+        };
     }, []);
     return (
         <div className="bg-background min-h-screen">
