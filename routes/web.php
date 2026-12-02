@@ -24,6 +24,11 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', LandingController::class)->name('home');
 Route::get('about', fn () => Inertia\Inertia::render('about', ['repositoryUrl' => config('radcentria.repository_url'), 'release' => Release::info()]))->name('about');
+// Team presentation (public, no login): the PDF is versioned in public/ so every deploy keeps it.
+Route::get('presentation', fn () => response()->file(public_path('RadCentria_RSNA_2026.pdf'), [
+    'Content-Type' => 'application/pdf',
+    'Content-Disposition' => 'inline; filename="RadCentria_RSNA_2026.pdf"',
+]))->name('presentation');
 Route::get('version', fn () => response()->json(Release::info())->header('Cache-Control', 'no-store'))->name('version');
 
 // UI language (cookie per browser; also saved on a real account). Never changes clinical data.
