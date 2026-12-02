@@ -49,7 +49,7 @@ class AfterSignPresenter
             'suggestedDueDate' => AfterSignService::suggestDueDate($i->due_interval, $i->reportVersion?->signed_at),
             'responsibleRole' => $i->responsible_role, 'origin' => $i->origin, 'aiStatus' => $i->ai_status,
             'status' => $i->status, 'statusLabel' => __(FollowupItem::STATUSES[$i->status] ?? $i->status),
-            'reportVersion' => $i->reportVersion?->version, 'isLatestVersion' => $latest ? $i->report_version_id === $latest->id : true,
+            'reportVersion' => $i->reportVersion?->version, 'reportVersionId' => $i->report_version_id, 'isLatestVersion' => $latest ? $i->report_version_id === $latest->id : true,
             'approvedAt' => $i->approved_at?->toIso8601String(), 'communicatedAt' => $i->communicated_at?->toIso8601String(),
             'physicianAckAt' => $i->physician_ack_at?->toIso8601String(), 'patientAckAt' => $i->patient_ack_at?->toIso8601String(),
             'resolvedAt' => $i->resolved_at?->toIso8601String(), 'resolution' => $i->resolution, 'reviewNote' => $i->review_note,

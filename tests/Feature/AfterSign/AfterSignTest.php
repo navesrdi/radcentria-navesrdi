@@ -26,7 +26,7 @@ function item(ImagingCase $case, string $kind = 'follow_up_imaging'): FollowupIt
 
 function approveItem(FollowupItem $i, array $over = [])
 {
-    return test()->actingAs(demoUser('demo-sp', 'radiologist'))->post(route('followups.transition', [$i, 'approve']), $over + [
+    return test()->actingAs(demoUser('demo-sp', 'radiologist'))->post(route('followups.transition', [$i, 'approve']), $over + reportSeen($i->imagingCase) + [
         'recipient' => 'both', 'recommendation' => 'Please arrange renal ultrasound in 3 months (synthetic).',
         'patient_message' => 'Your report recommends a follow-up kidney ultrasound in about 3 months. Your doctor will arrange it.',
         'responsible_role' => 'Referring physician', 'due_date' => now()->addMonths(3)->toDateString(),
@@ -51,10 +51,10 @@ it('versions reports append-only: preliminary → final; a signed report changes
     $rad = demoUser('demo-us', 'radiologist');
     $r1 = ReportVersion::where('imaging_case_id', $case->id)->sole();
 
-    $this->actingAs($rad)->post(route('reports.save', $case), ['body' => 'New text', 'status' => 'final'])->assertSessionHas('error', fn ($e) => str_contains($e, 'Amend'));
+    $this->actingAs($rad)->post(route('reports.save', $case), ['body' => 'New text', 'status' => 'final'] + reportSeen($case))->assertSessionHas('error', fn ($e) => str_contains($e, 'Amend'));
     expect(fn () => $r1->update(['body' => 'tampered']))->toThrow(LogicException::class);
 
-    $this->actingAs($rad)->post(route('reports.amend', $case), ['body' => SyntheticReports::CT_AP_AMENDMENT, 'reason' => 'Delayed images reviewed'])->assertSessionMissing('error');
+    $this->actingAs($rad)->post(route('reports.amend', $case), ['body' => SyntheticReports::CT_AP_AMENDMENT, 'reason' => 'Delayed images reviewed'] + reportSeen($case))->assertSessionMissing('error');
     $versions = ReportVersion::where('imaging_case_id', $case->id)->orderBy('version')->get();
     expect($versions->pluck('status')->all())->toBe(['final', 'amended'])
         ->and($versions[0]->body)->toBe(SyntheticReports::CT_AP_FOLLOWUP)
@@ -67,10 +67,10 @@ it('runs the full closed loop: approve → communicate → physician + patient a
     $rad = demoUser('demo-sp', 'radiologist');
 
     // Nothing is visible to the patient before a clinician approves and sends it.
-    $this->actingAs(demoUser('demo-sp', 'radiologist'))->post(route('followups.transition', [$i, 'communicate']))->assertSessionHas('error');
+    $this->actingAs(demoUser('demo-sp', 'radiologist'))->post(route('followups.transition', [$i, 'communicate']), reportSeen($case))->assertSessionHas('error');
     approveItem($i)->assertSessionMissing('error');
     expect($i->refresh()->status)->toBe('APPROVED')->and($i->approved_by)->toBe($rad->id);
-    $this->actingAs($rad)->post(route('followups.transition', [$i, 'communicate']))->assertSessionMissing('error');
+    $this->actingAs($rad)->post(route('followups.transition', [$i, 'communicate']), reportSeen($case))->assertSessionMissing('error');
     expect($i->refresh()->status)->toBe('COMMUNICATED');
 
     // Acknowledgment requires every included recipient; it is a distinct event from sending.
@@ -92,9 +92,9 @@ it('runs the full closed loop: approve → communicate → physician + patient a
 it('keeps AI drafts as drafts and enforces roles: only radiologists approve or send; patients only acknowledge their own', function () {
     $case = asCase();
     $i = item($case);
-    $this->actingAs(demoUser('demo-sp', 'nurse'))->post(route('followups.transition', [$i, 'approve']), ['recipient' => 'patient', 'recommendation' => 'x', 'responsible_role' => 'x'])->assertForbidden();
-    $this->actingAs(demoUser('demo-sp', 'technologist'))->post(route('reports.release', $case))->assertForbidden();
-    $this->actingAs(demoUser('demo-us', 'radiologist'))->post(route('followups.transition', [$i, 'approve']), ['recipient' => 'patient', 'recommendation' => 'x', 'responsible_role' => 'x'])->assertForbidden();
+    $this->actingAs(demoUser('demo-sp', 'nurse'))->post(route('followups.transition', [$i, 'approve']), ['recipient' => 'patient', 'recommendation' => 'x', 'responsible_role' => 'x'] + reportSeen($case))->assertForbidden();
+    $this->actingAs(demoUser('demo-sp', 'technologist'))->post(route('reports.release', $case), reportSeen($case))->assertForbidden();
+    $this->actingAs(demoUser('demo-us', 'radiologist'))->post(route('followups.transition', [$i, 'approve']), ['recipient' => 'patient', 'recommendation' => 'x', 'responsible_role' => 'x'] + reportSeen($case))->assertForbidden();
     $this->actingAs(demoUser('demo-sp', 'patient'))->post(route('followups.transition', [$i, 'acknowledge-patient']))->assertForbidden(); // not their case
     approveItem($i, ['responsible_role' => ''])->assertSessionHasErrors('responsible_role');
     expect($i->refresh()->status)->toBe('AWAITING_REVIEW');
@@ -106,13 +106,14 @@ it('supersedes unsent items and flags communicated ones when the report is amend
     $unsent = item($case, 'clinical_evaluation');
     $rad = demoUser('demo-sp', 'radiologist');
     approveItem($sent);
-    $this->actingAs($rad)->post(route('followups.transition', [$sent, 'communicate']));
+    $this->actingAs($rad)->post(route('followups.transition', [$sent, 'communicate']), reportSeen($case));
     approveItem($unsent, ['recipient' => 'referring_physician', 'patient_message' => null]);
 
-    $this->actingAs($rad)->post(route('reports.amend', $case), ['body' => SyntheticReports::CT_AP_AMENDMENT, 'reason' => 'Lesion is a simple cyst'])->assertSessionMissing('error');
+    $seenV1 = reportSeen($case);
+    $this->actingAs($rad)->post(route('reports.amend', $case), ['body' => SyntheticReports::CT_AP_AMENDMENT, 'reason' => 'Lesion is a simple cyst'] + $seenV1)->assertSessionMissing('error');
 
     expect($unsent->refresh()->status)->toBe('SUPERSEDED');
-    $this->actingAs($rad)->post(route('followups.transition', [$unsent, 'communicate']))->assertSessionHas('error');
+    $this->actingAs($rad)->post(route('followups.transition', [$unsent, 'communicate']), $seenV1)->assertSessionHas('error');
     // The communicated item is not silently rewritten: same text, flagged for review.
     expect($sent->refresh()->status)->toBe('COMMUNICATED')->and($sent->amendment_flag)->toBeTrue()
         ->and($sent->recommendation)->toContain('renal ultrasound');
@@ -169,7 +170,7 @@ it('releases the report text to the patient only after a clinician releases it',
     $patientUser = demoUser('demo-sp', 'patient');
     $case->patient->update(['user_id' => $patientUser->id]);
     $this->actingAs($patientUser)->get(route('patient.case', $case))->assertInertia(fn ($p) => $p->where('aftersign.reportStatus', 'signed_not_released')->where('aftersign.report', null)->where('aftersign.nextSteps', []));
-    $this->actingAs(demoUser('demo-sp', 'radiologist'))->post(route('reports.release', $case))->assertSessionMissing('error');
+    $this->actingAs(demoUser('demo-sp', 'radiologist'))->post(route('reports.release', $case), reportSeen($case))->assertSessionMissing('error');
     $this->actingAs($patientUser)->get(route('patient.case', $case))->assertInertia(fn ($p) => $p->where('aftersign.reportStatus', 'available')->where('aftersign.report.version', 1));
 });
 
@@ -182,7 +183,7 @@ it('isolates AfterSign across sandboxes and institutions (dashboard and actions)
     $props = $this->actingAs($sandboxRad)->get(route('aftersign'))->viewData('page')['props'];
     expect($props['awaitingApproval'])->toBe([]);
     approveItem(item($case)); // by the fixed radiologist: fine
-    $this->actingAs($sandboxRad)->post(route('followups.transition', [item($case), 'communicate']))->assertForbidden();
+    $this->actingAs($sandboxRad)->post(route('followups.transition', [item($case), 'communicate']), reportSeen($case))->assertForbidden();
 
     $fixed = $this->actingAs(demoUser('demo-sp', 'radiologist'))->get(route('aftersign'))->viewData('page')['props'];
     expect(collect($fixed['readyToSend'])->pluck('caseId')->all())->toBe([$case->id]);
