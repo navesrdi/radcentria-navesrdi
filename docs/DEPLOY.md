@@ -9,25 +9,49 @@ One new **additive** migration (no edits to deployed ones), no new `.env` variab
   `reconciled_by`, `linked_at`, `material_changed_at`, `fhir_intent`. Existing links are backfilled as reconciled at link time
   (unless a review was pending).
 
-**The deploy and rollback scripts changed in this release.** Their SQLite checks are now standalone (PHP + PDO only), so
-they work with any release, including ones older than `db:verify`. Use the NEW scripts for this deploy:
+**The deploy and rollback scripts changed in this release.** Their SQLite checks are standalone (PHP + PDO only), so
+they work with any release, including ones older than `db:verify`. **`deploy.sh` now deploys one exact, audited
+commit**: it takes the full 40-character SHA as its argument and never deploys "whatever `origin/main` points at
+now". Replace `<SHA>` below with the full SHA the team approved (`git rev-parse <short-sha>` on the PC gives it).
 
-1. On the server (read-only): `cd ~/radcentria.navesrdi.com && git fetch origin && git show origin/main:scripts/deploy.sh > /tmp/rc-deploy.sh && git show origin/main:scripts/rollback.sh > /tmp/rc-rollback.sh`
-2. Deploy: `RC_APP_DIR=~/radcentria.navesrdi.com bash /tmp/rc-deploy.sh`
-   (a script outside the project needs `RC_APP_DIR`; without it the root check refuses to run — the earlier /tmp
-   instruction computed the wrong root). Maintenance mode → consistent `VACUUM INTO` snapshot (WAL included) with
-   integrity + foreign-key checks → code → migrations → integrity, SHA and asset checks → `release.json` → up.
-3. From the PC: `bash scripts/smoke.sh https://radcentria.navesrdi.com <final-sha>` — expect all PASS.
+1. On the server, fetch and copy the scripts **of that commit** outside the project (read-only for the site):
+   `cd ~/radcentria.navesrdi.com && git fetch origin && git show <SHA>:scripts/deploy.sh > /tmp/rc-deploy.sh && git show <SHA>:scripts/rollback.sh > /tmp/rc-rollback.sh`
+2. Deploy: `RC_APP_DIR=~/radcentria.navesrdi.com bash /tmp/rc-deploy.sh <SHA>`
+   - Before maintenance mode, backup or migration it refuses (exit ≠ 0, nothing changed) when the SHA is missing,
+     short or a branch name, unknown on origin, not contained in `origin/main` (`BRANCH=<name>` changes the branch
+     that is fetched and checked; `ALLOW_UNMERGED=1` overrides deliberately), or when the script that runs differs
+     from `<SHA>:scripts/deploy.sh` (`RC_SCRIPT_MISMATCH_OK=1` overrides deliberately).
+   - Then: maintenance mode → consistent `VACUUM INTO` snapshot (WAL included) with integrity + foreign-key checks →
+     `git reset --hard <SHA>` (exactly that commit, even if `origin/main` has moved on) → composer → migrations →
+     integrity and asset checks → `release.json` → up. HEAD is re-checked against `<SHA>` after checkout, after
+     composer, after the migrations and before `release.json`, which must name exactly `<SHA>`.
+   - A script outside the project needs `RC_APP_DIR`; without it the root check refuses to run.
+3. From the PC: `bash scripts/smoke.sh https://radcentria.navesrdi.com <SHA>` — expect all PASS.
 4. `php artisan demo:reset` only before judging, never during.
-5. Rollback (code + data): `RC_APP_DIR=~/radcentria.navesrdi.com bash /tmp/rc-rollback.sh storage/app/backups/<stamp>-<sha>.sqlite 93d5548`
-   — before restoring it saves the CURRENT database with a consistent snapshot (`<db>.before-rollback-<stamp>`, WAL
-   data included), restores code + snapshot, verifies integrity, assets and SHA. From the next deploy on,
-   `bash scripts/deploy.sh` / `bash scripts/rollback.sh …` are enough.
+5. Rollback (code + data), with the snapshot this deploy took (named `<stamp>-<first 12 chars of the previous
+   release>.sqlite`) and the **full** SHA of the previous release:
+   `RC_APP_DIR=~/radcentria.navesrdi.com bash /tmp/rc-rollback.sh storage/app/backups/<stamp>-93d5548xxxxx.sqlite <full-previous-sha>`
+   (a failed deploy prints this exact command with the real file name and SHA; `storage/app/release.json` →
+   `previous` and `backup` hold them too).
+   - It refuses before touching the site when the target SHA is not 40 characters, when the snapshot name does not
+     start with that release (`FORCE_SNAPSHOT_MISMATCH=1` overrides deliberately), or when the snapshot fails its
+     integrity check.
+   - It stops writes first: if `php artisan down` fails, it exits 1 and restores nothing. Then it saves the CURRENT
+     database with a consistent snapshot (`<db>.before-rollback-<stamp>`, WAL data included), restores code +
+     snapshot, and verifies integrity, assets and SHA.
 
-Rehearsed locally on a disposable clone (`bash scripts/deploy-drill.sh`, 23/23 PASS): bootstrap deploy from Sprint 4
-(`72243f6`) to HEAD, a failing migration that leaves maintenance on, recovery with rollback (data identical to the
-snapshot), and a rollback to Sprint 4 (no `db:verify` in it) with data present only in the WAL after a crashed writer.
-Nothing was run on the server.
+From the next deploy on: `bash ~/radcentria.navesrdi.com/scripts/deploy.sh <SHA>` works in place only while the script
+in the project equals `<SHA>:scripts/deploy.sh`; when a release changes `scripts/deploy.sh`, use the bootstrap in steps
+1–2 again (the script refuses otherwise).
+
+Rehearsed locally on a disposable clone (`TMPDIR=<scratch> bash scripts/deploy-drill.sh`, 40/40 PASS): refusals
+before any change (no SHA, short SHA, branch name, unknown SHA, SHA not in `origin/main`, script that differs from the
+commit); a bootstrap deploy from Sprint 4 (`72243f6`) of commit X while `origin/main` was already at a later commit
+and advanced again during the deploy (deployed HEAD and `release.json` = X); rollback refusals (`artisan down` failing
+→ exit 1 with nothing restored, snapshot of another release, short SHA, snapshot without a SHA in its name); a failing
+migration that leaves maintenance on, then recovery with rollback (data identical to the snapshot); and a rollback to
+Sprint 4 (no `db:verify` in it) with data present only in the WAL after a crashed writer. Nothing was run on the
+server.
 
 Behavior changes to know: a linked order that is cancelled, suspended, not an operational FHIR order, or that
 disagrees with the case plan (patient, modality, region, laterality, contrast) now blocks the safety check, the
@@ -113,12 +137,15 @@ If `git checkout` complains about "untracked working tree files" (e.g. a default
 Schema changes always come as **new** migration files, so `deploy.sh` applies them by itself. If a deploy ever needs an extra step, it is listed in the change log at the bottom.
 
 ```
-bash ~/radcentria.navesrdi.com/scripts/deploy.sh
+bash ~/radcentria.navesrdi.com/scripts/deploy.sh <full-40-char-sha>
 ```
 
-Pulls `origin/main`, runs `composer install --no-dev`, migrates, and rebuilds caches. Never touches `.env` or the database.
+Deploys exactly that audited commit (it must be contained in `origin/main`), never the moving tip of the branch: snapshot,
+`composer install --no-dev`, migrations, checks, caches. Never touches `.env`; the database is only snapshotted,
+migrated and verified. If the release changes `scripts/deploy.sh`, the in-place script refuses to run: use the
+bootstrap in §0 (`git show <sha>:scripts/deploy.sh > /tmp/rc-deploy.sh && RC_APP_DIR=… bash /tmp/rc-deploy.sh <sha>`).
 
-**After editing `.env`, always run `deploy.sh` again** — config is cached, so changes are not picked up until then.
+**After editing `.env`, always run `deploy.sh <current-sha>` again** — config is cached, so changes are not picked up until then.
 
 ## 3. `.env` on the server
 
