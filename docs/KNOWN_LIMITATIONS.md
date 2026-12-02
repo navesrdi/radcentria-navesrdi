@@ -16,6 +16,10 @@ DRAFT or planned.
 4. **Live AI was exercised on a smoke-level battery only** (23 Marie cases + 8 AfterSign reports, synthetic, ≈ US$ 0.80;
    [MARIE_EVAL.md](MARIE_EVAL.md)). Deterministic checks, not a validation. Live latency varied up to 23 s; a slow API step
    falls back to the labeled offline mode.
+4b. **Marie's protocol recommendation is decision support only.** It chooses among the institution's approved demo
+    protocols compatible with the case (today CT; MR, US and XR bases are DRAFT and never recommended), is validated on the
+    server and falls back to a labeled deterministic suggestion. The protocol catalog is synthetic and its clinical content
+    is DRAFT; the radiologist always decides.
 5. **Facility guidance is synthetic** and configured through institution settings; there is no admin form for it yet.
 
 6b. **Staff screens** received targeted fixes (guide space, readiness wording, next action after an urgent alert), not

@@ -2,11 +2,21 @@
 
 **Project:** RadCentria (working product name, configurable) · **Team:** Brazilian Wave · RSNA 2026 Vibe Coding Hackathon
 **Positioning:** Intelligence at the center of imaging care. **Tagline:** One patient. One journey. One connected care team.
-**Principles:** Patient-centered. Radiologist-led. AI-powered.
+**Principles:** Patient-centered. Radiologist-led. AI-assisted.
 **Demo host:** https://radcentria.navesrdi.com
 **Build window:** Mon Nov 30, 2026 09:00 CT (12:00 BRT) → Wed Dec 2, 2026 12:00 CT (15:00 BRT) — 51 hours.
 **Status:** Kickoff done. **GO authorized** (Mon Nov 30, ~16:15 BRT, ~4 h behind the original plan; timeline in §16 is already replanned). C0 server check complete (§3).
 **Data restriction:** Synthetic or event-approved de-identified data only. No real patient data. Research/demo prototype, not a clinical product.
+
+> **Update 2026-12-02 — single clinical workflow (D83).** RadCentria now has ONE clinical model: patient-centered,
+> radiologist-led, AI-assisted, demonstrated at one fictitious institution (RadCentria Medical Center, synthetic data):
+> medical order → patient preparation and pre-screening → nursing verification → Marie AI protocol recommendation →
+> radiologist review and authorization → technologist safety verification and acquisition → radiology reporting →
+> AfterSign. Acquisition requires a valid radiologist authorization and satisfied safety requirements; material changes
+> return the case to the radiologist. This brief is the original kickoff plan: passages below that describe two
+> institutional workflow presets (standing protocol / physician-first, country-style examples), technologist protocol
+> selection or switching institutions in the demo (§1, §2, §5, §6, §7, §12–§14, §16, §18, §19) are **historical** and kept as
+> a record. The current product is described in the [README](../README.md). The team is now Team RadCentria — Brazil (USP-RP).
 
 **What changed from v1:** the stack is locked to what the existing hosting can run (Laravel + Inertia/React + SQLite on HostGator shared hosting); P0 is trimmed to the hero journey; the schedule is in BRT/CT; human input is limited to fixed checkpoints (§15); a judge-facing demo mode is added (§13). Clinical-safety principles are unchanged.
 
@@ -32,17 +42,17 @@ It is **not four chatbots**: one case, four coordinated perspectives, one workfl
 - Nurses validate, correct and supplement facts with provenance; original patient answers are never erased.
 - Technologists retrieve approved institutional protocols, ask technical questions, and escalate **exceptions**, not routine questions.
 - Radiologists see the context, conflicting/missing facts, the agent's concise rationale and the exact sources, and record a decision that returns to the team.
-- Institutions configure who assigns protocols (US-style physician-first vs Brazil-style standing protocol).
+- *(Historical — before the 2026-12-02 unification into a single radiologist-led workflow; see D83.)* Institutions configure who assigns protocols (US-style physician-first vs Brazil-style standing protocol).
 - Every important change is traceable. Deterministic rules are separate from the LLM. The AI can abstain.
 
-**Hero demo outcome:** a synthetic patient reports a prior contrast reaction → the nurse preserves and confirms the history → the technologist hits an exception → the agent drafts a contextual escalation with valid sources → the radiologist records a simulated decision → it returns to the technologist and the step closes. The same scenario is then shown under the physician-first preset.
+**Hero demo outcome:** a synthetic patient reports a prior contrast reaction → the nurse preserves and confirms the history → the technologist hits an exception → the agent drafts a contextual escalation with valid sources → the radiologist records a simulated decision → it returns to the technologist and the step closes. The same scenario is then shown under the physician-first preset. *(Historical — before the 2026-12-02 unification into a single radiologist-led workflow; see D83.)*
 
 ## 2. Winning strategy
 
 | Criterion | What the judges must see |
 |---|---|
 | Relevance to medical imaging | CT iodinated-contrast screening, protocol assignment and technologist→radiologist escalation, a core daily radiology workflow, grounded in the ACR Manual on Contrast Media |
-| Applicability | Runs on standard PHP hosting that any hospital IT team already operates (no GPU, no Kubernetes); workflow presets adapt to different countries; FHIR integration |
+| Applicability | Runs on standard PHP hosting that any hospital IT team already operates (no GPU, no Kubernetes); workflow presets adapt to different countries (historical — before the 2026-12-02 unification into a single radiologist-led workflow; see D83); FHIR integration |
 | Originality | One shared case across four roles; Imaging Passport QR; patient journey tracker; institution-configurable routing; an AI that shows its tool steps and sources and abstains when unsupported |
 | Execution & integration | A live HTTPS URL usable in one click with no sign-up; real Claude tool calls; a real SIIM FHIR read; passing tests; a clear README |
 
@@ -113,13 +123,16 @@ AfterSign, OpenEvidence, DICOMweb/viewer, workflow designer, equipment managemen
 |---|---|---|
 | Patient | Own cases only: answer intake, chat about the exam, view approved prep and status, generate/revoke the QR | See staff notes, internal rules, other patients, decision UI; receive autonomous clearance |
 | Nurse | Assigned cases: validate patient-reported items, record corrections/vitals/labs with source, request clarification, route onward | Approve protocols (unless the institution permission says so); erase original values |
-| Technologist | Verified data for the case, approved protocols, select a standing protocol where the preset allows, technical questions, flag exceptions, receive decisions, record simulated acquisition | Order medication/contrast, diagnose, approve outside policy, view unrelated records |
+| Technologist | Verified data for the case, approved protocols, select a standing protocol where the preset allows (historical — before the 2026-12-02 unification into a single radiologist-led workflow; see D83), technical questions, flag exceptions, receive decisions, record simulated acquisition | Order medication/contrast, diagnose, approve outside policy, view unrelated records |
 | Radiologist | Assigned clinical context, sources and uncertainty; approve / request info / change protocol / decline within policy, with rationale | Delegate signing to the agent |
 | Admin | Own institution: users, preset and toggles, protocol/source status, audit, demo reset | Unrestricted clinical record access; overriding safety gates |
 
 Demo role entry must create a real server-side session. Never implement permissions by hiding buttons.
 
 ## 7. Workflow engine
+
+> Historical (before the 2026-12-02 unification into a single radiologist-led workflow; see D83). The two presets below
+> were the original plan and are no longer presented in the product.
 
 **Presets (examples, not legal rules):**
 - **Standing-protocol (Brazil-style)** — "Demo Hospital São Paulo": intake → nursing validation → technologist selects a pre-approved protocol within scope → exceptions escalated to the radiologist → decision returned → acquisition.
@@ -193,7 +206,7 @@ Pest feature tests, run before every push (use `Http::fake` for Claude and SIIM)
 - **B** Routine intake with no flags → SCREENING_COMPLETE only; protocol still follows the preset.
 - **C** Missing/stale labs or ambiguous renal history → INFORMATION_REQUIRED.
 - **D** New safety fact after a decision → decision stale, case on HOLD.
-- **E** Same inputs under both presets → correct next role; mandatory gates intact.
+- **E** Same inputs under both presets → correct next role; mandatory gates intact. *(Historical — before the 2026-12-02 unification into a single radiologist-led workflow; see D83.)*
 - **F/L** Cross-patient, cross-tenant and guessed-ID access, and attempts to bypass the doctor → denied server-side without leaking details.
 - **G** Expired/revoked/invalid QR, or QR without a staff session → denied; manual fallback works for the authorized role.
 - **H** SIIM unavailable or 429 → offline state; demo still runs.
@@ -253,7 +266,7 @@ Opening: "This year's RSNA theme is At the Center of Care. What if the entire im
 2. Nurse scans it on an authenticated workstation, confirms and supplements missing data.
 3. Technologist opens the case, asks a protocol question, sees unknowns and source links; the agent drafts a structured escalation.
 4. Radiologist reviews the worklist, the exact evidence and context, and records a simulated decision — the AI does not decide.
-5. Technologist sees the returned decision and timeline. Switch to the physician-first institution with the same scenario.
+5. Technologist sees the returned decision and timeline. Switch to the physician-first institution with the same scenario. *(Historical — before the 2026-12-02 unification into a single radiologist-led workflow; see D83.)*
 6. Show the live FHIR read with source marking (or the clearly labeled offline mode).
 7. Close: "One patient. One journey. One connected care team." Mention that it runs on standard PHP hosting and combines three of the organizers' suggested ideas.
 
@@ -261,7 +274,7 @@ Opening: "This year's RSNA theme is At the Center of Care. What if the entire im
 
 ## 19. Definition of done
 
-A fresh visitor can go from patient intake → staff verification → escalation → documented radiologist decision → back to the technologist on the live HTTPS URL. Both presets run on the same architecture. QR works with authentication and expiry. Real AI calls or a clearly labeled offline mode work. Sources are valid and linked; unsupported questions get abstention. The clinical rule set is team-approved and tested, with human gates enforced on the server. The UI is polished, accessible and responsive. SIIM integration is live or honestly disclosed. Code, tests, README and limitations are in the repo.
+A fresh visitor can go from patient intake → staff verification → escalation → documented radiologist decision → back to the technologist on the live HTTPS URL. Both presets run on the same architecture *(Historical — before the 2026-12-02 unification into a single radiologist-led workflow; see D83.)*. QR works with authentication and expiry. Real AI calls or a clearly labeled offline mode work. Sources are valid and linked; unsupported questions get abstention. The clinical rule set is team-approved and tested, with human gates enforced on the server. The UI is polished, accessible and responsive. SIIM integration is live or honestly disclosed. Code, tests, README and limitations are in the repo.
 
 ## 20. First instructions for the agent (GO already given)
 

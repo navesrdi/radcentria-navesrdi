@@ -1,3 +1,8 @@
+> **Historical sprint log.** Everything in this file records work done before the 2026-12-02 unification into a single
+> radiologist-led workflow ([DECISIONS.md](DECISIONS.md) D83). Mentions of workflow presets, the two country-style demo
+> institutions, standing-protocol or physician-first routing, and "both presets" test runs are historical and are not
+> a description of the current product (see the [README](../README.md)).
+
 # Final release candidate (2026-12-02)
 
 Trigger: independent audit of `93d5548` (16/20, NO GO) + team UX review + live-AI authorization. Rules: no deploy, no
