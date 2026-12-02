@@ -5,6 +5,10 @@ namespace App\Http\Controllers\Demo;
 use App\Domain\Audit\AuditLogger;
 use App\Domain\Demo\Sandbox;
 use App\Domain\Demo\ScenarioFactory;
+use App\Domain\Orders\OrderScenarios;
+use App\Domain\Orders\OrderService;
+use App\Domain\Safety\UrgencyService;
+use App\Domain\Workflow\WorkflowException;
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Models\ImagingCase;
@@ -28,8 +32,12 @@ class SandboxController extends Controller
     public function store(Request $request, ScenarioFactory $factory): RedirectResponse
     {
         abort_unless(config('radcentria.demo_mode'), 404);
-        $data = $request->validate(['institution_id' => ['required', 'integer', 'exists:institutions,id'], 'scenario' => ['nullable', 'in:ct,mri']]);
-        $mri = ($data['scenario'] ?? 'ct') === 'mri';
+        // Judge scenarios (all synthetic, all in a private sandbox): contrast safety (default), a routine journey, MRI
+        // safety, an urgent handoff (patient already pressed "I have symptoms now"), Protocol Intelligence (an MRI order
+        // linked to the case) and AfterSign (a closed case with a signed synthetic report).
+        $data = $request->validate(['institution_id' => ['required', 'integer', 'exists:institutions,id'], 'scenario' => ['nullable', 'in:ct,mri,routine,urgent,protocol,aftersign']]);
+        $scenario = $data['scenario'] ?? 'ct';
+        $mri = in_array($scenario, ['mri', 'protocol'], true);
 
         if (ImagingCase::where('is_sandbox', true)->whereNull('quarantined_at')->count() >= self::MAX_SANDBOX_CASES) {
             return back()->with('error', __('Sandbox limit reached. Please use the shared demo identities, or ask the team to restore the demo.'));
@@ -38,7 +46,7 @@ class SandboxController extends Controller
         $institution = Institution::findOrFail($data['institution_id']);
         $key = Str::random(40);
 
-        [$patientUser, $case] = DB::transaction(function () use ($institution, $key, $factory, $mri) {
+        [$patientUser, $case, $order, $rad] = DB::transaction(function () use ($institution, $key, $factory, $mri, $scenario) {
             $n = strtoupper(Str::random(4));
             $female = random_int(0, 1) === 1;
 
@@ -50,23 +58,59 @@ class SandboxController extends Controller
             }
 
             $patient = $factory->createPatient($institution, $patientUser->name, now()->subYears($female ? 56 : 64)->subDays(random_int(1, 300))->toDateString(), $female ? 'F' : 'M', $patientUser);
+            $label = match ($scenario) {
+                'mri' => 'sandbox_mri', 'routine' => 'sandbox_routine', 'urgent' => 'sandbox_urgent', 'protocol' => 'sandbox_protocol', 'aftersign' => 'sandbox_aftersign', default => 'sandbox',
+            };
             $case = $mri
-                ? $factory->createCase($institution, $patient, 'sandbox_mri', sandbox: true, exam: 'MR-BRAIN-NC', sandboxKey: $key)
-                : $factory->createCase($institution, $patient, 'sandbox', sandbox: true, sandboxKey: $key);
+                ? $factory->createCase($institution, $patient, $label, sandbox: true, exam: 'MR-BRAIN-NC', sandboxKey: $key)
+                : $factory->createCase($institution, $patient, $label, sandbox: true, sandboxKey: $key);
             AuditLogger::record('demo.sandbox_created', $patientUser, $case);
+            $nurse = User::where('sandbox_key', $key)->where('role', 'nurse')->first();
+            $rad = User::where('sandbox_key', $key)->where('role', 'radiologist')->first();
 
-            return [$patientUser, $case];
+            // Every sandbox journey starts at "Exam requested": a synthetic requisition, interpreted and linked to the case.
+            $orders = app(OrderService::class);
+            $text = $scenario === 'protocol'
+                ? OrderScenarios::ALL['A']['text']
+                : $case->exam_name.'. '.trim(str_replace('Synthetic indication:', 'Indication:', (string) $case->clinical_indication)).' Requested by: Dr. Synthetic Requester (simulated).';
+            $order = $orders->create($institution, $key, $nurse, $scenario === 'protocol' ? 'scenario' : 'text', $text, scenario: $scenario === 'protocol' ? 'A' : null);
+            try {
+                $orders->link($order, $nurse, $case, $order->version);
+            } catch (WorkflowException) {
+                // Not linkable (fields not documented): the order stays visible on its own page, never forced onto the case.
+            }
+
+            if ($scenario === 'urgent') {
+                $case = $factory->submitIntake($case, ScenarioFactory::routineAnswers($patient->sex));
+                app(UrgencyService::class)->raise($case, $patientUser, 'patient_button');
+            }
+            if ($scenario === 'aftersign') {
+                $case = $factory->seedAfterSignExample($case);
+            }
+
+            return [$patientUser, $case, $order, $rad];
         });
 
         if (Auth::check()) {
             Auth::guard('web')->logout();
             $request->session()->invalidate();
         }
-        Auth::login($patientUser);
+        // Protocol Intelligence and AfterSign start with the radiologist; every other scenario starts with the patient.
+        $startsWithRadiologist = in_array($scenario, ['protocol', 'aftersign'], true) && $rad;
+        Auth::login($startsWithRadiologist ? $rad : $patientUser);
         $request->session()->regenerate();
         Sandbox::restore($request, ['sandbox_key' => $key, 'sandbox_case_id' => $case->id, 'sandbox_institution_id' => $institution->id]);
 
-        return redirect()->route('patient.case', $case)->with('success', __('Fresh sandbox case created. You are the synthetic patient; your private care team is on the home page and in the guide.'));
+        if ($scenario === 'protocol') {
+            return redirect()->route('orders.show', $order)->with('success', __('Protocol Intelligence scenario: you are the radiologist of your private sandbox. Review the extracted fields and the proposal.'));
+        }
+        if ($scenario === 'aftersign') {
+            return redirect()->route('cases.show', $case)->with('success', __('AfterSign scenario: the synthetic report is signed. Review the drafted recommendation, approve and send it.'));
+        }
+
+        return redirect()->route('patient.case', $case)->with('success', $scenario === 'urgent'
+            ? __('Urgent handoff scenario: as the patient you already pressed "I have symptoms now". Open the Judge Guide to continue as the nurse.')
+            : __('Fresh sandbox case created. You are the synthetic patient; your private care team is on the home page and in the guide.'));
     }
 
     private function identity(Institution $institution, string $key, Role $role, string $name, ?string $title): User

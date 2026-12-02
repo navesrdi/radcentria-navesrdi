@@ -16,6 +16,7 @@ interface GuideStep {
 }
 
 interface Guide {
+    alert?: (GuideStep & { title: string; detail: string }) | null;
     institution: { id: number; name: string; presetLabel: string };
     otherInstitution: { id: number; name: string; presetLabel: string } | null;
     caseId: number | null;
@@ -133,6 +134,25 @@ export function DemoGuide() {
                         {t('Something went wrong? Go to my current view')}
                     </a>
                 </p>
+                {guide.alert && (
+                    <div
+                        role="status"
+                        className="mt-2 rounded-md border-2 border-red-600 bg-red-50 p-2 text-xs text-red-950 dark:bg-red-950 dark:text-red-50"
+                    >
+                        <p className="font-semibold">{guide.alert.title}</p>
+                        <p className="mt-0.5">{guide.alert.detail}</p>
+                        {guide.alert.userId && (
+                            <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => go({ ...guide.alert!, key: 'alert', path: null })}
+                                className="mt-1.5 rounded-md bg-red-700 px-2.5 py-1 font-semibold text-white hover:bg-red-800 disabled:opacity-60"
+                            >
+                                {t('Open as :role', { role: guide.alert.roleLabel ?? '' })}
+                            </button>
+                        )}
+                    </div>
+                )}
                 <ol className="mt-2 space-y-2">
                     {guide.steps.map((s, i) => {
                         const isCurrent = guide.current === i;

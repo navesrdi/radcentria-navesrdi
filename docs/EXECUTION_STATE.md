@@ -14,7 +14,7 @@ Rules in force: no production deploy, no `demo:reset` on production, no destruct
 | 2 | §4 Order interpretation robustness (negation, history, separate sentences, contrast absence) | P0 | ✅ done |
 | 3 | §5/§7 Protocol integrity + order ↔ case link (relevant change → stale decision + radiologist review) | P0 | ✅ done |
 | 4 | §10 Marie three-level presentation (conversation / grounding / audit) | P1 | ✅ done |
-| 5 | §22 Judge experience: scenarios, guide states incl. urgent, role transitions | P1 | pending |
+| 5 | §22 Judge experience: scenarios, guide states incl. urgent, role transitions | P1 | ✅ done |
 | 6 | §11 CareLoop patient view, §13 My Questions, §16 .ics, §15 facility navigation | P1/P2 | pending |
 | 7 | §26 i18n residuals (Marie steps, risk factors), §25 a11y re-run | P2 | pending |
 | 8 | §34 competitiveness report, §35 demo scripts, final report | — | pending |
@@ -63,10 +63,18 @@ Rules in force: no production deploy, no `demo:reset` on production, no destruct
   ("Evaluated rule set" no longer concatenates the rule id). Patient subtitle "Your AI Imaging Assistant".
 - Tests: `scripts/marie-check.mjs` (EN + pt-BR, asserts no model id / run id / rule codes / tool labels by default).
 
+### Block 5 — Judge experience (§22)
+- Six focused scenarios on the landing (routine, contrast safety, MRI safety, Protocol Intelligence, urgent handoff,
+  AfterSign) for either workflow example; all private sandboxes. Every sandbox journey now starts at "Exam requested":
+  a synthetic requisition interpreted and linked to the case. Urgent scenario: submitted case + open patient alert.
+  Protocol: sandbox radiologist on a linked MRI order (scenario A). AfterSign: closed case, signed synthetic report,
+  drafted items awaiting review. Judge Guide shows an urgent-alert banner that says who acts under the institution's
+  policy. Technologist step text updated for the Marie redesign.
+- Tests: `JudgeScenariosTest` (5); urgent-check, role-switch-check, E2E, marie-check PASS.
+
 ## Next exact step
-Block 5: judge experience (§22): guide awareness of urgent alerts (step text when an alert is open), scenario picker
-(routine / contrast / MRI / protocol intelligence / urgent / AfterSign) on the landing judge section, sandbox creates a
-linked order so the journey starts at "Exam requested".
+Block 6: patient CareLoop (§11) with the order as first stage, My Questions (§13), calendar .ics (§16), facility
+navigation (§15, institution-configured, synthetic) — keep scope small and real.
 
 ## External dependencies / blockers
 - Live AI smoke: needs explicit authorization for paid calls (not given in this sprint brief) → mocks only.

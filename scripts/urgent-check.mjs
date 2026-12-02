@@ -95,7 +95,7 @@ for (const key of which === 'both' ? ['sp', 'us'] : [which]) {
 
         // Nurse via the judge guide (one device).
         await page.getByRole('button', { name: /Judge guide/ }).click();
-        await Promise.all([page.waitForURL(/\/passport\/scan/), page.getByRole('button', { name: /Open as Nurse/ }).click()]);
+        await Promise.all([page.waitForURL(/\/passport\/scan/), page.getByRole('button', { name: /Open as Nurse/ }).last().click()]);
         await page.getByRole('button', { name: /Minimize guide/ }).click();
         await Promise.all([
             page.waitForURL(new RegExp(`/cases/${caseId}$`)),

@@ -196,7 +196,22 @@ export default function Welcome() {
     const { demoMode, institutions, sandbox, repositoryUrl, release } = usePage<WelcomeProps>().props;
     const [entering, setEntering] = useState<number | null>(null);
 
-    const startSandbox = (institutionId: number, scenario: 'ct' | 'mri' = 'ct') => {
+    type Scenario = 'ct' | 'mri' | 'routine' | 'urgent' | 'protocol' | 'aftersign';
+    const sortedInstitutions = [...institutions].sort(
+        (a, b) => (a.preset === 'physician_first' ? -1 : 1) - (b.preset === 'physician_first' ? -1 : 1),
+    );
+    const [judgeInst, setJudgeInst] = useState<number | null>(sortedInstitutions[0]?.id ?? null);
+    const [judgeScenario, setJudgeScenario] = useState<Scenario | null>(null);
+    const SCENARIOS: { key: Scenario; title: string; detail: string }[] = [
+        { key: 'routine', title: 'Routine imaging journey', detail: 'The whole journey without exceptions.' },
+        { key: 'ct', title: 'Contrast safety', detail: 'A prior reaction: clinical review before contrast.' },
+        { key: 'mri', title: 'MRI safety', detail: 'An implant the patient cannot identify: human verification.' },
+        { key: 'protocol', title: 'Protocol Intelligence', detail: 'An order interpreted in context, with a protocol proposal.' },
+        { key: 'urgent', title: 'Urgent handoff', detail: 'Symptoms reported now: acknowledge, assess, resolve.' },
+        { key: 'aftersign', title: 'AfterSign', detail: 'After the signed report: recommendation, communication, follow-up.' },
+    ];
+    const startSandbox = (institutionId: number, scenario: Scenario = 'ct') => {
+        setJudgeScenario(scenario);
         setEntering(scenario === 'mri' ? -institutionId - 100000 : -institutionId);
         switchDemoRole(route('demo.sandbox'), { institution_id: institutionId, scenario }, () => setEntering(null));
     };
@@ -330,6 +345,46 @@ export default function Welcome() {
                                     {t('Explore on your own')}
                                 </a>
                             </div>
+                            <fieldset className="mt-4">
+                                <legend className="text-sm font-semibold">{t('Or start one focused scenario:')}</legend>
+                                <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+                                    <label htmlFor="judge-inst" className="text-muted-foreground text-xs">
+                                        {t('Workflow example')}
+                                    </label>
+                                    <select
+                                        id="judge-inst"
+                                        className="border-input bg-background h-9 rounded-md border px-2 text-sm"
+                                        value={judgeInst ?? ''}
+                                        onChange={(e) => setJudgeInst(Number(e.target.value))}
+                                    >
+                                        {sortedInstitutions.map((inst) => (
+                                            <option key={inst.id} value={inst.id}>
+                                                {inst.exampleLabel}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <ul className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                                    {SCENARIOS.map((s) => (
+                                        <li key={s.key}>
+                                            <button
+                                                type="button"
+                                                disabled={entering !== null || !judgeInst}
+                                                onClick={() => {
+                                                    localStorage.setItem('demo-guide-open', 'true');
+                                                    startSandbox(judgeInst!, s.key);
+                                                }}
+                                                className="bg-card hover:border-brand-teal flex h-full w-full flex-col items-start rounded-lg border p-3 text-left disabled:opacity-60"
+                                            >
+                                                <span className="text-sm font-semibold">
+                                                    {entering !== null && judgeScenario === s.key ? t('Creating…') : t(s.title)}
+                                                </span>
+                                                <span className="text-muted-foreground mt-0.5 text-xs">{t(s.detail)}</span>
+                                            </button>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </fieldset>
                             <p className="text-muted-foreground mt-2 text-xs">
                                 {t(
                                     'This is a public demo with synthetic data: it does not identify or authenticate judges and grants no special privileges.',
