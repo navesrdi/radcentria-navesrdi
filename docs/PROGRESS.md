@@ -22,6 +22,8 @@ _Last updated: 2026-12-01 BRT (Sprint 4.0)_
 
 - **Orchestration round (Dec 1)**: P0 judge Forbidden (root cause found and fixed) and guided Passport handoff; audit R01–R05, R07–R10 fixed (R06/R11 partial); Imaging Order Intelligence + Protocol Intelligence (scenarios A–F) + FHIR ServiceRequest (fixtures, read-only live) + Clinical Readiness; landing 7 stages. Pushed; not deployed. Deferred: CareLoop unified view, My Questions, patient consent UI, facility navigation, .ics, Control Center, Impact Lab.
 
+- **Road to 20/20 (Dec 1)**: urgent alert lifecycle (P0), order interpretation in context + order ↔ case link (P0), Marie three-level answers, six judge scenarios, My Questions / calendar / facility guidance, urgent-resolution policy in the Control Center. Pushed; not deployed.
+
 ## In progress
 - Waiting on the team: `demo:reset` before judging (not during) if not yet run, clinical review (REVIEW.md, now with §G for translations and Marie), `SIIM_API_KEY` for the live FHIR test, backup recording.
 

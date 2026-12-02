@@ -2,7 +2,24 @@
 
 Kept current by the coding agent. Paste each command as **one line** in the SSH session (right-click to paste).
 
-## 0. Next deploy — orchestration round (pushed, not deployed)
+## 0. Next deploy — Road to 20/20 sprint (pushed, not deployed)
+
+Three new **additive** migrations (no edits to deployed ones), no new `.env` variables:
+- `2026_12_05_000100_urgent_alert_lifecycle` — `urgent_alerts.stage`, `urgent_alerts.resolver_role`, table `urgent_alert_events`;
+- `2026_12_05_000200_order_case_review` — `imaging_orders.case_review_required`, `case_review_reason`;
+- `2026_12_05_000300_create_patient_questions` — table `patient_questions`.
+(Plus `2026_12_04_000100_create_imaging_orders` from the orchestration round if that round was not deployed yet.)
+
+Steps (server, from the project root — the scripts refuse to run anywhere else):
+1. `bash ~/radcentria.navesrdi.com/scripts/deploy.sh` (maintenance mode, VACUUM INTO snapshot with integrity/FK checks, migrate, `db:verify`, `release.json`).
+2. From the PC: `bash scripts/smoke.sh https://radcentria.navesrdi.com <final-sha>` — expect all PASS.
+3. `php artisan demo:reset` only before judging, never during (the scenarios work on a reset database).
+4. Rollback (code + data): `bash scripts/rollback.sh storage/app/backups/<stamp>-<sha>.sqlite <previous-sha>`.
+
+Behavior changes to know: existing active cases keep nurse resolution of urgent alerts (pinned policy); new physician-first
+cases require a radiologist to resolve. Urgent symptoms can no longer be edited as a fact (only through the alert panel).
+
+## 0d. Previous plan — orchestration round
 
 One new **additive** migration: `2026_12_04_000100_create_imaging_orders` (orders table + one link-only reference row). No new `.env` variables. On the server, from the project root (the scripts now refuse to run anywhere else):
 

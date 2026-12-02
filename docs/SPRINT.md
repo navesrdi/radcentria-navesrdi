@@ -1,3 +1,26 @@
+# Road to 20/20 sprint (2026-12-01)
+
+Rules: no deploy, no production reset, no paid AI calls, synthetic data only, additive migrations, push after green.
+Checkpoint: [EXECUTION_STATE.md](EXECUTION_STATE.md) · limitations: [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) ·
+self-assessment: [COMPETITIVENESS.md](COMPETITIVENESS.md) · next: [NEXT_SPRINT.md](NEXT_SPRINT.md).
+
+| Block | Item | Status | Evidence | Commit |
+|---|---|---|---|---|
+| §3 | Urgent alert lifecycle (root cause: UI, not the state machine) | ✅ | `UrgentLifecycleTest` (7), `scripts/urgent-check.mjs` | d4f2f95 |
+| §4 | Order interpretation in context (no contrast assumed, negation/history, laterality per clause) | ✅ | `OrderIntelligenceTest` | 7b10adb |
+| §5/§7 | Protocol integrity audit; order ↔ case link, relevant change → stale decision + review | ✅ | `OrderIntelligenceTest` | 7b10adb |
+| §10 | Marie three-level answers, translated steps, honest origin chip | ✅ | `scripts/marie-check.mjs` (EN, pt-BR) | 6bb22e3 |
+| §22 | Six judge scenarios, journeys start at "Exam requested", guide aware of urgent alerts | ✅ | `JudgeScenariosTest` | 2a37820 |
+| §11/13/15/16 | CareLoop order stage, My Questions, calendar .ics, facility guidance (synthetic) | ✅ (no admin form for facility) | `PatientJourneyExtrasTest` | 6de8d33 |
+| §20 | Control Center: who resolves urgent alerts (sandbox-private) | ✅ | `UrgentLifecycleTest` | final |
+| §6.2 | LLM order extraction | ⏳ not built (deterministic only) | — | — |
+| §21 | Impact Lab | ⏳ not built | — | — |
+| §8 | DICOMweb metadata | ⏳ not built | — | — |
+| §12.2 | Wallet | ⏳ not built (no fake buttons) | — | — |
+| §14 | Patient consent UI | ⏳ not built | — | — |
+
+---
+
 # Orchestration round — judge P0, audit R01–R11, Order & Protocol Intelligence (2026-12-01)
 
 Rules: no deploy, no `demo:reset` on the public DB, no new paid AI calls, synthetic data only, push after green.

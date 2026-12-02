@@ -147,3 +147,18 @@ _Reviewer:_ ______________________  _Date:_ ____________
 | I7 | MRI Conditional verification | Reviewer attests conditions checked against the local scanner | ACR MR Safety 2026; FDA MR labeling (Oct 2023) | App cannot compute the match | Verification refused without attestation | `MriSafetyTest` | ☐ |
 | I8 | Explicit decision ticks | Every open finding ticked by the radiologist | — | — | Missing/partial/unknown ticks refused | `Sprint5ClinicalTest` | ☐ |
 | I9 | New translations | Orders, readiness, consent, landing | — | Agent-produced | DRAFT until native clinical review | `I18nTest` | ☐ |
+
+## J. Road to 20/20 — review checklist (Guilherme Naves de Lima Alves and Victor Guerra Martins)
+
+| # | Item | Current rule / text | Expected behavior | Test | Reviewer decision |
+|---|---|---|---|---|---|
+| J1 | Urgent alert lifecycle | Acknowledge → in-person assessment + action taken → (physician review) → resolution with justification | Acknowledging or referring never resolves; resolution needs an assessment; other blockers stay | `UrgentLifecycleTest` | ☐ approve ☐ edit ☐ reject |
+| J2 | Default resolver policy | Brazil-style example: nurse or radiologist; US-style example: radiologist only (both configurable) | Matches the examples you want to show; never presented as national rules | `UrgentLifecycleTest` | ☐ |
+| J3 | Contrast not stated | CT with distinct contrast / non-contrast bases → no base chosen, question to the requester | Absence ≠ request, absence ≠ "no contrast" | `OrderIntelligenceTest` | ☐ |
+| J4 | Clause context | Negated ("no clinical suspicion of…"), historical ("previous…", "history of…") clauses never trigger adaptations or set laterality | Correct for the brief's examples; tell us phrasings to add | `OrderIntelligenceTest` | ☐ |
+| J5 | Renal questions | Mass characterization / suspected stone / hematuria / known-lesion follow-up shown as different questions; none chooses phases or contrast | Wording acceptable | `OrderIntelligenceTest` | ☐ |
+| J6 | Mortise view | Suggested for discussion only when an acute injury is documented in a current clause | Rule acceptable | `OrderIntelligenceTest` | ☐ |
+| J7 | Linked order change | Modality / region / laterality / contrast change after linking → decision stale + radiologist review | Fields list complete? | `OrderIntelligenceTest` | ☐ |
+| J8 | Marie levels | Default: answer + next step + actions; "Why this guidance?": facts, unknowns, open items, sources; audit for staff | Nothing clinically important hidden by default | `scripts/marie-check.mjs` | ☐ |
+| J9 | Patient texts | My Questions, "where to go", calendar wording (synthetic facility) | Plain language, no promises | `PatientJourneyExtrasTest` | ☐ |
+| J10 | New translations | Urgent, orders, Marie, scenarios, patient extras | DRAFT until native review | `I18nTest` | ☐ |

@@ -16,8 +16,8 @@ Rules in force: no production deploy, no `demo:reset` on production, no destruct
 | 4 | §10 Marie three-level presentation (conversation / grounding / audit) | P1 | ✅ done |
 | 5 | §22 Judge experience: scenarios, guide states incl. urgent, role transitions | P1 | ✅ done |
 | 6 | §11 CareLoop patient view, §13 My Questions, §16 .ics, §15 facility navigation | P1/P2 | ✅ done (facility editing UI pending) |
-| 7 | §26 i18n residuals (Marie steps, risk factors), §25 a11y re-run | P2 | pending |
-| 8 | §34 competitiveness report, §35 demo scripts, final report | — | pending |
+| 7 | §26 i18n residuals (Marie steps), §25 a11y re-run, §20 urgent policy in Control Center | P2 | ✅ done |
+| 8 | §34 competitiveness report, §35 demo scripts, final report | — | ✅ done |
 
 ## Done
 ### Block 1 — Urgent alert lifecycle (P0)
@@ -81,9 +81,12 @@ Rules in force: no production deploy, no `demo:reset` on production, no destruct
   synthetic defaults clearly labeled, map link only for a configured non-synthetic address. Admin editing UI: pending.
 - Tests: `PatientJourneyExtrasTest` (3); a11y (fixed a 320 px overflow found by the check), ui, responsive, E2E PASS.
 
+## Final validation (isolated server, AI offline)
+Pest 261 passed (5,933 assertions); tsc, eslint, build clean; app code prettier-clean; E2E both presets, urgent-check,
+role-switch-check, marie-check, lang-check, a11y-check, ui-check, responsive-check, mri-check, qr-check: all PASS.
+
 ## Next exact step
-Block 7: docs (KNOWN_LIMITATIONS, NEXT_SPRINT, REVIEW, DEMO 60/90/180 s, DEPLOY with 3 new migrations), competitiveness
-report (§34), final self-audit, full validation matrix, final report.
+Team: deploy (docs/DEPLOY.md §0), production smoke, clinical review (docs/REVIEW.md §I and §J). Then docs/NEXT_SPRINT.md.
 
 ## External dependencies / blockers
 - Live AI smoke: needs explicit authorization for paid calls (not given in this sprint brief) → mocks only.

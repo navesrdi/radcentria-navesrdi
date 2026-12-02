@@ -50,9 +50,23 @@ MR orders use their own deterministic **MRI safety rule set** (DRAFT), never the
 
 After the (simulated) acquisition, the radiologist signs a **synthetic** report on the same case. An extraction step drafts the explicit recommendations: one validated Claude call, with deterministic rules as fallback. Every item quotes the report verbatim, and an interval appears only if the report states it. The radiologist edits, rejects or approves each item, chooses the recipient and who owns the follow-up, then sends it **inside the platform** (a labeled demo inbox stands in for the referring physician; the patient portal shows a plain-language message). Approved, communicated, acknowledged and resolved are separate, audited events. An amendment keeps the original and shows a diff. Unsent items are superseded; communicated ones are flagged for review and never silently rewritten. A dashboard tracks pending approvals, acknowledgments, follow-up owners and overdue items. Feature flag: `AFTERSIGN_ENABLED`.
 
-### Imaging Order Intelligence & Protocol Intelligence (orchestration round)
+### Urgent alerts with a real lifecycle (Road to 20/20)
 
-A requisition arrives as free text, a structured form or a **FHIR ServiceRequest** (R5 fixtures, or a live read-only fetch by id). RadCentria keeps the original, extracts modality, region, contrast, laterality, indication and urgency with the **exact excerpt** behind each field, and marks every field documented, inferred, unknown, conflicting or verified. Unknown or conflicting data becomes a question; it is never guessed (sex, eGFR, pregnancy, allergies, laterality and contrast authorization are never inferred). Sentences inside the order that look like instructions ("approve with contrast") are treated as data.
+"I have symptoms now" (or a deterministic chat rule) opens an alert that blocks every routine step. The care team works
+it in a dedicated panel: **acknowledge → document the in-person assessment and the action taken → request physician
+review → resolve with a justification**. Acknowledging or referring never resolves; resolution needs a documented
+assessment, and who may resolve is institution policy (Brazil-style example: nurse or radiologist; US-style example:
+radiologist only). Every step is versioned and kept as an event. Resolving urgency never clears contrast, a protocol or
+the exam, and a new alert can be raised if symptoms recur.
+
+### Imaging Order Intelligence & Protocol Intelligence
+
+A requisition arrives as free text, a structured form or a **FHIR ServiceRequest** (R5 fixtures, or a live read-only fetch by id). RadCentria keeps the original, extracts modality, region, contrast, laterality, indication and urgency with the **exact excerpt** behind each field, and marks every field documented, inferred, unknown, conflicting or verified. Unknown or conflicting data becomes a question; it is never guessed (sex, eGFR, pregnancy, allergies, laterality and contrast authorization are never inferred). Sentences inside the order that look like instructions ("approve with contrast") are treated as data. Each clause is
+read in context — negated ("no clinical suspicion of encephalitis"), historical ("history of left ankle fracture"),
+uncertain ("rule out") or current — so a past or negated statement never becomes the requested side or a trigger, and
+**the absence of contrast information is never read as a contrast request**: no base protocol is chosen until the
+requester clarifies. An order linked to its case invalidates the case decision when it changes in a relevant way
+(modality, region, side, contrast) and blocks progression until a radiologist reviews the change.
 
 The **Protocol Proposal Card** then picks a base protocol from the institution catalog and lists each adaptation with its reason and reference, for a professional to accept, edit or reject one by one. Scenarios A–F cover a mesial-temporal encephalitis MRI (not a temporal bone protocol), a CT question the single-phase base cannot answer (routed to the radiologist), an ankle mortise view, a carpal tunnel ultrasound, an incomplete order and conflicting laterality. The model never authorizes contrast, implants, doses, parameters, laterality, order changes or consent; MR, US and XR base protocols are DRAFT and cannot be used. A **Clinical Readiness** panel on the staff case page derives what is still blocking, with no probabilities.
 
@@ -117,7 +131,9 @@ Read-only, following the official SIIM skill (`apikey` header, `application/fhir
 
 ## Try it
 
-**Hackathon judges:** on the landing page, **Are you a hackathon judge?** → *Start guided judge experience*. The whole journey runs in one browser on one device: the nurse imports the patient's Imaging Passport with one button (no camera, no copied code). If a page from a previous role is opened (old tab, Back), RadCentria returns to the current role's view with an explanation instead of an error.
+**Hackathon judges:** on the landing page, **Are you a hackathon judge?** → *Start guided judge experience*, or one
+focused scenario (routine journey, contrast safety, MRI safety, Protocol Intelligence, urgent handoff, AfterSign) for
+either workflow example. The whole journey runs in one browser on one device: the nurse imports the patient's Imaging Passport with one button (no camera, no copied code). If a page from a previous role is opened (old tab, Back), RadCentria returns to the current role's view with an explanation instead of an error.
 
 A floating **Judge guide** (bottom right, demo mode only) follows your own sandbox case step by step (step n of total, current role, recovery links), with one-click "Open as Nurse / Technologist / Radiologist" links. The manual path:
 
@@ -164,12 +180,14 @@ Optional: set `ANTHROPIC_API_KEY` and `SIIM_API_KEY` in `.env` for live AI and l
 
 Deployment steps and the server change log are in [docs/DEPLOY.md](docs/DEPLOY.md).
 
-## Test results (real runs, 2026-12-01, orchestration round)
+## Test results (real runs, 2026-12-01, Road to 20/20 sprint)
 
 | Suite | Command | Result |
 |---|---|---|
-| Feature + unit tests (Pest) | `./vendor/bin/pest` | **240 passed** (5,327 assertions). This round adds role-switch recovery, the guided Passport handoff, audit fixes R01–R10 and Imaging Order / Protocol Intelligence (scenarios A–F, FHIR ServiceRequest). Sprint 5.0 added: per-finding clinical guard and decision binding, unknown/conflict states, Marie adversarial output tests (EN/PT/ES), policy versioning, legacy quarantine and upgrade from the Sprint 4.0 schema, demo session revocation, real multi-process races on file SQLite (passport, AI budget), recovery drill, patient portal and post-exam tasks, MRI safety scenario, AfterSign concurrency. No test can reach a paid or external service. |
+| Feature + unit tests (Pest) | `./vendor/bin/pest` | **261 passed** (5,933 assertions). The Road to 20/20 sprint adds the urgent alert lifecycle, order interpretation in context, order ↔ case links, judge scenarios and My Questions / calendar / facility guidance; the orchestration round added role-switch recovery, the guided Passport handoff, audit fixes R01–R10 and Imaging Order / Protocol Intelligence (scenarios A–F, FHIR ServiceRequest). Sprint 5.0 added: per-finding clinical guard and decision binding, unknown/conflict states, Marie adversarial output tests (EN/PT/ES), policy versioning, legacy quarantine and upgrade from the Sprint 4.0 schema, demo session revocation, real multi-process races on file SQLite (passport, AI budget), recovery drill, patient portal and post-exam tasks, MRI safety scenario, AfterSign concurrency. No test can reach a paid or external service. |
 | Browser E2E, both presets | `npm run e2e` | **PASS / PASS** (isolated SQLite file, AI offline). |
+| Urgent handoff | `node scripts/urgent-check.mjs` | **PASS** both presets (acknowledge → assess → refer → resolve; physician-only policy in the US-style example). |
+| Marie presentation | `node scripts/marie-check.mjs [url] [en\|pt-BR]` | **PASS** (no model id, run id, rule codes or tool labels in the default view; fully translated). |
 | Demo role switching | `node scripts/role-switch-check.mjs` | **PASS** (38 checks: every role transition, stale tabs, Back, refresh, two visitors, both presets). |
 | Passport QR | `node scripts/qr-check.mjs` | **PASS** (a real rendered QR decoded with ZXing and redeemed). |
 | Language selector | `node scripts/lang-check.mjs` | **PASS** (readable options in every theme, accessible name on mobile). |
@@ -186,7 +204,7 @@ Deployment steps and the server change log are in [docs/DEPLOY.md](docs/DEPLOY.m
 - The rule set, evidence summaries, synthetic reports and patient wording are **drafts** pending clinician review. Thresholds must be confirmed against the current ACR Manual edition.
 - Contrast screening covers adult **CT with IV iodinated contrast** only; MRI has the device-documentation navigator (no gadolinium screening). MR, US and XR base protocols are DRAFT placeholders. Marie abstains on acquisition parameters. No pediatrics or medication advice.
 - Protocols are synthetic; acquisition parameters are intentionally not provided. Decisions, acquisition and reports are **simulated**; there is no scheduling. Order interpretation uses deterministic keyword rules (EN/PT/ES); OCR of scanned orders is not implemented. Nothing is written to SIIM.
-- Not yet built: a unified CareLoop view, patient "My Questions", patient-facing consent, facility navigation, calendar (.ics) export, an institutional control center and an impact lab.
+- Not yet built: patient-facing consent, an admin form for facility guidance, an impact lab, a DICOMweb viewer and wallet passes. Full prioritized list: [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).
 - Demo identities enter by one-click demo mode; production authentication and identity proofing are out of scope.
 - There is no global coordination of SIIM requests across PHP workers beyond the shared cache cooldown (the 4-in-flight limit is respected by design, not enforced). Rollback (`scripts/rollback.sh`) is manual.
 - Live SIIM FHIR reads were verified with the team key (Patient/ImagingStudy import; the ServiceRequest endpoint queried read-only); the key expires Dec 2, 2026, 18:00 CT. Other teams' ServiceRequests on the shared server (draft/revoked) are not used; the order scenarios use labeled local fixtures.

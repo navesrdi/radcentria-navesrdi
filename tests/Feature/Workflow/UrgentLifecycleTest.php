@@ -3,6 +3,7 @@
 use App\Domain\Demo\ScenarioFactory;
 use App\Domain\Safety\UrgencyService;
 use App\Domain\Workflow\CaseState;
+use App\Domain\Workflow\WorkflowPolicy;
 use App\Models\ImagingCase;
 use App\Models\Institution;
 use App\Models\Protocol;
@@ -131,4 +132,24 @@ it('keeps nurse resolution for cases pinned before the urgent-resolution policy 
     $nurse = demoUser('demo-us', 'nurse');
     urgentStep($this, $nurse, $case, $alert, 'assess', ['assessment' => 'ok (simulated)', 'action_taken' => 'ok (simulated)']);
     act($nurse, $case->refresh(), 'resolve_urgent_alert', ['reason' => 'Assessed (simulated).'])->assertSessionMissing('error');
+});
+
+it('lets a sandbox admin choose who resolves urgent alerts, privately, without disabling the guard', function () {
+    $this->post(route('demo.sandbox'), ['institution_id' => Institution::where('slug', 'demo-sp')->value('id')]);
+    $case = ImagingCase::where('is_sandbox', true)->latest('id')->first();
+    $admin = User::where('sandbox_key', $case->sandbox_key)->where('role', 'admin')->first()
+        ?? User::where('institution_id', $case->institution_id)->where('role', 'admin')->whereNull('sandbox_key')->first();
+    $this->actingAs($admin)->put(route('admin.settings'), [
+        'nursing_verification_required' => true, 'protocol_assignment_actor' => 'technologist', 'physician_review_trigger' => 'any_flag',
+        'review_flags' => [], 'urgent_resolution' => 'radiologist',
+    ]);
+    if ($admin->sandbox_key) {
+        expect(WorkflowPolicy::for($case->refresh())->urgentResolverRoles())->toBe(['radiologist']);
+    }
+    // The shared institution keeps its own policy.
+    expect(WorkflowPolicy::for(scenarioCase('demo-sp', 'routine'))->urgentResolverRoles())->toBe(['nurse', 'radiologist']);
+    $this->actingAs($admin)->put(route('admin.settings'), [
+        'nursing_verification_required' => true, 'protocol_assignment_actor' => 'technologist', 'physician_review_trigger' => 'any_flag',
+        'review_flags' => [], 'urgent_resolution' => 'nobody',
+    ])->assertSessionHasErrors('urgent_resolution');
 });

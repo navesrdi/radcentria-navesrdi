@@ -89,6 +89,9 @@ class AdminController extends Controller
         $data = $request->validate([
             'nursing_verification_required' => ['required', 'boolean'],
             'consent_required' => ['sometimes', 'boolean'],
+            // Who may resolve an urgent alert after assessment. Either way an assessment is required and nursing can
+            // always acknowledge, assess and refer: the guard itself can never be switched off.
+            'urgent_resolution' => ['sometimes', Rule::in(['nurse_or_radiologist', 'radiologist'])],
             'protocol_assignment_actor' => ['required', Rule::in(['technologist', 'radiologist'])],
             'physician_review_trigger' => ['required', Rule::in(['any_flag', 'specific_flags'])],
             'review_flags' => ['array'],

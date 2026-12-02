@@ -3,6 +3,41 @@
 **Who presents:** one driver (laptop) + optionally one phone for the patient view.
 **URL:** https://radcentria.navesrdi.com · everything is one click, no sign-up.
 
+
+## Road to 20/20 — three timed scripts (rehearse on the live site before judging)
+
+All paths start on the landing: **Are you a hackathon judge?** Every scenario is a private sandbox (synthetic data);
+nothing depends on a live external call (AI and FHIR have labeled offline modes).
+
+### 60 seconds — the idea
+1. Landing hero: *One patient. One journey. One connected care team.* Point at the 7 stages (requisition → follow-up).
+2. Scenario **Protocol Intelligence**: the requisition beside what was understood, each field with its excerpt; the
+   mesial-temporal adaptation (not a temporal bone protocol); the DRAFT base protocol cannot be used.
+3. Open **Why this guidance?** on any Marie answer: sources and open items; the case panels stay the official status.
+4. Close: AfterSign scenario — the signed report's recommendation, approved by the radiologist, sent in the demo inbox.
+
+### 90 seconds — the journey
+1. **Start guided judge experience · Brazil-style** → patient answers (mention "hives after CT dye") → submit.
+2. Judge Guide → **Open as Nurse** → **Import patient's Imaging Passport** → confirm answers, add creatinine.
+3. Guide → Technologist: standing protocol, safety check blocked, Marie drafts the escalation, a human sends it.
+4. Guide → Radiologist: tick each finding, decide with a rationale.
+5. Scenario **AfterSign**: approve → send → acknowledge (demo inbox) → the patient sees the plain-language next step.
+
+### ~3 minutes — integration and safety
+1. Landing (15 s): problem, Center of Care, responsible AI.
+2. **Contrast safety** journey as in the 90 s script (90 s), pointing out: per-field provenance, unknown ≠ "no",
+   decisions bound to reviewed findings, the Marie three-level answer.
+3. **Urgent handoff · US-style** (40 s): the patient already pressed *I have symptoms now*; the guide banner says who
+   acts; as nurse **Acknowledge alert → document the assessment → Request physician review**; the nurse cannot
+   resolve (institution policy); as radiologist **Resolve alert** with a justification; the routine path resumes with
+   every other check still in place.
+4. **Protocol Intelligence** (30 s): scenario A, then type *"CT abdomen and pelvis. Indication: generalized abdominal
+   pain."* — no contrast is assumed: candidates + a question to the requester.
+5. Close (15 s): "Not a chatbot: a shared, versioned case where AI connects people and never decides."
+
+### If AI or FHIR is unavailable
+Say it: answers carry the badge *Scripted demo · not live AI*; FHIR import offers labeled fixtures. Every flow works.
+
 ## Before you go on stage (5 min)
 
 - [ ] Optional clean state: on the server, over SSH, `php artisan demo:reset` (there is no web reset; it would erase every visitor's sandbox). This also signs everyone out.

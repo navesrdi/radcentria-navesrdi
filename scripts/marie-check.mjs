@@ -27,7 +27,13 @@ try {
     await Promise.all([page.waitForURL((u) => u.pathname !== '/'), card.locator('button').filter({ hasText: 'Nurse' }).first().click()]);
     await page.waitForLoadState('networkidle');
     await page.goto(base + '/worklist', { waitUntil: 'networkidle' });
-    await Promise.all([page.waitForURL(/\/cases\/\d+$/), page.getByRole('link', { name: /Beatriz Amostra/ }).first().click()]);
+    await Promise.all([
+        page.waitForURL(/\/cases\/\d+$/),
+        page
+            .getByRole('link', { name: /Beatriz Amostra/ })
+            .first()
+            .click(),
+    ]);
     await page.waitForLoadState('networkidle');
     if (locale !== 'en') {
         // Switch language in the app header (the preference persists in the session).
@@ -38,7 +44,9 @@ try {
     await panel.locator('textarea').fill(locale === 'pt-BR' ? 'O que ainda falta verificar?' : 'What still needs verification before routing?');
     const before = await panel.locator('[data-marie-answer]').count();
     await panel.locator('button[type="submit"]').click();
-    await page.waitForFunction((n) => document.querySelectorAll('section[aria-labelledby="agent-h"] [data-marie-answer]').length > n, before, { timeout: 60000 });
+    await page.waitForFunction((n) => document.querySelectorAll('section[aria-labelledby="agent-h"] [data-marie-answer]').length > n, before, {
+        timeout: 60000,
+    });
     await page.waitForTimeout(800);
     await panel.locator('[data-marie-answer]').last().scrollIntoViewIfNeeded();
     await panel.screenshot({ path: `${out}/nurse-answer-${locale}.png` });
@@ -48,8 +56,14 @@ try {
     for (const leak of ['claude-', 'run #', 'renal.', 'safety.', 'Read case facts', 'Evaluated rule set', 'Answer ready', 'schema']) {
         if (visible.includes(leak)) fail(`Technical detail visible by default: "${leak}"`);
     }
-    await panel.getByText(/Why this guidance|Por que esta orientação|Por qué esta orientación/).last().click();
-    await panel.getByText(/Technical audit|Auditoria técnica|Auditoría técnica/).last().click();
+    await panel
+        .getByText(/Why this guidance|Por que esta orientação|Por qué esta orientación/)
+        .last()
+        .click();
+    await panel
+        .getByText(/Technical audit|Auditoria técnica|Auditoría técnica/)
+        .last()
+        .click();
     await panel.screenshot({ path: `${out}/nurse-answer-expanded-${locale}.png` });
     if (errors.length) fail('Page errors: ' + errors.join(' | '));
     console.log(`Marie presentation (${locale}): PASS`);

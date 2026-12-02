@@ -13,6 +13,7 @@ interface Props {
     policy: {
         nursing_verification_required: boolean;
         consent_required?: boolean;
+        urgent_resolution?: string;
         protocol_assignment_actor: string;
         physician_review_trigger: string;
         review_flags: string[];
@@ -49,6 +50,7 @@ export default function AdminIndex() {
     const form = useForm({
         nursing_verification_required: p.policy.nursing_verification_required,
         consent_required: !!p.policy.consent_required,
+        urgent_resolution: p.policy.urgent_resolution ?? 'nurse_or_radiologist',
         protocol_assignment_actor: p.policy.protocol_assignment_actor,
         physician_review_trigger: p.policy.physician_review_trigger,
         review_flags: p.policy.review_flags,
@@ -99,6 +101,20 @@ export default function AdminIndex() {
                             }}
                         >
                             <fieldset disabled={p.readOnly} className="space-y-4 disabled:opacity-70">
+                                <label className="block text-sm">
+                                    <span className="font-medium">{t('Who may resolve an urgent alert')}</span>
+                                    <select
+                                        className="border-input bg-background mt-1 block h-10 w-full max-w-md rounded-md border px-2 text-sm"
+                                        value={form.data.urgent_resolution}
+                                        onChange={(e) => form.setData('urgent_resolution', e.target.value)}
+                                    >
+                                        <option value="nurse_or_radiologist">{t('Nurse or radiologist, after a documented assessment')}</option>
+                                        <option value="radiologist">{t('Physician (radiologist) only; nursing assesses and requests review')}</option>
+                                    </select>
+                                    <span className="text-muted-foreground block text-xs">
+                                        {t('An urgent alert always blocks routine steps until it is resolved; this only chooses who resolves it.')}
+                                    </span>
+                                </label>
                                 <label className="flex items-start gap-2 text-sm">
                                     <input
                                         type="checkbox"
