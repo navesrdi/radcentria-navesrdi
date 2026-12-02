@@ -107,7 +107,7 @@ class DemoGuide
             case 'sandbox_aftersign':
                 $steps[0]['done'] = true;
                 $patientRead = $items->isNotEmpty() && $items->every(fn ($i) => $i->patient_ack_at !== null || ! $i->patient_message);
-                $steps[] = ['key' => 'as-approve', 'title' => __('Radiologist: review the drafted recommendation and approve it'), 'detail' => __('It is quoted verbatim from the signed report. Edit or reject it if needed: nothing is sent without your approval.'), 'done' => $itemAt($approvedOrLater)] + $go('radiologist', '/aftersign');
+                $steps[] = ['key' => 'as-approve', 'title' => __('Radiologist: review each drafted recommendation (approve or reject)'), 'detail' => __('Each one is quoted verbatim from the signed report. Approve, edit or reject every draft: nothing is sent without your approval.'), 'done' => $itemAt($approvedOrLater)] + $go('radiologist', '/aftersign');
                 $steps[] = ['key' => 'as-send', 'title' => __('Send it to the requesting physician (simulated)'), 'detail' => __('It goes to the labeled demo inbox; nothing leaves the platform.'), 'done' => $itemAt($sentOrLater)] + $go('radiologist', '/aftersign');
                 $steps[] = ['key' => 'as-ack', 'title' => __('Acknowledge receipt in the demo inbox'), 'detail' => __('As the simulated requesting physician, confirm you received it. Sent and received are different events.'), 'done' => $itemAt($ackOrLater)] + $go('radiologist', '/aftersign');
                 $steps[] = ['key' => 'as-patient', 'title' => __('Patient: read the plain-language next step'), 'detail' => __('The patient sees only clinician-approved, communicated messages, and confirms reading them.'), 'done' => $patientRead] + $go('patient');

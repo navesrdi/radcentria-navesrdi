@@ -41,13 +41,21 @@ class ClinicalReadiness
             $row('nursing', __('Nursing review'), ! $policy->nursingRequired() ? 'not_applicable' : ($past(CaseState::IntakeSubmitted, CaseState::NursingReview) ? 'ok' : 'pending'), null, __('Nurse')),
             $row('protocol', __('Protocol compatibility'), $protocolReason ? ($case->protocol_id ? 'blocked' : 'pending') : 'ok', $protocolReason, Role::from($policy->protocolActor()->value)->label()),
             $row('contrast', __('Contrast safety'), $case->modality === 'MR' && $case->contrast === 'none' ? 'not_applicable' : ($other ? 'blocked' : 'ok'),
-                $other ? implode(' · ', array_map(fn ($f) => $f['ruleId'], $other)) : null, $other ? __('Radiologist') : null),
+                $other ? implode(' · ', array_map(fn ($f) => self::plain($f), $other)) : null, $other ? __('Radiologist') : null),
             $row('mri', __('MRI safety'), $case->modality !== 'MR' ? 'not_applicable' : ($mri ? 'blocked' : 'ok'),
-                $mri ? implode(' · ', array_map(fn ($f) => $f['key'] ?? $f['ruleId'], $mri)) : null, $mri ? __('MR safety team') : null),
+                $mri ? implode(' · ', array_map(fn ($f) => self::plain($f), $mri)) : null, $mri ? __('MR safety team') : null),
             $row('consent', __('Consent'), ($policy->settings['consent_required'] ?? false) ? ($consent ? 'blocked' : 'ok') : 'not_applicable', $consent),
             $row('review', __('Radiologist review'), $unresolved ? 'blocked' : ($this->guard->resolvingDecision($case) ? 'ok' : 'not_applicable'),
                 $unresolved ? __(':n open finding(s) need an explicit decision or verification', ['n' => count($unresolved)]) : null, $unresolved ? __('Radiologist') : null),
             $row('next', __('Next action'), $s->isTerminal() ? 'ok' : 'pending', $s->label(), $this->presenter->ownerFor($case)),
         ];
+    }
+
+    /** A finding in words for the screen (rule ids stay in the technical audit and the decision binding). */
+    private static function plain(array $f): string
+    {
+        $m = trim((string) ($f['message'] ?? ''));
+
+        return $m !== '' ? (mb_strlen($m) > 140 ? mb_substr($m, 0, 137).'…' : $m) : str_replace(['.', '_'], [': ', ' '], (string) ($f['key'] ?? $f['ruleId']));
     }
 }

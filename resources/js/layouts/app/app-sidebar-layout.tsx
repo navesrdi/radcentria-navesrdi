@@ -18,7 +18,7 @@ export default function AppSidebarLayout({ children, breadcrumbs = [] }: { child
                     <FlashMessages />
                 </div>
                 {children}
-                <DemoGuide />
+                <DemoGuide side="right" />
             </AppContent>
         </AppShell>
     );

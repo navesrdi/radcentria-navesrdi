@@ -28,7 +28,7 @@ interface Guide {
 }
 
 /** Floating guided-demo panel for judges: follows the visitor's own sandbox case with one-click deep links. */
-export function DemoGuide() {
+export function DemoGuide({ side = 'left' }: { side?: 'left' | 'right' }) {
     const { demoGuide: guide, auth } = usePage<{ demoGuide: Guide | null; auth: { user: { roleLabel: string; name: string } | null } }>().props;
     const t = useT();
     const [open, setOpen] = useState(false);
@@ -66,14 +66,15 @@ export function DemoGuide() {
             return;
         }
         body.classList.add('guide-open');
+        body.classList.toggle('guide-right', side === 'right');
         const el = panel.current;
         const ro = el ? new ResizeObserver(() => document.documentElement.style.setProperty('--rc-guide-h', `${el.offsetHeight}px`)) : null;
         if (el && ro) ro.observe(el);
         return () => {
             ro?.disconnect();
-            body.classList.remove('guide-open');
+            body.classList.remove('guide-open', 'guide-right');
         };
-    }, [open, guide]);
+    }, [open, guide, side]);
 
     if (!guide) return null;
 
@@ -108,7 +109,11 @@ export function DemoGuide() {
         <aside
             ref={panel}
             aria-label={t('Guided demo')}
-            className="bg-card fixed inset-x-0 bottom-0 z-50 flex max-h-[45vh] flex-col overflow-hidden rounded-t-xl border text-sm shadow-2xl xl:inset-x-auto xl:top-[4.5rem] xl:bottom-4 xl:left-4 xl:max-h-none xl:w-[22rem] xl:rounded-xl"
+            className={
+                side === 'right'
+                    ? 'bg-card fixed inset-x-0 bottom-0 z-50 flex max-h-[45vh] flex-col overflow-hidden rounded-t-xl border text-sm shadow-2xl min-[1600px]:inset-x-auto min-[1600px]:top-[4.5rem] min-[1600px]:right-4 min-[1600px]:bottom-4 min-[1600px]:max-h-none min-[1600px]:w-[22rem] min-[1600px]:rounded-xl'
+                    : 'bg-card fixed inset-x-0 bottom-0 z-50 flex max-h-[45vh] flex-col overflow-hidden rounded-t-xl border text-sm shadow-2xl xl:inset-x-auto xl:top-[4.5rem] xl:bottom-4 xl:left-4 xl:max-h-none xl:w-[22rem] xl:rounded-xl'
+            }
         >
             <div className="bg-brand-navy flex items-center justify-between px-3 py-2 text-white">
                 <p className="flex items-center gap-1.5 font-semibold">
