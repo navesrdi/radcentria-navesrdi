@@ -162,7 +162,7 @@ it('takes a consistent snapshot and restores it in an isolated recovery drill', 
 
     // The deploy script pauses writes, snapshots, verifies and records both SHAs; rollback restores code + data.
     $deploy = file_get_contents(base_path('scripts/deploy.sh'));
-    foreach (['artisan down', 'VACUUM INTO', 'PRAGMA foreign_key_check', 'rc_sqlite_verify', 'rc_assets_check', 'release.json', 'prev_sha', 'new_sha', 'rollback.sh'] as $needle) {
+    foreach (['artisan down', 'VACUUM INTO', 'PRAGMA foreign_key_check', 'rc_sqlite_verify', 'rc_assets_check', 'release.json', 'prev_sha', 'rollback.sh', 'git reset -q --hard "$sha"'] as $needle) {
         expect($deploy)->toContain($needle);
     }
     // RC block 5: the checks are standalone (PDO), never an artisan command that an older target release may lack.
