@@ -158,7 +158,9 @@ class CasePresenter
         $screening = $this->screening($case);
 
         $sourceIds = collect($screening['findings'])->flatMap(fn ($f) => array_column($f['sources'], 'sourceId'))->unique()->values();
-        $evidence = EvidenceSource::where('audience', 'professional')->orderBy('id')->get()
+        // Lazy (closures): the case page's background poll excludes these rarely-changing, heavy props, so they are
+        // not even computed then. A full visit (and every action, which redirects back) still sends them.
+        $evidence = fn () => EvidenceSource::where('audience', 'professional')->orderBy('id')->get()
             ->map(fn ($s) => EvidenceCatalog::card($s) + ['relevant' => $sourceIds->contains($s->id)])
             ->sortByDesc('relevant')->values();
 
@@ -244,12 +246,12 @@ class CasePresenter
             'drafts' => CaseFact::where('imaging_case_id', $case->id)->where('status', 'draft')->get()->map(fn ($f) => $this->fact($f)),
             'screening' => $screening,
             'evidence' => $evidence,
-            'protocols' => Protocol::where('institution_id', $case->institution_id)->orderBy('code')->get()->map(fn ($p) => $this->protocol($p)),
+            'protocols' => fn () => Protocol::where('institution_id', $case->institution_id)->orderBy('code')->get()->map(fn ($p) => $this->protocol($p)),
             'escalations' => $escalations,
             'decisions' => $decisions,
             'changesSinceIntake' => $this->changesSinceIntake($case),
             'timeline' => $this->timeline($case),
-            'messages' => $case->messages()->where('channel', $user->role->value)->orderBy('id')->get()
+            'messages' => fn () => $case->messages()->where('channel', $user->role->value)->orderBy('id')->get()
                 ->map(fn ($m) => ['id' => $m->id, 'author' => $m->author, 'body' => $m->body, 'payload' => $m->payload, 'agentRunId' => $m->agent_run_id, 'createdAt' => $m->created_at?->toIso8601String()]),
             'passport' => $passport ? [
                 'issuedAt' => $passport->created_at?->toIso8601String(),
