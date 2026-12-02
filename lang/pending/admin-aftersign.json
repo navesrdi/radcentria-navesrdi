@@ -1,0 +1,21 @@
+{
+    "Acknowledgment": ["Confirmação de leitura", "Confirmación de lectura"],
+    "Audit": ["Auditoria", "Auditoría"],
+    "Details": ["Detalhes", "Detalles"],
+    "Extraction: explicit in the report": ["Extração: explícita no laudo", "Extracción: explícita en el informe"],
+    "Extraction: needs clarification": ["Extração: requer esclarecimento", "Extracción: requiere aclaración"],
+    "Follow-up loop": ["Ciclo de seguimento", "Ciclo de seguimiento"],
+    "Guidance": ["Orientações", "Orientaciones"],
+    "How AfterSign works": ["Como o AfterSign funciona", "Cómo funciona AfterSign"],
+    "How these drafts were made": ["Como estes rascunhos foram gerados", "Cómo se generaron estos borradores"],
+    "Human review": ["Revisão humana", "Revisión humana"],
+    "Messages": ["Mensagens", "Mensajes"],
+    "Protocol catalog": ["Catálogo de protocolos", "Catálogo de protocolos"],
+    "Recommendation": ["Recomendação", "Recomendación"],
+    "Reports awaiting signature": ["Laudos aguardando assinatura", "Informes pendientes de firma"],
+    "Settings categories": ["Categorias de configuração", "Categorías de configuración"],
+    "step done": ["etapa concluída", "etapa completada"],
+    "step not started": ["etapa não iniciada", "etapa no iniciada"],
+    "Unsaved changes": ["Alterações não salvas", "Cambios sin guardar"],
+    "Workflow preset": ["Modelo de fluxo de trabalho", "Modelo de flujo de trabajo"]
+}
