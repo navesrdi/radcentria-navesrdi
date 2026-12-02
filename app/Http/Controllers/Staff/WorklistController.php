@@ -39,7 +39,14 @@ class WorklistController extends Controller
             $row['nextAction'] = $runnable[0]['label'] ?? null;
             $row['nextActionBlocked'] = $runnable === [] && $actions !== [] ? $actions[0]['label'] : null;
             $row['owner'] = $presenter->ownerFor($case);
-            if ($actions) {
+            // An open urgent alert is everyone's first task on the care team (acknowledge, assess, refer or resolve).
+            $urgentTask = $row['urgent'] && in_array($user->role->value, ['nurse', 'technologist', 'radiologist'], true) && ! $case->state->isTerminal();
+            if ($urgentTask) {
+                $row['nextAction'] = $row['urgentStage'] === 'referred' && $user->role->value === 'radiologist'
+                    ? __('Physician review requested: urgent alert') : __('Handle the urgent alert');
+                $row['nextActionBlocked'] = null;
+            }
+            if ($actions || $urgentTask) {
                 $mine[] = $row;
             } elseif (! $case->state->isTerminal()) {
                 $others[] = $row;

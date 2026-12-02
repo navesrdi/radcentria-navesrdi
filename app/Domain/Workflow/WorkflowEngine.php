@@ -84,7 +84,7 @@ class WorkflowEngine
             'resolve_urgent_alert' => [
                 'label' => __('Resolve urgent alert after assessment'),
                 'from' => array_values(array_map(fn ($x) => $x->value, array_filter(CaseState::cases(), fn ($x) => ! $x->isTerminal()))),
-                'roles' => array_map(fn ($r) => $r->value, UrgencyService::RESOLVER_ROLES), 'reason' => true, 'onlyWhenUrgent' => true,
+                'roles' => $policy->urgentResolverRoles(), 'reason' => true, 'onlyWhenUrgent' => true,
             ],
         ];
     }
@@ -285,7 +285,13 @@ class WorkflowEngine
                     ? null : __('No open MR safety item to refer.');
 
             case 'resolve_urgent_alert':
-                return $this->urgency->isActive($case) ? null : 'There is no active urgent alert.';
+                if (! $this->urgency->isActive($case)) {
+                    return __('There is no active urgent alert.');
+                }
+                // Resolution preserves the assessment: an open alert must have a documented in-person assessment first.
+                $open = $this->urgency->openAlert($case);
+
+                return $open && ! $open->hasAssessment() ? __('Document the in-person assessment and the action taken before resolving the alert.') : null;
         }
 
         return null;

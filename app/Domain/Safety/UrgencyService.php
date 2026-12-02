@@ -5,10 +5,13 @@ namespace App\Domain\Safety;
 use App\Domain\Audit\AuditLogger;
 use App\Domain\Cases\FactService;
 use App\Domain\Cases\FactSource;
+use App\Domain\Workflow\WorkflowException;
+use App\Domain\Workflow\WorkflowPolicy;
 use App\Enums\Role;
 use App\Models\CareTask;
 use App\Models\ImagingCase;
 use App\Models\UrgentAlert;
+use App\Models\UrgentAlertEvent;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
@@ -112,6 +115,7 @@ class UrgencyService
                     'status' => 'OPEN',
                 ]);
                 AuditLogger::record('urgent.raised', $by, $case, [$source]);
+                $this->event($alert, $by, 'raised', $note ? mb_substr($note, 0, 500) : null, null, $case->version);
             }
             // The safety fact keeps decisions honest (stale + HOLD); closed cases keep their record unchanged.
             $current = $this->facts->current($case);
@@ -132,10 +136,14 @@ class UrgencyService
      */
     public function resolve(ImagingCase $case, User $by, string $resolution): void
     {
-        abort_unless(in_array($by->role, self::RESOLVER_ROLES, true), 403);
-        $case->urgentAlerts()->where('status', 'OPEN')->update([
-            'status' => 'RESOLVED', 'resolved_by' => $by->id, 'resolution' => mb_substr($resolution, 0, 1000), 'resolved_at' => now(), 'updated_at' => now(),
-        ]);
+        abort_unless(in_array($by->role->value, WorkflowPolicy::for($case)->urgentResolverRoles(), true), 403);
+        foreach ($case->urgentAlerts()->where('status', 'OPEN')->get() as $alert) {
+            $alert->update([
+                'status' => 'RESOLVED', 'stage' => 'resolved', 'resolved_by' => $by->id, 'resolver_role' => $by->role->value,
+                'resolution' => mb_substr($resolution, 0, 1000), 'resolved_at' => now(),
+            ]);
+            $this->event($alert, $by, 'resolved', mb_substr($resolution, 0, 1000), null, $case->version);
+        }
         $current = $this->facts->current($case);
         if (($current['urgent_symptoms']->value ?? null) === 'yes') {
             $this->facts->record($case, $by, FactSource::StaffConfirmed, [[
@@ -144,6 +152,80 @@ class UrgencyService
             ]], $case->version, 'Recorded by '.$by->role->label());
             $case->refresh();
         }
+    }
+
+    /**
+     * Lifecycle steps before resolution. None of them resolves the alert or changes the clinical state: each one is
+     * versioned (optimistic check + version bump so other screens see the change), audited and kept as an event.
+     */
+    public function acknowledge(ImagingCase $case, User $by, int $alertId, int $version): UrgentAlert
+    {
+        return $this->step($case, $by, $alertId, $version, ['nurse', 'technologist', 'radiologist'], function (UrgentAlert $a) use ($by, $case) {
+            if ($a->stage !== 'registered') {
+                throw new WorkflowException(__('This alert was already acknowledged.'));
+            }
+            $a->update(['stage' => 'acknowledged']);
+            $this->event($a, $by, 'acknowledged', null, null, $case->version);
+        }, 'urgent.acknowledged');
+    }
+
+    public function assess(ImagingCase $case, User $by, int $alertId, int $version, string $assessment, string $actionTaken): UrgentAlert
+    {
+        if (trim($assessment) === '' || trim($actionTaken) === '') {
+            throw new WorkflowException(__('Document both the in-person assessment and the action taken.'));
+        }
+
+        return $this->step($case, $by, $alertId, $version, ['nurse', 'radiologist'], function (UrgentAlert $a) use ($by, $case, $assessment, $actionTaken) {
+            if (in_array($a->stage, ['registered', 'acknowledged'], true)) {
+                $a->update(['stage' => 'in_assessment']);
+            }
+            $this->event($a, $by, 'assessment', mb_substr(trim($assessment), 0, 1000), mb_substr(trim($actionTaken), 0, 1000), $case->version);
+        }, 'urgent.assessment_recorded');
+    }
+
+    public function refer(ImagingCase $case, User $by, int $alertId, int $version, string $question): UrgentAlert
+    {
+        if (trim($question) === '') {
+            throw new WorkflowException(__('Write what the physician should review.'));
+        }
+
+        return $this->step($case, $by, $alertId, $version, ['nurse', 'technologist'], function (UrgentAlert $a) use ($by, $case, $question) {
+            $a->update(['stage' => 'referred']);
+            $this->event($a, $by, 'referred', mb_substr(trim($question), 0, 1000), null, $case->version);
+        }, 'urgent.referred');
+    }
+
+    private function step(ImagingCase $case, User $by, int $alertId, int $version, array $roles, \Closure $fn, string $audit): UrgentAlert
+    {
+        abort_unless(in_array($by->role->value, $roles, true), 403);
+
+        return DB::transaction(function () use ($case, $by, $alertId, $version, $fn, $audit) {
+            $case->refresh();
+            if ($case->version !== $version) {
+                throw WorkflowException::stale();
+            }
+            $alert = $case->urgentAlerts()->where('id', $alertId)->first();
+            abort_unless($alert, 404);
+            if ($alert->status !== 'OPEN') {
+                throw new WorkflowException(__('This alert is already resolved. A new alert can be raised if symptoms recur.'));
+            }
+            $fn($alert);
+            $affected = ImagingCase::where('id', $case->id)->where('version', $version)->update(['version' => $version + 1, 'updated_at' => now()]);
+            if ($affected !== 1) {
+                throw WorkflowException::stale();
+            }
+            AuditLogger::record($audit, $by, $case->refresh(), ['urgent_alert']);
+
+            return $alert->refresh();
+        });
+    }
+
+    private function event(UrgentAlert $alert, ?User $by, string $kind, ?string $note, ?string $actionTaken, ?int $caseVersion): void
+    {
+        UrgentAlertEvent::create([
+            'urgent_alert_id' => $alert->id, 'imaging_case_id' => $alert->imaging_case_id, 'user_id' => $by?->id,
+            'role' => $by?->role?->value, 'kind' => $kind, 'note' => $note, 'action_taken' => $actionTaken, 'case_version' => $caseVersion,
+        ]);
     }
 
     /** True while an alert is open or the current urgent-symptoms fact says yes. */

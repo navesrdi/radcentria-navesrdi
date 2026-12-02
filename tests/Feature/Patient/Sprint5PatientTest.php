@@ -29,7 +29,7 @@ it('gives the patient portal a greeting, grouped questions with explanations and
 it('records an urgent alert in one press and confirms it only after it exists, without assuming a country', function () {
     $case = scenarioCase('demo-sp', 'hero');
     $this->actingAs(s5Patient($case))->post(route('patient.urgent', $case))
-        ->assertSessionHas('success', fn ($m) => str_contains($m, 'Alert recorded at') && ! str_contains($m, '911') && ! str_contains($m, '192'));
+        ->assertSessionHas('success', fn ($m) => str_contains($m, 'Alert recorded and visible') && ! str_contains($m, '911') && ! str_contains($m, '192'));
     expect($case->urgentAlerts()->where('status', 'OPEN')->count())->toBe(1);
 });
 

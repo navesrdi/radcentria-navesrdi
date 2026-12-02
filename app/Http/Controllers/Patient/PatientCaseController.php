@@ -110,8 +110,8 @@ class PatientCaseController extends Controller
 
         // Confirmed only after the record exists; no promise of immediate care or continuous monitoring.
         return back()->with('success', $result instanceof CareTask
-            ? __('Recorded at :time as a task for your care team at :institution, who will review it. This app is not monitored continuously and does not replace emergency services: if you feel in danger, call your local emergency number now.', ['time' => $result->created_at->format('H:i'), 'institution' => $case->institution->name])
-            : __('Alert recorded at :time and visible to your care team at :institution. This app does not replace emergency services: if you feel in danger, call your local emergency number now.', ['time' => $result->created_at->format('H:i'), 'institution' => $case->institution->name]));
+            ? __('Recorded as a task for your care team at :institution, who will review it. This app is not monitored continuously and does not replace emergency services: if you feel in danger, call your local emergency number now.', ['institution' => $case->institution->name])
+            : __('Alert recorded and visible to your care team at :institution. This app does not replace emergency services: if you feel in danger, call your local emergency number now.', ['institution' => $case->institution->name]));
     }
 
     public function issuePassport(Request $request, ImagingCase $case, PassportService $passports): RedirectResponse

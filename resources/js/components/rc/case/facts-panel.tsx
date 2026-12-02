@@ -94,17 +94,20 @@ function FactRow({ item, caseId, version, canEdit }: { item: FactItem; caseId: n
                             <History className="size-4" />
                         </Button>
                     )}
-                    {canEdit && needsValidation && (
+                    {canEdit && item.key === 'urgent_symptoms' && (
+                        <span className="text-muted-foreground max-w-40 text-right text-xs">{t('Managed in the urgent alert panel')}</span>
+                    )}
+                    {canEdit && needsValidation && item.key !== 'urgent_symptoms' && (
                         <Button size="sm" variant="outline" onClick={confirm} disabled={busy}>
                             <Check className="size-3.5" /> {t('Confirm')}
                         </Button>
                     )}
-                    {canEdit && mode === 'view' && (
+                    {canEdit && mode === 'view' && item.key !== 'urgent_symptoms' && (
                         <Button
                             size="sm"
                             variant="ghost"
                             onClick={() => setMode('correct')}
-                            aria-label={cur ? `Correct ${item.label}` : `Add ${item.label}`}
+                            aria-label={cur ? t('Correct :item', { item: item.label }) : t('Add :item', { item: item.label })}
                         >
                             {cur ? <Pencil className="size-3.5" /> : <Plus className="size-3.5" />}
                         </Button>

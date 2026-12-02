@@ -244,6 +244,18 @@ export interface UrgentAlertItem {
     resolvedBy: string | null;
     resolution: string | null;
     resolvedAt: string | null;
+    stage: 'registered' | 'acknowledged' | 'in_assessment' | 'referred' | 'resolved';
+    resolverRole?: string | null;
+    hasAssessment: boolean;
+    events: {
+        id: number;
+        kind: string;
+        note: string | null;
+        actionTaken: string | null;
+        by: string | null;
+        role: string | null;
+        at: string | null;
+    }[];
 }
 
 export interface AgentRunState {

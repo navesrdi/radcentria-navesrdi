@@ -190,17 +190,34 @@ class CasePresenter
 
         $passport = $case->qrTokens()->latest('id')->first();
 
-        $alerts = $case->urgentAlerts()->with('raiser', 'resolver')->latest('id')->limit(5)->get();
+        $alerts = $case->urgentAlerts()->with('raiser', 'resolver', 'events.user')->latest('id')->limit(5)->get();
+        $resolverRoles = $policy->urgentResolverRoles();
+        $roleV = $user->role->value;
 
         return [
             'case' => $this->header($case),
             'care' => $this->careTimeline($case),
             'urgent' => [
                 'active' => $this->urgency->isActive($case),
+                // Institution policy: who may resolve. Each step is permission-checked again on the server.
+                'resolverRoles' => $resolverRoles,
+                'can' => [
+                    'acknowledge' => in_array($roleV, ['nurse', 'technologist', 'radiologist'], true),
+                    'assess' => in_array($roleV, ['nurse', 'radiologist'], true),
+                    'refer' => in_array($roleV, ['nurse', 'technologist'], true),
+                    'resolve' => in_array($roleV, $resolverRoles, true),
+                ],
                 'alerts' => $alerts->map(fn ($a) => [
-                    'id' => $a->id, 'status' => $a->status, 'source' => $a->source, 'sourceLabel' => $a->sourceLabel(), 'note' => $a->note,
+                    'id' => $a->id, 'status' => $a->status, 'stage' => $a->stage ?? ($a->status === 'OPEN' ? 'registered' : 'resolved'),
+                    'source' => $a->source, 'sourceLabel' => $a->sourceLabel(), 'note' => $a->note,
                     'raisedBy' => $a->raiser?->name, 'raisedAt' => $a->created_at?->toIso8601String(),
-                    'resolvedBy' => $a->resolver?->name, 'resolution' => $a->resolution, 'resolvedAt' => $a->resolved_at?->toIso8601String(),
+                    'resolvedBy' => $a->resolver?->name, 'resolverRole' => $a->resolver_role ? Role::from($a->resolver_role)->label() : null,
+                    'resolution' => $a->resolution, 'resolvedAt' => $a->resolved_at?->toIso8601String(),
+                    'hasAssessment' => $a->events->contains('kind', 'assessment'),
+                    'events' => $a->events->map(fn ($e) => [
+                        'id' => $e->id, 'kind' => $e->kind, 'note' => $e->note, 'actionTaken' => $e->action_taken,
+                        'by' => $e->user?->name, 'role' => $e->role ? Role::from($e->role)->label() : null, 'at' => $e->created_at?->toIso8601String(),
+                    ])->values(),
                 ])->values(),
             ],
             // Deterministic blockers on the path to acquisition (rules engine + workflow guard, never the AI).
@@ -301,6 +318,9 @@ class CasePresenter
             'agent.run' => __('AI assistant run'),
             'fhir.imported' => __('Imported from SIIM FHIR'),
             'urgent.raised' => __('Urgent alert raised'),
+            'urgent.acknowledged' => __('Urgent alert acknowledged'),
+            'urgent.assessment_recorded' => __('Urgent alert: in-person assessment recorded'),
+            'urgent.referred' => __('Urgent alert: physician review requested'),
             'workflow.resolve_urgent_alert' => __('Urgent alert resolved by staff after assessment'),
             'demo.sandbox_created' => __('Sandbox case created'),
             'report.preliminary' => __('Preliminary report saved'),
@@ -419,7 +439,10 @@ class CasePresenter
             foreach ($stages as &$st) {
                 if (in_array($st['status'], ['current', 'blocked'], true)) {
                     $st['status'] = 'blocked';
-                    $st['note'] = $forPatient ? __('Your care team has been alerted.') : __('Urgent alert open: assess and resolve before routine steps.');
+                    $st['note'] = $forPatient ? __('Your care team has been alerted.')
+                        : ($this->urgency->openAlert($case)?->stage === 'referred'
+                            ? __('Urgent alert: physician review requested; the alert stays open until it is resolved.')
+                            : __('Urgent alert open: assess and resolve before routine steps.'));
                     break;
                 }
             }
@@ -516,7 +539,7 @@ class CasePresenter
             'journey' => $this->journey($case),
             'care' => $this->careTimeline($case, true),
             'urgent' => $urgent,
-            'urgentAlert' => $openAlert ? ['raisedAt' => $openAlert->created_at?->toIso8601String(), 'source' => $openAlert->source] : null,
+            'urgentAlert' => $openAlert ? ['raisedAt' => $openAlert->created_at?->toIso8601String(), 'source' => $openAlert->source, 'stage' => $openAlert->stage] : null,
             'messages' => $case->messages()->where('channel', 'patient')->orderBy('id')->get()
                 ->map(fn ($m) => ['id' => $m->id, 'author' => $m->author, 'body' => $m->body, 'payload' => $m->payload, 'agentRunId' => $m->agent_run_id, 'createdAt' => $m->created_at?->toIso8601String()]),
         ];
@@ -571,6 +594,7 @@ class CasePresenter
             'id' => $case->id,
             'reference' => $case->reference,
             'urgent' => $urgent,
+            'urgentStage' => $urgent ? $this->urgency->openAlert($case)?->stage : null,
             'priority' => self::priority($case, $urgent),
             'priorityLabel' => self::priorityLabel(self::priority($case, $urgent)),
             'patient' => $case->patient->name,

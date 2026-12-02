@@ -44,6 +44,9 @@ class WorkflowPolicy
             'passport_ttl_hours' => 72,
             // R04: when on, acquisition needs a documented, current consent decision (reading material is not consent).
             'consent_required' => false,
+            // Who may resolve an urgent alert after assessment (institution policy). The physician-first example
+            // requires a physician; nursing then has a working path: document the assessment and request review.
+            'urgent_resolution' => $preset === WorkflowPreset::StandingProtocol ? 'nurse_or_radiologist' : 'radiologist',
         ];
     }
 
@@ -70,6 +73,9 @@ class WorkflowPolicy
     {
         $snap = $case->policy_snapshot;
         if (is_array($snap) && isset($snap['settings'], $snap['preset'])) {
+            // Cases pinned before the urgent-resolution policy existed keep the behavior they were created with.
+            $snap['settings'] += ['urgent_resolution' => 'nurse_or_radiologist'];
+
             return new self(WorkflowPreset::from($snap['preset']), array_merge(self::defaults(WorkflowPreset::from($snap['preset'])), $snap['settings']));
         }
 
@@ -128,6 +134,12 @@ class WorkflowPolicy
         $map = array_merge(array_fill_keys(self::UNKNOWN_RULES, 'INFORMATION_REQUIRED'), (array) ($this->settings['unknown_outcomes'] ?? []));
 
         return array_filter($map, fn ($v, $k) => in_array($k, self::UNKNOWN_RULES, true) && in_array($v, self::UNKNOWN_OUTCOME_OPTIONS, true), ARRAY_FILTER_USE_BOTH);
+    }
+
+    /** Roles allowed to resolve an urgent alert under this policy. */
+    public function urgentResolverRoles(): array
+    {
+        return ($this->settings['urgent_resolution'] ?? 'nurse_or_radiologist') === 'radiologist' ? ['radiologist'] : ['nurse', 'radiologist'];
     }
 
     public function labMaxAgeDays(): int

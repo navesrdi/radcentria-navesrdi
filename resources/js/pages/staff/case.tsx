@@ -5,6 +5,7 @@ import { ChangesSinceIntake, EscalationsAndDecisions } from '@/components/rc/cas
 import { FactsPanel } from '@/components/rc/case/facts-panel';
 import { ReadinessPanel, type ReadinessRow } from '@/components/rc/case/readiness-panel';
 import { ScreeningPanel } from '@/components/rc/case/screening-panel';
+import { UrgentPanel, type UrgentData } from '@/components/rc/case/urgent-panel';
 import { EvidenceCardView } from '@/components/rc/evidence-card';
 import { Panel } from '@/components/rc/fields';
 import { CareTimeline, type CareTimelineData } from '@/components/rc/journey';
@@ -25,11 +26,10 @@ import {
     type Protocol,
     type Screening,
     type TimelineEvent,
-    type UrgentAlertItem,
     type WorkflowAction,
 } from '@/types/case';
 import { Head, Link, usePage, usePoll } from '@inertiajs/react';
-import { ArrowRight, Ban, Info, QrCode, RefreshCw, ShieldCheck, Siren } from 'lucide-react';
+import { ArrowRight, Ban, Info, QrCode, RefreshCw, ShieldCheck } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 interface Props {
@@ -47,7 +47,7 @@ interface Props {
     timeline: TimelineEvent[];
     messages: ChatMessage[];
     passport: { issuedAt: string; redeemedAt: string | null; expired: boolean; revoked: boolean } | null;
-    urgent: { active: boolean; alerts: UrgentAlertItem[] };
+    urgent: UrgentData;
     aftersign: AfterSignData | null;
     blockers: string[];
     reviewable: { key: string; ruleId: string; message: string }[];
@@ -93,7 +93,7 @@ export default function CasePage() {
             caseId={c.id}
             version={baseVersion}
             locked={stale}
-            actions={p.actions}
+            actions={p.actions.filter((a) => a.name !== 'resolve_urgent_alert')}
             protocols={p.protocols}
             currentProtocolId={c.protocol?.id ?? null}
             evidence={p.evidence}
@@ -241,7 +241,14 @@ export default function CasePage() {
                 </header>
 
                 <CareTimeline data={p.care} />
-                <NextForYou actions={p.actions} blockers={p.blockers} care={p.care} roleLabel={auth.user.roleLabel} />
+                <UrgentPanel caseId={c.id} version={baseVersion} locked={stale} data={p.urgent} />
+                <NextForYou
+                    actions={p.actions.filter((a) => a.name !== 'resolve_urgent_alert')}
+                    urgentOpen={p.urgent.active && role !== 'admin'}
+                    blockers={p.blockers}
+                    care={p.care}
+                    roleLabel={auth.user.roleLabel}
+                />
                 {p.readiness && <ReadinessPanel rows={p.readiness} />}
 
                 {p.case.modality === 'MR' && (
@@ -261,31 +268,6 @@ export default function CasePage() {
                             {t('Open the MRI Safety Navigator')}
                         </Link>
                     </section>
-                )}
-
-                {p.urgent.active && (
-                    <div
-                        role="alert"
-                        className="flex items-start gap-3 rounded-lg border-2 border-red-600 bg-red-50 p-3 text-red-950 dark:bg-red-950 dark:text-red-50"
-                    >
-                        <Siren className="mt-0.5 size-5 shrink-0" aria-hidden />
-                        <div className="text-sm">
-                            <p className="font-bold">{t('Active urgent alert — routine progression is blocked')}</p>
-                            {p.urgent.alerts
-                                .filter((a) => a.status === 'OPEN')
-                                .map((a) => (
-                                    <p key={a.id}>
-                                        {a.sourceLabel}
-                                        {a.raisedBy ? ` · ${a.raisedBy}` : ''} · {formatDateTime(a.raisedAt)}
-                                    </p>
-                                ))}
-                            <p className="mt-1">
-                                {role === 'nurse' || role === 'radiologist'
-                                    ? t('Assess the patient now, then document the assessment with "Resolve urgent alert" below.')
-                                    : t('Notify a nurse or radiologist now. Only they can resolve the alert after assessing the patient.')}
-                            </p>
-                        </div>
-                    </div>
                 )}
 
                 {stale && (
@@ -405,7 +387,9 @@ function NextForYou({
     blockers,
     care,
     roleLabel,
+    urgentOpen,
 }: {
+    urgentOpen: boolean;
     actions: WorkflowAction[];
     blockers: string[];
     care: CareTimelineData;
@@ -423,6 +407,12 @@ function NextForYou({
                 <h2 id="next-h" className="font-semibold">
                     {t('What to do now')} <span className="text-muted-foreground font-normal">· {roleLabel}</span>
                 </h2>
+                {urgentOpen && (
+                    <p className="font-medium text-red-800 dark:text-red-200">
+                        <ArrowRight className="mr-1 inline size-4" aria-hidden />
+                        {t('First: handle the urgent alert above.')}
+                    </p>
+                )}
                 {ready.length > 0 ? (
                     <p>
                         <ArrowRight className="mr-1 inline size-4 text-teal-700 dark:text-teal-300" aria-hidden />

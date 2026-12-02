@@ -77,6 +77,11 @@ class CaseController extends Controller
             'items.*.supersedes_id' => ['nullable', 'integer'],
         ]);
 
+        // Urgency is managed only through the alert lifecycle (acknowledge → assess → resolve), never by editing the fact.
+        if (collect($data['items'])->contains(fn ($i) => ($i['key'] ?? null) === 'urgent_symptoms')) {
+            return back()->with('error', __('Urgent symptoms are managed in the urgent alert panel (assessment and resolution), not by editing the fact.'));
+        }
+
         // Source note required for staff-entered values: who/what it came from.
         $facts->record($case, $request->user(), FactSource::StaffConfirmed, $data['items'], (int) $data['version'],
             'Recorded by '.$request->user()->role->label());

@@ -71,6 +71,9 @@ it('requires an authorized human with a documented assessment to resolve an urge
 
     act(demoUser('demo-sp', 'technologist'), $case, 'resolve_urgent_alert', ['reason' => 'looks fine'])->assertForbidden();
     act(demoUser('demo-sp', 'nurse'), $case, 'resolve_urgent_alert')->assertSessionHas('error'); // reason required
+    act(demoUser('demo-sp', 'nurse'), $case, 'resolve_urgent_alert', ['reason' => 'ok'])->assertSessionHas('error'); // assessment first
+    $u = app(UrgencyService::class);
+    $u->assess($case->refresh(), demoUser('demo-sp', 'nurse'), $u->openAlert($case)->id, $case->version, 'Seen at the desk (simulated).', 'Observed (simulated).');
     act(demoUser('demo-sp', 'nurse'), $case, 'resolve_urgent_alert', ['reason' => 'Assessed at desk: no current symptoms; vitals normal (simulated).'])->assertSessionMissing('error');
 
     expect(app(UrgencyService::class)->isActive($case->refresh()))->toBeFalse();

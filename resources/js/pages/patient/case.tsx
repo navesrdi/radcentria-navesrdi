@@ -45,7 +45,7 @@ interface Props {
     drafts: { id: number; key: string; label: string; value: string }[];
     care: CareTimelineData;
     urgent: boolean;
-    urgentAlert: { raisedAt: string | null; source: string } | null;
+    urgentAlert: { raisedAt: string | null; source: string; stage?: string } | null;
     postExamTask: { status: string; createdAt: string; resolvedAt: string | null } | null;
     learnMore: { id: string; title: string; publisher: string; url: string; language: string; status: string }[];
     aftersign: {
@@ -149,6 +149,7 @@ export default function PatientCase() {
                     caseId={c.id}
                     active={p.urgent}
                     raisedAt={p.urgentAlert?.raisedAt ?? null}
+                    seen={!!p.urgentAlert?.stage && p.urgentAlert.stage !== 'registered'}
                     postExam={p.postExamTask}
                     institution={c.institution}
                 />
@@ -389,12 +390,14 @@ function UrgentAction({
     caseId,
     active,
     raisedAt,
+    seen,
     postExam,
     institution,
 }: {
     caseId: number;
     active: boolean;
     raisedAt: string | null;
+    seen?: boolean;
     postExam: Props['postExamTask'];
     institution: string;
 }) {
@@ -432,6 +435,7 @@ function UrgentAction({
                               institution,
                           })
                         : t('Recorded as a task for your care team at :institution, who will review it.', { institution })}{' '}
+                    {active && seen && <strong>{t('A member of your care team has seen your alert.')} </strong>}
                     {t('This app is not monitored continuously and does not replace emergency services.')}
                 </p>
             )}

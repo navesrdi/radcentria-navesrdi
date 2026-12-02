@@ -16,6 +16,7 @@ use App\Http\Controllers\Staff\LibraryController;
 use App\Http\Controllers\Staff\MriSafetyController;
 use App\Http\Controllers\Staff\OrderController;
 use App\Http\Controllers\Staff\PassportController;
+use App\Http\Controllers\Staff\UrgentAlertController;
 use App\Http\Controllers\Staff\WorklistController;
 use App\Support\Release;
 use Illuminate\Support\Facades\Route;
@@ -81,6 +82,8 @@ Route::middleware(['auth'])->group(function () {
         Route::post('orders/{order}/amend', [OrderController::class, 'amend'])->name('orders.amend');
         Route::post('orders/{order}/verify', [OrderController::class, 'verify'])->name('orders.verify');
         Route::post('orders/{order}/decide', [OrderController::class, 'decide'])->name('orders.decide');
+        Route::post('cases/{case}/urgent/{alert}/{step}', [UrgentAlertController::class, 'step'])
+            ->whereNumber('alert')->whereIn('step', ['acknowledge', 'assess', 'refer'])->middleware('throttle:30,1')->name('urgent.step');
         Route::post('care-tasks/{task}/resolve', [CareTaskController::class, 'resolve'])->middleware('role:nurse,radiologist')->name('care-tasks.resolve');
         Route::get('cases/{case}', [CaseController::class, 'show'])->name('cases.show');
         Route::post('cases/{case}/facts', [CaseController::class, 'facts'])->name('cases.facts');
