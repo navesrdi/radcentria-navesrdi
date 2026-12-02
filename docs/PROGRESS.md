@@ -24,6 +24,8 @@ _Last updated: 2026-12-01 BRT (Sprint 4.0)_
 
 - **Road to 20/20 (Dec 1)**: urgent alert lifecycle (P0), order interpretation in context + order ↔ case link (P0), Marie three-level answers, six judge scenarios, My Questions / calendar / facility guidance, urgent-resolution policy in the Control Center. Pushed; not deployed.
 
+- **Release candidate (Dec 2)**: audit findings A1–A5, Marie context, guide B1–B3, interpretation in context, deploy/rollback hardening (drill 23/23), patient UX + "Need help now?", live-AI calibration (Marie 23/23, AfterSign 8/8, ≈ US$ 0.80). Pushed; not deployed.
+
 ## In progress
 - Waiting on the team: `demo:reset` before judging (not during) if not yet run, clinical review (REVIEW.md, now with §G for translations and Marie), `SIIM_API_KEY` for the live FHIR test, backup recording.
 

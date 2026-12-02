@@ -4,6 +4,19 @@
 **URL:** https://radcentria.navesrdi.com · everything is one click, no sign-up.
 
 
+## Release candidate — what changed for the demo
+
+- Patients reach the urgent path through **Need help now?** (top of the page) → *I feel unwell right now* → *Send an
+  urgent alert to my care team* (two explicit steps; no accidental alert). Saying "I don't have chest pain" or "what if
+  I faint?" in the chat no longer raises an alert.
+- The patient page shows one primary action (Start pre-screening / Show my Imaging Passport / Read the message); the
+  rest is in collapsed rows.
+- The judge guide follows the scenario you picked and never covers buttons (column on wide screens, bottom sheet
+  otherwise). AfterSign is "done" only after the simulated recipient acknowledges; the follow-up stays pending.
+- In the Urgent handoff scenario the nurse sees the next available action after resolving.
+- Talking point for integrity: a linked requisition that is cancelled or contradicts the plan blocks acquisition, and a
+  second decision on an outdated screen is refused ("updated by another professional").
+
 ## Road to 20/20 — three timed scripts (rehearse on the live site before judging)
 
 All paths start on the landing: **Are you a hackathon judge?** Every scenario is a private sandbox (synthetic data);
@@ -27,7 +40,7 @@ nothing depends on a live external call (AI and FHIR have labeled offline modes)
 1. Landing (15 s): problem, Center of Care, responsible AI.
 2. **Contrast safety** journey as in the 90 s script (90 s), pointing out: per-field provenance, unknown ≠ "no",
    decisions bound to reviewed findings, the Marie three-level answer.
-3. **Urgent handoff · US-style** (40 s): the patient already pressed *I have symptoms now*; the guide banner says who
+3. **Urgent handoff · US-style** (40 s): the patient already sent an urgent alert from *Need help now?*; the guide banner says who
    acts; as nurse **Acknowledge alert → document the assessment → Request physician review**; the nurse cannot
    resolve (institution policy); as radiologist **Resolve alert** with a justification; the routine path resumes with
    every other check still in place.
@@ -52,7 +65,7 @@ Say it: answers carry the badge *Scripted demo · not live AI*; FHIR import offe
 |---|---|---|
 | 0:00 | Landing page | "RadCentria, *Intelligence at the Center of Imaging Care*: **one patient, one journey, one connected care team**, from preparation and safety screening to acquisition, the report and follow-up. Our AI assistant is **Marie**, named in tribute to Marie Skłodowska-Curie; she's software, and she never decides." |
 | 0:12 | **Brazilian Medical Center → Start a fresh sandbox case** → patient view. Switch the language to **Português** | "I'm a synthetic patient before a contrast CT, with my own private care team. The whole platform speaks English, Portuguese and Spanish, and the clinical rules are identical in all three." Type: *"Tive urticária depois de um contraste de tomografia há uns dez anos."* Switch back to English if you prefer. |
-| 0:30 | **That's right** on the proposals; answer the rest; **Submit**. Point at the red **I have symptoms now** bar | "Nothing counts until I confirm, and it never tells me I'm cleared. This button alerts the team even with no AI and no chat. I get an **Imaging Passport**: a QR with no personal data." |
+| 0:30 | **That's right** on the proposals; answer the rest; **Submit**. Point at **Need help now?** at the top | "Nothing counts until I confirm, and it never tells me I'm cleared. "Need help now?" separates a question, a message to the team and an urgent alert (confirmed explicitly), and works with no AI and no chat. I get an **Imaging Passport**: a QR with no personal data." |
 | 0:50 | Guide → **Open as Nurse** → passport code → **Confirm** items, add creatinine + date → **Complete** | "Every value keeps its provenance; originals are never erased; a lab needs its collection date." |
 | 1:10 | Guide → **Open as Technologist** → point at the **care timeline** and **What to do now** → **CT-AP-IV** → safety gates appear → **Draft with Marie** → **Send escalation** | "A single **safety guard** in code, not in the AI, blocks the path: prior reaction, details unknown. Marie shows where every answer came from in **Response details** and only cites sources she actually retrieved. A human sends the escalation." |
 | 1:35 | Guide → **Open as Radiologist** | "The radiologist works top-down: alerts, what changed, screening, the order and protocol, the escalation, suggested evidence, then the decision. Nothing is preselected." **Modify protocol → CT-AP-NC**, rationale, **Record decision**. |

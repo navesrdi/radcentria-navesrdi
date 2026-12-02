@@ -1,14 +1,10 @@
 # Next sprint — candidates (ordered)
 
-1. **Deploy this sprint** (team action): 3 additive migrations, see [DEPLOY.md](DEPLOY.md) §0. Then production smoke and
-   one judge walkthrough per scenario on the live site.
-2. **Clinical review** of [REVIEW.md](REVIEW.md) §I and §J by Guilherme and Victor (urgent policy defaults, order
-   interpretation rules, renal question split, mortise rule, facility wording).
-3. **Live AI smoke** (needs explicit authorization for paid calls): one short Marie run per role and one AfterSign
-   extraction, recorded with token counts.
-4. **Optional LLM order extraction** (§6.2): structured output, verbatim-excerpt validation, disagreement with the
-   deterministic interpreter → "conflicting", deterministic fallback labeled.
-5. **Admin form for facility guidance** and educational material per institution.
-6. **Impact Lab** from recorded events only (orders reviewed, conflicts detected, alerts handled, follow-ups closed) —
-   no invented outcome metrics.
-7. Patient-facing consent with document versioning; operational status with real timestamps.
+1. **Deploy the release candidate** (team action) with the NEW scripts: [DEPLOY.md](DEPLOY.md) §0 (`RC_APP_DIR=… bash /tmp/rc-deploy.sh`),
+   then production smoke and one walkthrough per scenario on the live site.
+2. **Clinical review** of [REVIEW.md](REVIEW.md) §I, §J and §K by Guilherme and Victor.
+3. **Independent re-audit** using [REVIEW.md](REVIEW.md) §L.
+4. Staff screens: the same design pass the patient page got (three levels: essential / expandable / audit).
+5. Optional LLM order extraction behind the deterministic interpreter (structured output with verbatim excerpts;
+   disagreement → "conflicting"); only with its own eval and no regression.
+6. Admin form for facility guidance; patient-facing consent with document versioning; Impact Lab from recorded events.

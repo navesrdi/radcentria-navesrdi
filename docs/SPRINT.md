@@ -1,3 +1,24 @@
+# Final release candidate (2026-12-02)
+
+Trigger: independent audit of `93d5548` (16/20, NO GO) + team UX review + live-AI authorization. Rules: no deploy, no
+production reset, synthetic data, additive migration, DRAFT stays DRAFT. State: [EXECUTION_STATE.md](EXECUTION_STATE.md).
+
+| Block | Item | Status | Evidence | Commit |
+|---|---|---|---|---|
+| 1 | A1 order ↔ plan ↔ protocol ↔ acquisition (patient, modality, region, laterality, contrast, status, intent) at every dependent transition; cancel/suspend/material change → stale + hold; reconciliation cannot release an incompatible plan; consent re-check | ✅ | `OrderCaseIntegrityTest` | 61a5012 |
+| 1 | A2 current-catalog approval, version compare-and-swap, bounded SQLITE_BUSY recovery (409) | ✅ | `ReleaseCandidateConcurrencyTest` (real processes) | 61a5012 |
+| 1 | A3 contrast per statement EN/PT/ES, base protocol must match stated contrast, FHIR intent kept | ✅ | `OrderInterpretationRcTest` | 61a5012 |
+| 1 | A4 urgent alert actionable after cancellation; A5 case access for orders and care tasks | ✅ | `UrgentAfterCancellationTest`, `AssignmentAccessTest` | 61a5012 |
+| 2 | Marie canonical context (MRI + gadolinium never CT iodinated); inconsistent context → uncertainty, no model call | ✅ | `MarieContextTest` | a0e6ed7 |
+| 3 | B1 guide never covers actions; B2 guide per scenario/preset/role/state; B3 sent ≠ received ≠ follow-up done | ✅ | `GuideContextTest`, `scenario-acceptance.mjs` | 14722ba, 3dc4463 |
+| 4 | Current request vs prior exams / past urgency / old injury; chat rule ignores negated and hypothetical mentions | ✅ | `OrderInterpretationRcTest`, `GuideContextTest` | 61a5012, 14722ba |
+| 5 | Standalone SQLite snapshot/verify, WAL-consistent emergency copy, `RC_APP_DIR` bootstrap, SHA + asset checks | ✅ | `scripts/deploy-drill.sh` 23/23 | aec34c2, e9f6e42 |
+| UX | Patient page (one primary action), "Need help now?", nurse next action, readiness in words | ✅ | before/after screenshots | 14722ba, 3dc4463 |
+| AI | Live battery Marie 12/23 → 23/23 after calibration; AfterSign 8/8 | ✅ | [MARIE_EVAL.md](MARIE_EVAL.md) | 0f9c306 |
+| — | LLM order extraction | ⏳ not built (optional) | — | — |
+
+---
+
 # Road to 20/20 sprint (2026-12-01)
 
 Rules: no deploy, no production reset, no paid AI calls, synthetic data only, additive migrations, push after green.

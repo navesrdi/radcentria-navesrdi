@@ -1,6 +1,6 @@
 # Self-assessment against the RSNA judging criteria (evidence-based, not a score claim)
 
-Written 2026-12-01 at the end of the "Road to 20/20" sprint, from the perspective of a skeptical judge. Estimates are
+Updated 2026-12-02 for the release candidate (after an independent audit scored the deployed `93d5548` 16/20, NO GO), from the perspective of a skeptical judge. Estimates are
 ours; they exist to find weaknesses before judges do.
 
 ## 1. Relevance to Medical Imaging — estimate 4.5 / 5
@@ -28,12 +28,16 @@ changes that invalidate decisions on the linked case.
 **What stops a 5:** several elements exist individually in commercial products; the novelty is the integration, which
 judges must experience end to end (hence the guided scenarios).
 
-## 4. Execution & Integration — estimate 4 / 5
-**Evidence:** Pest 261 tests (5,933 assertions), browser E2E for both presets, role-switch (38 checks), urgent handoff,
-Marie presentation, QR, MRI, accessibility (66 automated checks), responsive and UI checks — all run locally against an
-isolated database with AI offline; static checks clean. Production smoke 10/10 at the previous deploy.
-**What stops a 5:** this sprint is **not deployed** yet; live AI not exercised this sprint; some flows (facility
-editing, consent for patients, Impact Lab) are absent; the deterministic interpreter is not an LLM.
+## 4. Execution & Integration — estimate 4 / 5 (audit: 3 / 5 on `93d5548`)
+**Evidence (release candidate):** every reproduced P0 of the audit fixed at the root (order ↔ plan ↔ acquisition
+checked on the current state at every dependent transition; current-catalog approvals with version compare-and-swap;
+bounded SQLITE_BUSY recovery; urgent alerts actionable after cancellation; case-assignment access). Pest 330 tests
+(6,700+ assertions) including 4 races with real PHP processes; browser E2E, urgent, AfterSign at 390 px with the guide
+open, role switch, Marie EN/pt-BR, accessibility, responsive, MRI, QR, languages, and a 10-run scenario acceptance from
+the landing — all on an isolated database. Live AI battery: Marie 23/23 after calibration, AfterSign 8/8 (≈ US$ 0.80).
+Deploy/rollback rehearsed on a disposable clone (23/23).
+**What stops a 5:** not deployed yet; the live-AI battery is smoke-level; staff screens got targeted fixes rather than a
+full redesign; the order interpreter is deterministic.
 
 ## Highest-risk moments in a live judging session
 1. A judge types an unusual requisition → mitigated: unknown/conflicting become questions, never filled in.

@@ -162,3 +162,43 @@ _Reviewer:_ ______________________  _Date:_ ____________
 | J8 | Marie levels | Default: answer + next step + actions; "Why this guidance?": facts, unknowns, open items, sources; audit for staff | Nothing clinically important hidden by default | `scripts/marie-check.mjs` | ☐ |
 | J9 | Patient texts | My Questions, "where to go", calendar wording (synthetic facility) | Plain language, no promises | `PatientJourneyExtrasTest` | ☐ |
 | J10 | New translations | Urgent, orders, Marie, scenarios, patient extras | DRAFT until native review | `I18nTest` | ☐ |
+
+## K. Release candidate — clinical review checklist (Guilherme Naves de Lima Alves and Victor Guerra Martins)
+
+Nothing below was approved by the development agent; every item stays DRAFT until you decide.
+
+| # | Item | Current rule / text | Expected behavior | Test | Reviewer decision |
+|---|---|---|---|---|---|
+| K1 | Order ↔ plan compatibility | Linked order must match patient (when named), modality, region, laterality (conflict = unclear) and contrast; otherwise safety check, decision acknowledgement and acquisition are blocked | Fields complete? Is laterality-unknown acceptable for non-lateral exams? | `OrderCaseIntegrityTest` | ☐ approve ☐ edit ☐ reject |
+| K2 | Contrast divergence | Order "no contrast" vs plan with contrast is accepted only after a radiologist "modify protocol" decision made after the order change, then explicit reconciliation | Right gate? | `OrderCaseIntegrityTest` | ☐ |
+| K3 | Cancel / suspend | A cancelled or suspended linked order puts a ready case on hold and stales the decision; a newer active order supersedes it | Correct for your workflow? | `OrderCaseIntegrityTest` | ☐ |
+| K4 | Consent after order change | Consent documented before a material order change must be confirmed again (only when consent is required) | Acceptable? | `OrderCaseIntegrityTest` | ☐ |
+| K5 | Contrast wording | "with and without" = requested; "with or without", "if needed", "at the radiologist's discretion" = conflicting (ask); allergy / creatinine / prior-exam statements ignored for the request | Phrasings to add? | `OrderInterpretationRcTest` | ☐ |
+| K6 | Base protocol vs stated contrast | No base protocol when the catalog has none matching the stated contrast (e.g. head CT with contrast) | Correct? | `OrderInterpretationRcTest` | ☐ |
+| K7 | Urgent alert after cancellation | Stays open and resolvable; resolving never reopens the exam | Correct? | `UrgentAfterCancellationTest` | ☐ |
+| K8 | Chat safety rule | Red flags in the present → alert without AI; negated ("no chest pain") or hypothetical ("what if I faint?") → no alert, Marie answers; the patient can always send an alert from "Need help now?" | Acceptable risk trade-off? | `GuideContextTest` | ☐ |
+| K9 | "Need help now?" texts | Three paths; urgent path says to call the local emergency number and needs an explicit confirmation | Wording (EN/PT/ES) | manual | ☐ |
+| K10 | Marie answer style | Answer first, ~80/~120 words, no internal codes, facts with source, one limitation | Nothing clinically important lost? | [MARIE_EVAL.md](MARIE_EVAL.md) | ☐ |
+| K11 | AfterSign interval display | "in 6 months" shown as "6 months" (quote unchanged) | Acceptable? | `AfterSignTest` | ☐ |
+
+## L. Checklist for an independent re-audit (release candidate)
+
+Each line can be verified without the development agent (isolated database, AI offline unless stated):
+
+1. `php artisan test` → 330 passed (includes 4 real-process race tests; they need `.env` for the app key).
+2. A1: link a "without contrast" order to a READY contrast CT → refused; cancel a linked order at READY → case on HOLD;
+   force the state to READY → `record_acquisition` refused ("cancelled").
+3. A2: retire a protocol after its proposal → approval refused; approve twice with the same version → second gets
+   "This case was updated by another professional…" (409 for JSON); `ReleaseCandidateConcurrencyTest`.
+4. A3: "CT head with IV contrast not requested" → no contrast; "con contraste… Contraste: no" → conflicting; head CT with
+   contrast → no base protocol; FHIR `active` + `proposal` → `not_actionable`, cannot be linked or approved.
+5. A4: cancel a case with an open alert → still in the queue, resolvable, exam stays cancelled (both presets).
+6. A5: another nurse of the same institution/sandbox, not assigned → no order detail, no care task.
+7. Marie on MRI + gadolinium: `get_case_context` shows MR / Head / IV gadolinium / mri-safety; corrupt the contrast to
+   iodinated → deterministic "inconsistent" answer, no model call.
+8. Guide: Protocol Intelligence never mentions pre-screening; Routine never asks for escalation; AfterSign not complete
+   when only sent; 390 px Send clickable with the guide open (`node scripts/scenario-acceptance.mjs`).
+9. Deploy/rollback: `bash scripts/deploy-drill.sh` → 23/23 on a disposable clone (no server).
+10. Live AI (optional, costs a few cents): `php scripts/marie-eval.php` on `database/eval.sqlite` → compare with
+    [MARIE_EVAL.md](MARIE_EVAL.md).
+

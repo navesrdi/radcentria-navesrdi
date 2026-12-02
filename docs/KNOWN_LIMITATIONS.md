@@ -1,6 +1,6 @@
 # Known limitations (prioritized)
 
-Updated 2026-12-01, "Road to 20/20" sprint. Nothing here is hidden from judges: the product labels what is simulated,
+Updated 2026-12-02, final release candidate. Nothing here is hidden from judges: the product labels what is simulated,
 DRAFT or planned.
 
 ## P1 — tell judges when relevant
@@ -13,9 +13,13 @@ DRAFT or planned.
    **not** built this sprint.
 3. **Simulated clinical actions.** Decisions, acquisition, reports and communications are simulated inside the platform
    (labeled demo inbox); nothing is sent outside. Urgent alerts notify nobody outside the platform.
-4. **Live AI was not exercised this sprint** (no new paid calls were authorized). Marie runs in the labeled offline mode;
-   live paths are covered by mocked tests only.
+4. **Live AI was exercised on a smoke-level battery only** (23 Marie cases + 8 AfterSign reports, synthetic, ≈ US$ 0.80;
+   [MARIE_EVAL.md](MARIE_EVAL.md)). Deterministic checks, not a validation. Live latency varied up to 23 s; a slow API step
+   falls back to the labeled offline mode.
 5. **Facility guidance is synthetic** and configured through institution settings; there is no admin form for it yet.
+
+6b. **Staff screens** received targeted fixes (guide space, readiness wording, next action after an urgent alert), not
+    the full design-system pass the patient page got. At 1280–1599 px the judge guide is a bottom sheet on staff screens.
 
 ## P2 — known gaps
 6. No Impact Lab, institutional analytics dashboard, DICOMweb study viewer, wallet passes or push notifications.
@@ -23,8 +27,10 @@ DRAFT or planned.
 8. Wait-time / operational status beyond the recorded care-timeline stages is not shown (nothing is estimated).
 9. SIIM requests are not coordinated across PHP workers beyond the shared cache cooldown (4-in-flight respected by
    design, not enforced). The SIIM key expires Dec 2, 2026, 18:00 CT.
-10. Order ↔ case link requires matching modality and region; a requisition for a different exam must be linked to its
-    own case (no automatic case creation from an order).
+10. Order ↔ case link requires the order to match the case and its plan (patient when the order names one, modality,
+    region, laterality, contrast). Free-text orders name no patient: identity is the linking professional's
+    responsibility (recorded). No automatic case creation from an order. A cancelled linked order keeps blocking until a
+    newer active order is linked.
 11. Translations (pt-BR, es-419) were produced by the development agent and need native clinical review.
 12. Accessibility verified by automated checks (axe, keyboard, 320 px, large text) — not by assistive-technology users.
 
