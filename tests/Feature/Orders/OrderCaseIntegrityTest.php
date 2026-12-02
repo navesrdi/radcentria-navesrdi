@@ -3,6 +3,7 @@
 use App\Domain\Cases\FactService;
 use App\Domain\Cases\FactSource;
 use App\Domain\Demo\ScenarioFactory;
+use App\Domain\Orders\OrderCaseCheck;
 use App\Domain\Orders\OrderScenarios;
 use App\Domain\Orders\OrderService;
 use App\Domain\Workflow\CaseState;
@@ -225,4 +226,78 @@ it('A2: a second decision based on the same version is rejected with a recoverab
     $this->actingAs($usRad)->post(route('cases.action', [$case, 'record_decision']), ['decision' => 'decline', 'reason' => 'Second (simulated).', 'version' => $staleVersion])
         ->assertSessionHas('error', fn ($e) => str_contains($e, 'updated by another professional'));
     expect($case->refresh()->decisions()->count())->toBe(1);
+});
+
+// ---------- Re-audit of 39e3693 (17/20): every readiness requirement is re-checked at the acquisition gate ----------
+
+it('re-audit: an order back in needs_info (information requested) blocks acquisition and holds the case', function () {
+    $case = rcReady();
+    $o = rcOrder('CT abdomen and pelvis with IV contrast. Indication: follow-up of abdominal pain.');
+    rcLink($o, $case)->assertSessionMissing('error');
+    $this->actingAs(demoUser('demo-sp', 'radiologist'))->post(route('orders.decide', $o->refresh()), ['action' => 'request_info', 'note' => 'Which phase? (synthetic)', 'version' => $o->version])->assertSessionMissing('error');
+    expect($o->refresh()->status)->toBe('needs_info')->and($case->refresh()->state)->toBe(CaseState::Hold);
+    rcForceReady($case);
+    act(demoUser('demo-sp', 'technologist'), $case, 'record_acquisition')->assertSessionHas('error', fn ($e) => str_contains($e, 'clarified or reviewed'));
+});
+
+it('re-audit: a material change of the clinical indication needs reconciliation before acquisition', function () {
+    $case = rcReady();
+    $o = rcOrder('CT abdomen and pelvis with IV contrast. Indication: follow-up of abdominal pain.');
+    rcLink($o, $case)->assertSessionMissing('error');
+    $this->post(route('orders.amend', $o->refresh()), ['text' => 'CT abdomen and pelvis with IV contrast. Indication: suspected bowel perforation.', 'version' => $o->version])->assertSessionMissing('error');
+    expect($o->refresh()->case_review_required)->toBeTrue()->and($o->case_review_reason)->toContain('indication');
+    rcForceReady($case);
+    act(demoUser('demo-sp', 'technologist'), $case, 'record_acquisition')->assertSessionHas('error', fn ($e) => str_contains($e, 'reconcile'));
+});
+
+it('re-audit: changing contrast and then back does NOT restore the invalidated reconciliation (monotonic revisions)', function () {
+    $case = rcReady();
+    $o = rcOrder('CT abdomen and pelvis with IV contrast. Indication: follow-up of abdominal pain.');
+    rcLink($o, $case)->assertSessionMissing('error');
+    $this->post(route('orders.amend', $o->refresh()), ['text' => 'CT abdomen and pelvis without contrast. Indication: follow-up of abdominal pain.', 'version' => $o->version]);
+    $this->post(route('orders.amend', $o->refresh()), ['text' => 'CT abdomen and pelvis with IV contrast. Indication: follow-up of abdominal pain.', 'version' => $o->version]);
+    $o->refresh();
+    expect(ImagingOrder::relevantSignature($o->fields)['contrast_requested'])->toBe($o->reconciled_signature['contrast_requested'])
+        ->and($o->material_revision)->toBe(2)->and($o->driftedSinceReconciliation())->toBeTrue();
+    rcForceReady($case);
+    act(demoUser('demo-sp', 'technologist'), $case, 'record_acquisition')->assertSessionHas('error', fn ($e) => str_contains($e, 'reconcile'));
+});
+
+it('re-audit: consent recorded in the same second as an order change is still older (versions, not clock)', function () {
+    $case = rcReady();
+    $snap = $case->policy_snapshot;
+    $snap['settings']['consent_required'] = true;
+    ImagingCase::where('id', $case->id)->update(['policy_snapshot' => json_encode($snap)]);
+    $this->freezeTime();
+    $nurse = demoUser('demo-sp', 'nurse');
+    $o = rcOrder('CT abdomen and pelvis with IV contrast. Indication: follow-up of abdominal pain.');
+    rcLink($o, $case)->assertSessionMissing('error');
+    app(FactService::class)->record($case->refresh(), $nurse, FactSource::StaffConfirmed, [['key' => 'consent_status', 'value' => 'given']], null);
+    $this->actingAs($nurse)->post(route('orders.decide', $o->refresh()), ['action' => 'suspend', 'note' => 'Paused (synthetic).', 'version' => $o->version])->assertSessionMissing('error');
+    expect(app(ClinicalGuard::class)->consentBlocker($case->refresh()))->toContain('confirm consent again');
+});
+
+it('re-audit: a CT requested with gadolinium never receives or matches the iodinated protocol', function () {
+    $nurse = demoUser('demo-sp', 'nurse');
+    $o = app(OrderService::class)->create($nurse->institution, null, $nurse, 'free_text', 'CT abdomen and pelvis with gadolinium. Indication: pain.');
+    expect($o->fields['contrast_requested']['value'])->toBe('gadolinium')->and($o->proposal['base'])->toBeNull();
+    $case = rcReady();
+    rcLink(rcOrder('CT abdomen and pelvis with gadolinium. Indication: follow-up of abdominal pain.'), $case)->assertSessionHas('error', fn ($e) => str_contains($e, 'gadolinium'));
+});
+
+it('re-audit: legacy FHIR orders without a verifiable intent, unknown contrast and missing side are blockers, not passes', function () {
+    $case = rcReady();
+    $nurse = demoUser('demo-sp', 'nurse');
+    $legacy = app(OrderService::class)->create($nurse->institution, null, $nurse, 'free_text', 'CT abdomen and pelvis with IV contrast. Indication: follow-up of abdominal pain.');
+    ImagingOrder::where('id', $legacy->id)->update(['raw_resource' => json_encode(['resourceType' => 'ServiceRequest', 'id' => 'legacy-1', 'subject' => ['reference' => 'Patient/x']]), 'fhir_intent' => null]);
+    expect(implode(' ', OrderCaseCheck::problems($legacy->refresh(), $case)))->toContain('no verifiable intent');
+
+    $unknown = app(OrderService::class)->create($nurse->institution, null, $nurse, 'free_text', 'CT abdomen and pelvis. Indication: follow-up of abdominal pain.');
+    expect(implode(' ', OrderCaseCheck::problems($unknown, $case)))->toContain('does not state whether contrast');
+    rcLink($unknown, $case)->assertSessionMissing('error'); // missing information may be linked…
+    expect(implode(' ', app(ClinicalGuard::class)->progressionBlockers($case->refresh())))->toContain('does not state whether contrast'); // …but blocks readiness
+
+    $ankle = new ImagingCase(['institution_id' => $case->institution_id, 'sandbox_key' => null, 'modality' => 'XR', 'body_region' => 'Ankle', 'contrast' => 'none']);
+    $xr = app(OrderService::class)->create($nurse->institution, null, $nurse, 'free_text', 'X-ray ankle without contrast. Indication: pain after a fall today.');
+    expect(implode(' ', OrderCaseCheck::problems($xr, $ankle)))->toContain('Laterality is not stated');
 });

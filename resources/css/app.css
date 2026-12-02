@@ -344,3 +344,8 @@ body.guide-open.guide-compact main#main {
         margin-right: 27rem !important;
     }
 }
+
+/* Keyboard focus never lands under the judge guide: scrolling to a focused control keeps room above the guide. */
+html:has(body.guide-open) {
+    scroll-padding-bottom: calc(var(--rc-guide-h, 9rem) + 1rem);
+}

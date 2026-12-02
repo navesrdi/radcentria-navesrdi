@@ -98,6 +98,18 @@ dataset('chat mentions', [
     ['No fever. But I have chest pain now.', 'current'],
     ['What should I do? I have chest pain right now', 'current'],
     ['I had trouble breathing after a CT dye about ten years ago', 'past'],
+    // re-audit: every mention is read in its own clause, not only the first one of the sentence
+    ["I don't have chest pain but I can't breathe now", 'current'],
+    ['Não tenho dor no peito, mas estou com falta de ar agora', 'current'],
+    ['No tengo dolor en el pecho pero no puedo respirar ahora', 'current'],
+    ['I had chest pain this morning but it went away', 'past'],
+    ['Tive falta de ar ontem, já passou', 'past'],
+    ['Tuve dolor en el pecho, ya pasó', 'past'],
+    ['No shortness of breath, no chest pain.', null],
+    ['If I faint, who helps me? My throat is closing now.', 'current'],
+    ['Ya no puedo respirar', 'current'],
+    ['I can no longer breathe', 'current'],
+    ['Já não consigo respirar', 'current'],
 ]);
 
 it('the chat safety rule ignores negated and hypothetical mentions and still alerts on current red flags', function (string $text, ?string $expected) {

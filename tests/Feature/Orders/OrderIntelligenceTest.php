@@ -30,7 +30,7 @@ it('A: interprets the encephalitis MRI order, proposes the brain protocol (DRAFT
     expect($p['base']['code'])->toBe('MR-BRAIN-DRAFT')->and($p['base']['selectable'])->toBeFalse()
         ->and(collect($p['adaptations'])->pluck('id')->all())->toBe(['mr.mesial_temporal'])
         ->and($p['adaptations'][0]['text'])->toContain('not a temporal bone protocol')
-        ->and($p['adaptations'][0]['refs'])->toBe(['acr-mri-accreditation-head'])
+        ->and($p['adaptations'][0]['refs'])->toBe([]) // an accreditation article is not support for this indication
         ->and(implode(' ', $p['safety']))->toContain('MRI safety');
     // A DRAFT base can never be confirmed for acquisition, even by the radiologist.
     $this->actingAs(demoUser('demo-sp', 'radiologist'))->post(route('orders.decide', $o), ['action' => 'approve', 'accepted' => ['mr.mesial_temporal'], 'note' => 'ok', 'version' => $o->version])

@@ -56,6 +56,6 @@ class ClinicalReadiness
     {
         $m = trim((string) ($f['message'] ?? ''));
 
-        return $m !== '' ? (mb_strlen($m) > 140 ? mb_substr($m, 0, 137).'…' : $m) : str_replace(['.', '_'], [': ', ' '], (string) ($f['key'] ?? $f['ruleId']));
+        return $m !== '' ? $m : str_replace(['.', '_'], [': ', ' '], (string) ($f['key'] ?? $f['ruleId']));
     }
 }

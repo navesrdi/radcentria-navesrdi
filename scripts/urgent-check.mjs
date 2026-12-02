@@ -105,6 +105,8 @@ for (const key of which === 'both' ? ['sp', 'us'] : [which]) {
 
         // Nurse via the judge guide (one device).
         await page.getByRole('button', { name: /Judge guide/ }).click();
+        // The compact guide shows the alert first; the full list has the nurse's passport step.
+        if (await page.getByRole('button', { name: 'All steps' }).count()) await page.getByRole('button', { name: 'All steps' }).click();
         await Promise.all([
             page.waitForURL(/\/passport\/scan/),
             page

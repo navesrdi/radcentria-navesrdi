@@ -28,9 +28,9 @@ class UrgencyService
      * Deterministic phrases describing possibly urgent symptoms, in English, Portuguese and Spanish: the same
      * safety rule applies in every supported language.
      */
-    public const SYMPTOM_PATTERN = '/(can\'?t breathe|cannot breathe|trouble breathing|difficulty breathing|hard to breathe|short(ness)? of breath|chest pain|throat (is )?(swelling|closing|tight)|swollen (throat|lips|tongue|face)|(lips|tongue|face) (is |are )?swelling|faint(ed|ing)?|passing out|passed out|anaphyla'
+    public const SYMPTOM_PATTERN = '/(can\'?t breathe|cannot breathe|no longer breathe|unable to breathe|trouble breathing|difficulty breathing|hard to breathe|short(ness)? of breath|chest pain|throat (is )?(swelling|closing|tight)|swollen (throat|lips|tongue|face)|(lips|tongue|face) (is |are )?swelling|faint(ed|ing)?|passing out|passed out|anaphyla'
         // Portuguese
-        .'|falta de ar|dificuldade (para|de|pra) respirar|n[ãa]o consigo respirar|dor no peito|garganta (est[áa] )?(fechando|inchada|inchando|apertada)|(l[áa]bios?|l[íi]ngua|rosto|cara) (est[áa]o? )?inchad[oa]s?|(l[áa]bios?|l[íi]ngua|rosto) inchando|desmai(ei|ando|ar|o)|anafila'
+        .'|falta de ar|dificuldade (para|de|pra) respirar|n[ãa]o consigo respirar|n[ãa]o consigo mais respirar|dor no peito|garganta (est[áa] )?(fechando|inchada|inchando|apertada)|(l[áa]bios?|l[íi]ngua|rosto|cara) (est[áa]o? )?inchad[oa]s?|(l[áa]bios?|l[íi]ngua|rosto) inchando|desmai(ei|ando|ar|o)|anafila'
         // Spanish
         .'|falta de aire|dificultad para respirar|no puedo respirar|dolor (en el|de|del) pecho|garganta (se (me )?est[áa] )?(cerr[áa]ndo(se)?|hinchada|apretada)|(labios|lengua|cara) hinchad[oa]s?|se me (hinchan|hincha) (los labios|la lengua|la cara|la garganta)|me (desmay[ée]|estoy desmayando)|desmayo|anafila)/iu';
 
@@ -43,6 +43,9 @@ class UrgencyService
     private const PRESENT_PATTERN = '/\b(now|right now|currently|today|at the moment|this morning|tonight|just started|i\'?m having|i am having|i have|i feel|i\'?m feeling|is happening'
         .'|agora|neste momento|nesse momento|hoje|estou com|estou sentindo|estou tendo|est[áa] acontecendo|come[çc]ou agora'
         .'|ahora|en este momento|hoy|estoy con|estoy sintiendo|me siento|tengo|est[áa] pasando|acaba de empezar)\b/iu';
+
+    /** The symptom happened but is over (resolved / went away), in EN, PT and ES. */
+    private const RESOLVED_PATTERN = '/(*UCP)\b(went away|has gone|is gone|it\'s gone|resolved|passou|já passou|melhorou|não sinto mais|não tenho mais|se me pasó|ya pasó|desapareció|se fue)\b/iu';
 
     /** A negation right before the symptom words, in the same sentence. */
     private const NEGATION_BEFORE = '/\b(no|not|never|without|denies|deny|don\'?t have|do not have|doesn\'?t have|no more|n[ãa]o (tenho|tem|estou com|sinto|h[áa])|nenhuma?|sem|nega|sin|no (tengo|tiene|siento|hay)|niega|ning[úu]n(a)?)\b[^.!?]{0,25}$/iu';
@@ -58,34 +61,62 @@ class UrgencyService
      */
     public static function classify(string $text): ?string
     {
-        // Each red-flag mention is read in its own sentence. A negated mention ("no chest pain", "não tenho falta de
-        // ar", "sin dolor en el pecho") or a hypothetical question ("what should I do if I faint?") raises nothing by
-        // itself; Marie answers and the explicit "Need help now?" path stays available. Anything else stays cautious.
+        // EVERY red-flag mention is read in its own clause (not only the first one in a sentence): "no chest pain but
+        // I can't breathe now" is current; "I had trouble breathing last year, it went away" is past; "what if I
+        // faint?" is hypothetical; "não tenho falta de ar" is negated. Anything not clearly negated, resolved, past or
+        // hypothetical stays cautious (current): missing a real emergency is worse. No AI involved.
         $signals = [];
         foreach (preg_split('/(?<=[.!?;\n])\s+/u', $text) ?: [$text] as $sentence) {
-            if (! preg_match(self::SYMPTOM_PATTERN, $sentence, $m, PREG_OFFSET_CAPTURE)) {
+            if (! preg_match_all(self::SYMPTOM_PATTERN, $sentence, $mm, PREG_OFFSET_CAPTURE)) {
                 continue;
             }
-            $before = mb_substr(substr($sentence, 0, $m[0][1]), -40);
-            if (preg_match(self::NEGATION_BEFORE, $before)) {
-                continue;
+            $sentencePresent = (bool) preg_match(self::PRESENT_PATTERN, $sentence);
+            $sentencePast = (bool) preg_match(self::PAST_PATTERN, $sentence);
+            foreach ($mm[0] as [$mention, $offset]) {
+                $signals[] = self::classifyMention($sentence, (int) $offset, $sentencePresent, $sentencePast);
             }
-            $present = (bool) preg_match(self::PRESENT_PATTERN, $sentence);
-            $strongPresent = (bool) preg_match('/(*UCP)\b(right now|now|currently|at the moment|agora|neste momento|nesse momento|ahora|en este momento|ya)\b/iu', $sentence);
-            if (! $strongPresent && preg_match(self::HYPOTHETICAL_PATTERN, $sentence)) {
-                $signals[] = 'hypothetical';
-
-                continue;
-            }
-            $signals[] = $present ? 'current' : (preg_match(self::PAST_PATTERN, $sentence) ? 'past' : 'current');
         }
-        foreach (['current', 'past'] as $s) {
+        foreach (['current', 'past', 'hypothetical'] as $s) {
             if (in_array($s, $signals, true)) {
-                return $s;
+                return $s === 'hypothetical' ? null : $s;
             }
         }
 
         return null;
+    }
+
+    /** One mention, judged within its clause (split at commas, semicolons and contrast words in EN/PT/ES). */
+    private static function classifyMention(string $sentence, int $offset, bool $sentencePresent, bool $sentencePast): string
+    {
+        $boundary = '/(,|;|\s-\s|\b(but|however|although|though|whereas|and now|mas|porém|porem|contudo|embora|e agora|pero|sin embargo|aunque|y ahora)\b)/iu';
+        $before = substr($sentence, 0, $offset);
+        $after = substr($sentence, $offset);
+        $startParts = preg_split($boundary, $before) ?: [$before];
+        $clauseBefore = (string) end($startParts);
+        $clauseAfter = (string) (preg_split($boundary, $after, 2)[0] ?? $after);
+        $clause = $clauseBefore.$clauseAfter;
+
+        if (preg_match(self::NEGATION_BEFORE, mb_substr($clauseBefore, -40))) {
+            return 'negated';
+        }
+        // "…but it went away" / "…, já passou": the resolution may follow in the next clause (until another symptom).
+        $rest = (string) (preg_split(self::SYMPTOM_PATTERN, substr($after, 1), 2)[0] ?? $after);
+        if (preg_match(self::RESOLVED_PATTERN, $clause) || preg_match(self::RESOLVED_PATTERN, $rest)) {
+            return 'past';
+        }
+        $strongPresent = (bool) preg_match('/(*UCP)\b(right now|now|currently|at the moment|agora|neste momento|nesse momento|ahora|en este momento)\b/iu', $clause);
+        if (! $strongPresent && preg_match(self::HYPOTHETICAL_PATTERN, $clause)) {
+            return 'hypothetical';
+        }
+        if (preg_match(self::PRESENT_PATTERN, $clause)) {
+            return 'current';
+        }
+        if (preg_match(self::PAST_PATTERN, $clause)) {
+            return 'past';
+        }
+
+        // No marker in the clause: fall back to the sentence, cautiously.
+        return $sentencePresent || ! $sentencePast ? 'current' : 'past';
     }
 
     public function openAlert(ImagingCase $case): ?UrgentAlert

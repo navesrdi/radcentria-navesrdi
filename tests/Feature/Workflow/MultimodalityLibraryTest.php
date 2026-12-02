@@ -2,6 +2,7 @@
 
 use App\Domain\Agent\AgentTools;
 use App\Domain\Protocols\ModalityLibrary;
+use App\Models\Institution;
 use App\Models\Protocol;
 
 beforeEach(fn () => seedDemo());
@@ -11,7 +12,7 @@ it('lists the library by modality with DRAFT placeholders and planned modules', 
         ->component('staff/protocols')
         ->where('modalities', ModalityLibrary::MODALITIES)
         ->where('protocols', fn ($list) => collect($list)->pluck('modality')->unique()->sort()->values()->all() === ['CT', 'MR', 'US', 'XR'])
-        ->where('modules', fn ($m) => collect($m)->where('status', 'implemented')->pluck('key')->all() === ['ct-iodinated']));
+        ->where('modules', fn ($m) => collect($m)->where('status', 'implemented')->pluck('key')->all() === ['ct-iodinated', 'mri-safety', 'gbca']));
 });
 
 it('never lets a DRAFT placeholder be selected, approved by a radiologist or returned to Marie', function () {
@@ -31,7 +32,7 @@ it('adds the placeholders once per institution (idempotent data migration)', fun
     $migration = require database_path('migrations/2026_12_02_000200_add_multimodality_placeholder_protocols.php');
     $migration->up();
     $migration->up();
-    foreach (App\Models\Institution::pluck('id') as $id) {
+    foreach (Institution::pluck('id') as $id) {
         expect(Protocol::where('institution_id', $id)->whereIn('code', array_column(ModalityLibrary::PLACEHOLDERS, 'code'))->count())->toBe(3);
     }
 });

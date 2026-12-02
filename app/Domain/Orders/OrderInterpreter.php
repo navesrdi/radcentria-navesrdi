@@ -19,16 +19,16 @@ class OrderInterpreter
         'MR' => '\b(mri|mr (brain|head|imaging|of)|magnetic resonance|resson[âa]ncia( magn[ée]tica)?|rm|resonancia( magn[ée]tica)?)\b',
         'CT' => '\b(ct|cat scan|computed tomography|tomografia( computadorizada)?|tc|tac|tomograf[íi]a)\b',
         'XR' => '\b(x-?ray|radiograph(y)?|rx|radiografia|radiograf[íi]a)\b',
-        'US' => '\b(ultrasound|sonograph(y)?|us (of|wrist|abdomen|carpal)|ultrassom|ultrassonografia|ecografia|ecograf[íi]a|ultrasonido)\b',
+        'US' => '\b(ultrasound|sonograph(y)?|us (of|wrist|abdomen|carpal|right|left|bilateral|guided)|ultrassom|ultrassonografia|ecografia|ecograf[íi]a|ultrasonido)\b',
     ];
 
     private const REGION = [
         'Head' => '\b(brain|head|cranial|enc[ée]falo|cr[âa]nio|cerebr\w*|cabe[çc]a|cerebro)\b',
-        'Abdomen/Pelvis' => '\b(abdomen( and| e| y)? pelvis|abdome( e)? pelve|abdomen y pelvis|abdominopelvic|abdominal and pelvic)\b',
+        'Abdomen/Pelvis' => '\b(abdomen( and| e| y)? pelvis|abdome( e)? pelve|abdomen y pelvis|abdominopelvic|abdominal and pelvic|abd(omen)?\s*\/\s*pelvis|abdo?\s+pelvis|a\/p|ctap|abdome total|abdomen total|abdominop[ée]lvic[ao])\b',
         // Abdomen alone is a different request: never widened to abdomen + pelvis.
         'Abdomen' => '\b(abdomen|abdome|abd[óo]men)\b(?!( and| e| y)? (pelvis|pelve))',
         'Ankle' => '\b(ankle|tornozelo|tobillo)\b',
-        'Wrist' => '\b(wrist|carpal tunnel|punho|t[úu]nel do carpo|mu[ñn]eca|t[úu]nel carpiano)\b',
+        'Wrist' => '\b(wrist|carpal[- ]tunnel|punho|t[úu]nel (do )?carpo|t[úu]nel carpal|mu[ñn]eca|t[úu]nel carpiano|t[úu]nel del carpo)\b',
     ];
 
     /** Markers of clause context (EN / PT / ES). Checked on each clause separately, never on the whole text. */
@@ -133,6 +133,10 @@ class OrderInterpreter
 
         // Clinical indication / hypothesis (kept as stated; "suspected" stays suspected).
         $ind = $this->sentence($t, '(indication|clinical (question|information)|reason|indica[çc][ãa]o|motivo|indicaci[óo]n|hip[óo]tese|hip[óo]tesis|suspected|suspeita de|sospecha de|rule out|r\/o|evaluate for)');
+        // An indication written in the exam sentence itself ("CT head for sudden headache", "RM de crânio para avaliar…").
+        if (! $ind && preg_match('/(*UCP)\b(for|due to|to (rule out|evaluate|assess)|because of|para (avaliar|investigar|descartar|evaluar)|por (suspeita|sospecha) de|devido a)\b\s+([^.;\n]{3,160})/iu', trim($examLine), $im)) {
+            $ind = trim($im[0]);
+        }
         $f['indication'] = $ind ? ['value' => $ind, 'state' => 'documented', 'excerpt' => $ind] : ['value' => null, 'state' => 'unknown', 'excerpt' => null];
         if (! $ind) {
             // No labeled indication: the first current clause after the exam line is shown as INFERRED. It is never
@@ -246,7 +250,13 @@ class OrderInterpreter
         return match (true) {
             $pos && $neg => ['value' => null, 'state' => 'conflicting', 'excerpt' => implode(' / ', array_unique([...$pos, ...$neg]))],
             (bool) $neg => ['value' => 'none', 'state' => 'documented', 'excerpt' => $neg[0]],
-            (bool) $pos => ['value' => 'requested', 'state' => 'documented', 'excerpt' => $pos[0]],
+            // The agent named in the request (gadolinium vs iodinated) is kept: a CT "with gadolinium" never matches an
+            // iodinated protocol, and a type that is not stated stays "requested".
+            (bool) $pos => ['value' => match (true) {
+                (bool) preg_match('/(*UCP)gad/iu', implode(' ', $pos)) => 'gadolinium',
+                (bool) preg_match('/(*UCP)\b(iodinated|iodado|yodado)\b/iu', implode(' ', $pos).' '.$examLine) => 'iodinated',
+                default => 'requested',
+            }, 'state' => 'documented', 'excerpt' => $pos[0]],
             default => ['value' => null, 'state' => 'unknown', 'excerpt' => null],
         };
     }

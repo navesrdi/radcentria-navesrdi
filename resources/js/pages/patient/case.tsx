@@ -135,10 +135,19 @@ function primaryFor(p: Props, t: ReturnType<typeof useT>): { title: string; deta
                   target: 'results',
               };
     }
+    // The passport shares the patient's answers; it is never a clinical clearance. The message follows the official state.
+    if (p.urgent) {
+        return {
+            title: t('Your urgent alert is with your care team'),
+            detail: t('Follow the staff instructions. Your exam continues only after they have assessed you.'),
+            action: p.passport?.status === 'active' ? t('Show my Imaging Passport') : null,
+            target: p.passport?.status === 'active' ? 'passport' : null,
+        };
+    }
     return p.passport?.status === 'active'
         ? {
-              title: t('You are ready for your visit'),
-              detail: t('Show your Imaging Passport at the front desk and tell the staff about any change.'),
+              title: t('Pre-screening submitted'),
+              detail: t('Show your Imaging Passport at the front desk: it shares your answers. Your care team still reviews them before the exam.'),
               action: t('Show my Imaging Passport'),
               target: 'passport',
           }
@@ -444,7 +453,7 @@ function JourneyLine({ care, fallback, onOpen }: { care: CareTimelineData; fallb
     const done = stages.filter((s) => s.status === 'done').length;
     const current = idx >= 0 ? stages[idx] : null;
     return (
-        <button type="button" onClick={onOpen} className="mt-4 block w-full text-left" aria-label={t('My journey')}>
+        <button type="button" onClick={onOpen} className="mt-4 block w-full text-left">
             <div className="flex items-center justify-between gap-2 text-sm">
                 <span className="font-medium">{current ? current.label : fallback}</span>
                 <span className="text-muted-foreground text-xs">

@@ -80,6 +80,9 @@ export function MyQuestions({ caseId, questions, bare = false }: { caseId: numbe
                         </option>
                     ))}
                 </select>
+                <p className="text-muted-foreground text-xs">
+                    {t('Your care team at the imaging center can read it; the role you choose is asked to answer.')}
+                </p>
                 <label htmlFor="myq-body" className="text-sm font-medium">
                     {t('Your question')}
                 </label>

@@ -18,6 +18,7 @@ function rcContrast(string $text): string
     $f = app(OrderInterpreter::class)->interpret($text)['contrast_requested'];
 
     return $f['state'] === 'conflicting' ? 'conflicting' : ($f['value'] ?? 'unknown');
+    // values: requested (type not stated) | gadolinium | iodinated | none | unknown | conflicting
 }
 
 dataset('contrast phrasings', [
@@ -28,7 +29,7 @@ dataset('contrast phrasings', [
     ['CT HEAD WITH CONTRAST. Indication: known lesion follow-up.', 'requested'],
     ['ct abd/pelvis w/ iv contrast - indication: pain', 'requested'],
     ['TC de abdome total com contraste EV. Indicação: dor abdominal.', 'requested'],
-    ['RM de cerebro con gadolinio. Indicación: control de lesión.', 'requested'],
+    ['RM de cerebro con gadolinio. Indicación: control de lesión.', 'gadolinium'],
     ['CT abdomen with and without contrast. Indication: renal mass.', 'requested'],
     ['CT chest. Contrast: yes. Indication: nodule.', 'requested'],
     // explicit "no contrast" (a complete answer)
@@ -108,4 +109,16 @@ it('keeps the current request apart from prior exams, past urgency and old injur
     }
     expect(collect($svc->create($nurse->institution, null, $nurse, 'free_text', 'Radiografía de tobillo izquierdo. Indicación: esguince hoy.')->proposal['adaptations'])->pluck('id')->all())->toBe(['xr.mortise']);
     expect(ImagingOrder::count())->toBeGreaterThan(0);
+});
+
+it('re-audit: indication in the exam sentence, abbreviations and carpal tunnel variants', function () {
+    $i = app(OrderInterpreter::class);
+    $a = $i->interpret('CT head without contrast for sudden severe headache.');
+    expect($a['indication']['state'])->toBe('documented')->and($a['contrast_requested']['value'])->toBe('none');
+    $b = $i->interpret('ct abd/pelvis w/ iv contrast to rule out appendicitis');
+    expect($b['body_region']['value'])->toBe('Abdomen/Pelvis')->and($b['indication']['value'])->toContain('appendicitis');
+    expect($i->interpret('CT A/P with contrast. Indication: pain.')['body_region']['value'])->toBe('Abdomen/Pelvis')
+        ->and($i->interpret('US right wrist for carpal-tunnel symptoms')['modality']['value'])->toBe('US')
+        ->and($i->interpret('Ecografía de muñeca derecha: túnel del carpo.')['body_region']['value'])->toBe('Wrist')
+        ->and($i->interpret('RM de crânio sem contraste para avaliar cefaleia crônica.')['indication']['state'])->toBe('documented');
 });

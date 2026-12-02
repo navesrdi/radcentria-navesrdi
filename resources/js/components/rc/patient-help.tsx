@@ -75,7 +75,7 @@ export function HelpButton({
                 {status.active && <span className="sr-only"> {t('(urgent alert sent)')}</span>}
             </button>
             <Dialog open={open} onOpenChange={(v) => (v ? setOpen(true) : close())}>
-                <DialogContent className="max-w-md">
+                <DialogContent className="max-h-[calc(100dvh-1rem)] max-w-md overflow-y-auto">
                     <DialogHeader>
                         <DialogTitle>{t('Need help now?')}</DialogTitle>
                         <DialogDescription>

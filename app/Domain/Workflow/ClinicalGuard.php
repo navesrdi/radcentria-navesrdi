@@ -13,7 +13,6 @@ use App\Models\ImagingCase;
 use App\Models\ImagingOrder;
 use App\Models\MriImplant;
 use App\Models\Protocol;
-use Illuminate\Support\Carbon;
 
 /**
  * Centralized, server-side clinical guard. Every permissive transition (protocol selection, decision
@@ -163,13 +162,14 @@ class ClinicalGuard
         if ($fact->value !== 'given') {
             return __('Consent :status: acquisition cannot proceed.', ['status' => __($fact->value)]);
         }
+        // Monotonic case versions, never clock time: two events in the same second stay ordered.
         $lastDecision = $case->decisions()->where('is_stale', false)->latest('id')->first();
-        if ($lastDecision && $lastDecision->created_at && $fact->created_at && $fact->created_at->lt($lastDecision->created_at)) {
+        if ($lastDecision && (int) $fact->case_version <= (int) $lastDecision->case_version) {
             return __('Consent was documented before the latest protocol decision: confirm it again.');
         }
-        // A material change of the linked order (exam, side, contrast, cancellation) also makes an older consent outdated.
-        $orderChange = ImagingOrder::where('imaging_case_id', $case->id)->max('material_changed_at');
-        if ($orderChange && $fact->created_at && $fact->created_at->lt(Carbon::parse($orderChange))) {
+        // A material change of the linked order (exam, side, contrast, indication, status) also makes an older consent outdated.
+        $orderChange = (int) ImagingOrder::where('imaging_case_id', $case->id)->max('material_case_version');
+        if ($orderChange > 0 && (int) $fact->case_version <= $orderChange) {
             return __('The linked imaging order changed after consent was documented: confirm consent again for the current plan.');
         }
 

@@ -30,7 +30,9 @@ class ProtocolIntelligence
             'id' => 'mr.mesial_temporal', 'when' => ['MR', 'Head'], 'category' => 'encephalitis', 'trigger' => '\b(encephalitis|herpe(s|tic)|hsv|encefalite|encefalitis)\b',
             'text' => 'Targeted coverage of the mesial temporal lobes (for example coronal T2/FLAIR and diffusion-weighted imaging), for the radiologist\'s discussion. This concerns the temporal lobes of the brain, not a temporal bone protocol.',
             'rationale' => 'The documented clinical question (suspected herpetic encephalitis) concerns the mesial temporal lobes.',
-            'refs' => ['acr-mri-accreditation-head'],
+            // The ACR accreditation article covers MRI technical parameters, not encephalitis: it is not shown as support
+            // for this indication. No reviewed source addressing the indication is in the catalog (DRAFT).
+            'refs' => [],
         ],
         // Renal questions are told apart: a mass, a suspected stone, hematuria and the follow-up of a known lesion are
         // different clinical questions and are never grouped under one protocol. None of them chooses phases or contrast.
@@ -129,7 +131,7 @@ class ProtocolIntelligence
         if ($protocol && $contrast !== null && ! OrderCaseCheck::contrastMatches($contrast, $protocol->contrast)) {
             $p['status'] = 'review_required';
             $p['limitations'][] = __('No protocol in the institution catalog matches the stated contrast (:c): :code uses :pc. Nothing is proposed as a base protocol; route to the radiologist.', [
-                'c' => $contrast === 'none' ? __('no contrast') : __('contrast requested'), 'code' => $protocol->code, 'pc' => OrderCaseCheck::contrastLabel($protocol->contrast),
+                'c' => OrderCaseCheck::orderContrastLabel($contrast), 'code' => $protocol->code, 'pc' => OrderCaseCheck::contrastLabel($protocol->contrast),
             ]);
             $protocol = null;
             $code = null;
@@ -158,7 +160,7 @@ class ProtocolIntelligence
         if ($modality === 'MR') {
             $p['safety'][] = __('MRI safety screening applies (MRI Safety Navigator). No implant or device is cleared by this proposal.');
         }
-        if ($val('contrast_requested') === 'requested' || $modality === 'CT' && $code === 'CT-AP-IV') {
+        if (in_array($val('contrast_requested'), ['requested', 'gadolinium', 'iodinated'], true) || $modality === 'CT' && $code === 'CT-AP-IV') {
             $p['safety'][] = __('Contrast safety follows the deterministic screening and clinician review; this proposal never authorizes contrast.');
         }
 

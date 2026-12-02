@@ -110,7 +110,7 @@ class OrderService
                 throw new WorkflowException(__('This order is already linked to another case.'));
             }
             $protocol = $case->protocol_id ? Protocol::where('id', $case->protocol_id)->where('institution_id', $case->institution_id)->first() : null;
-            if ($problems = OrderCaseCheck::problems($order, $case, $protocol)) {
+            if ($problems = OrderCaseCheck::problems($order, $case, $protocol, contradictionsOnly: true)) {
                 throw new WorkflowException(__('The order does not match this case: :problems Confirm the order fields or choose the right case.', ['problems' => implode(' ', $problems)]));
             }
             $hist = $order->history ?? [];
@@ -161,6 +161,7 @@ class OrderService
     private function reconciliation(ImagingOrder $order, User $by, int $version): array
     {
         return ['reconciled_signature' => ImagingOrder::relevantSignature($order->fields), 'reconciled_version' => $version,
+            'reconciled_revision' => (int) $order->material_revision,
             'reconciled_at' => now(), 'reconciled_by' => mb_substr($by->name.' ('.$by->role->value.')', 0, 120)];
     }
 
@@ -171,13 +172,30 @@ class OrderService
         if (! $order->imaging_case_id || $before === $after) {
             return;
         }
-        $changed = implode(', ', array_keys(array_filter($after, fn ($v, $k) => $before[$k] !== $v, ARRAY_FILTER_USE_BOTH)));
-        $order->update(['case_review_required' => true, 'case_review_reason' => mb_substr($changed, 0, 200), 'material_changed_at' => now()]);
+        $changed = implode(', ', array_keys(array_filter($after, fn ($v, $k) => ($before[$k] ?? null) !== $v, ARRAY_FILTER_USE_BOTH)));
+        $this->markMaterialChange($order, $by, $changed);
+    }
+
+    /**
+     * A material change of a linked order (content or an operational status lost): monotonic revision + 1, review
+     * required, decisions stale (case on hold when it was ready), and the case version is bumped and recorded so that
+     * anything documented before the change (decision, consent) is recognized as older by version, not by clock.
+     */
+    private function markMaterialChange(ImagingOrder $order, User $by, string $what): void
+    {
+        $order->update([
+            'case_review_required' => true, 'case_review_reason' => mb_substr($what, 0, 200), 'material_changed_at' => now(),
+            'material_revision' => (int) $order->material_revision + 1,
+        ]);
         $case = $order->imagingCase;
-        if ($case && ! $case->state->isTerminal()) {
-            app(FactService::class)->invalidateDecisionsIfNeeded($case->refresh(), $by, 'The linked imaging order changed after the decision ('.$changed.')');
-            AuditLogger::record('order.case_review_required', $by, $case, [$order->reference, $changed]);
+        if (! $case || $case->state->isTerminal()) {
+            return;
         }
+        app(FactService::class)->invalidateDecisionsIfNeeded($case->refresh(), $by, 'The linked imaging order changed ('.$what.')');
+        $case->refresh();
+        ImagingCase::where('id', $case->id)->where('version', $case->version)->update(['version' => $case->version + 1, 'updated_at' => now()]);
+        $order->update(['material_case_version' => $case->version + 1]);
+        AuditLogger::record('order.case_review_required', $by, $case->refresh(), [$order->reference, $what]);
     }
 
     /** A professional confirms or corrects one field (state "verified"); a material change invalidates the proposal. */
@@ -265,14 +283,14 @@ class OrderService
                 $hist[] = ['at' => now()->toIso8601String(), 'by' => 'system', 'event' => 'case_authorizations_invalidated', 'version' => $order->version + 1, 'note' => 'order '.$status.': the linked case cannot rely on it'];
             }
             // Compare-and-swap: a second decision based on the same version is rejected (never a silent overwrite).
-            $order = $this->bump($order, ['proposal' => $p, 'status' => $status, 'history' => $hist]
-                + (in_array($status, OrderCaseCheck::INACTIVE, true) && $order->imaging_case_id ? ['material_changed_at' => now(), 'case_review_reason' => mb_substr('order '.$status, 0, 200)] : []));
+            $wasOperational = in_array($order->status, OrderCaseCheck::OPERATIONAL_STATUSES, true);
+            $order = $this->bump($order, ['proposal' => $p, 'status' => $status, 'history' => $hist]);
             AuditLogger::record('order.'.$action, $by, null, [$order->reference], institutionId: $order->institution_id);
-            // Cancelling or suspending a linked order invalidates what depended on it: the decision becomes stale and a
-            // case that was ready (or had a decision) is put on hold; readiness is recalculated from the current state.
-            if (in_array($status, OrderCaseCheck::INACTIVE, true) && ($case = $order->imagingCase) && ! $case->state->isTerminal()) {
-                app(FactService::class)->invalidateDecisionsIfNeeded($case->refresh(), $by, 'The linked imaging order was '.$status);
-                AuditLogger::record('order.case_authorizations_invalidated', $by, $case, [$order->reference, $status]);
+            // Losing the operational status (cancelled, suspended, information requested, back to review) invalidates
+            // what depended on the order: decision stale, ready case on hold, revision + 1; readiness is recalculated.
+            if ($order->imaging_case_id && ! in_array($status, OrderCaseCheck::OPERATIONAL_STATUSES, true) && ($wasOperational || in_array($status, OrderCaseCheck::INACTIVE, true))) {
+                $this->markMaterialChange($order, $by, 'order '.$status);
+                AuditLogger::record('order.case_authorizations_invalidated', $by, $order->imagingCase, [$order->reference, $status]);
             }
 
             return $order;
@@ -377,7 +395,7 @@ class OrderService
             return __('The order does not state whether contrast is requested: verify the contrast field with the requester before confirming.');
         }
         if (! OrderCaseCheck::contrastMatches($contrast, $protocol->contrast)) {
-            return __('Protocol :code uses :p, but the order states :o.', ['code' => $protocol->code, 'p' => OrderCaseCheck::contrastLabel($protocol->contrast), 'o' => $contrast === 'none' ? __('no contrast') : __('contrast requested')]);
+            return __('Protocol :code uses :p, but the order states :o.', ['code' => $protocol->code, 'p' => OrderCaseCheck::contrastLabel($protocol->contrast), 'o' => OrderCaseCheck::orderContrastLabel($contrast)]);
         }
         if ($standing && ! $protocol->standing_eligible) {
             return __('This protocol is not eligible for standing-order selection.');
