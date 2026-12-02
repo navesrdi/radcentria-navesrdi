@@ -50,6 +50,9 @@ fi
 asset="$(grep -oE '/build/assets/app-[A-Za-z0-9_-]+\.js' <<<"$html" | head -1)"
 asset_code="$( [ -n "$asset" ] && curl -s -o /dev/null --max-time 20 -w '%{http_code}' "$BASE$asset" || echo none)"
 check "main JS asset referenced by / is served" "$([ "$asset_code" = 200 ] && echo ok || echo "got $asset_code for ${asset:-no asset}")"
+css="$(grep -oE '/build/assets/app-[A-Za-z0-9_-]+\.css' <<<"$html" | head -1)"
+css_code="$( [ -n "$css" ] && curl -s -o /dev/null --max-time 20 -w '%{http_code}' "$BASE$css" || echo none)"
+check "main CSS asset referenced by / is served" "$([ "$css_code" = 200 ] && echo ok || echo "got $css_code for ${css:-no asset}")"
 about_code="$(curl -s -o /dev/null --max-time 20 -w '%{http_code}' "$BASE/about")"
 check "/about returns 200" "$([ "$about_code" = 200 ] && echo ok || echo "got $about_code")"
 

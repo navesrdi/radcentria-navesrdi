@@ -17,12 +17,12 @@ export default function PatientLayout({ children, headerAction }: { children: Re
             <DemoBanner />
             {/* Sticky: the "Need help now?" entry stays reachable while scrolling, also with Marie closed. */}
             <header className="bg-brand-navy sticky top-0 z-30 text-white">
-                <div className="mx-auto flex max-w-xl items-center justify-between gap-2 px-4 py-2.5">
+                <div className="mx-auto flex max-w-xl flex-wrap items-center justify-between gap-2 px-4 py-2.5">
                     <Link href="/my" className="flex items-center gap-2 font-semibold">
                         <AppLogoIcon className="size-6 text-teal-300" />
                         <span className="hidden sm:inline">{name}</span>
                     </Link>
-                    <div className="flex items-center justify-end gap-1.5 text-sm">
+                    <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5 text-sm">
                         {headerAction}
                         <LanguageSelect tone="onDark" />
                         <AccessibilityButton tone="onDark" compact />

@@ -71,7 +71,7 @@ class UrgencyService
                 continue;
             }
             $present = (bool) preg_match(self::PRESENT_PATTERN, $sentence);
-            $strongPresent = (bool) preg_match('/(*UCP)(right now|now|currently|at the moment|agora|neste momento|nesse momento|ahora|en este momento|ya)/iu', $sentence);
+            $strongPresent = (bool) preg_match('/(*UCP)\b(right now|now|currently|at the moment|agora|neste momento|nesse momento|ahora|en este momento|ya)\b/iu', $sentence);
             if (! $strongPresent && preg_match(self::HYPOTHETICAL_PATTERN, $sentence)) {
                 $signals[] = 'hypothetical';
 

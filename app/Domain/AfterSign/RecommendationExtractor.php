@@ -91,6 +91,8 @@ TXT;
                 continue;
             }
             $interval = is_string($it['interval'] ?? null) && $it['interval'] !== '' && str_contains(mb_strtolower($excerpt), mb_strtolower(trim($it['interval']))) ? trim($it['interval']) : null;
+            // Display form: "in 6 months" / "em 12 meses" → "6 months" / "12 meses" (still a substring of the quote).
+            $interval = $interval !== null ? (preg_replace('/^(in|within|after|em|dentro de|ap[óo]s|en|despu[ée]s de)\s+/iu', '', $interval) ?: $interval) : null;
             $out[] = $this->item($kind, $excerpt, $interval, ($it['explicit'] ?? true) === true ? 'extracted' : 'needs_clarification');
         }
 

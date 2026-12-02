@@ -443,6 +443,13 @@ class AgentRunner
         $answer = trim($cut[0]);
         // Source ids belong in evidenceReferences, not in prose.
         $answer = preg_replace('/\s*\((?:see\s+)?(?:acr|niddk|radiologyinfo)-[a-z0-9-]+\)/i', '', $answer);
+        // Rule ids and rule-set identifiers belong in the technical audit, never in the conversation (deterministic,
+        // whatever the model writes): "(allergy.prior_reaction)", "[renal.dialysis]", "ct-iodinated v1", "mri-safety v1".
+        $answer = preg_replace('/\s*[\(\[](?:[a-z]+\.[a-z_]+)(?:\s*[,;]\s*[a-z]+\.[a-z_]+)*[\)\]]/', '', $answer);
+        $answer = preg_replace('/\brule set\s+(?:ct-iodinated|mri-safety)(?:@|\s+)v\d+\b/i', 'the DRAFT rule set', $answer);
+        $answer = preg_replace('/\b(?:under|per|in|by|from)\s+(?:the\s+)?(?:ct-iodinated|mri-safety)\s+v\d+\b/i', 'under the DRAFT rule set', $answer);
+        $answer = preg_replace('/\b(?:ct-iodinated|mri-safety)\s+v\d+\b/i', 'the DRAFT rule set', $answer);
+        $answer = preg_replace('/\b(?:ct-iodinated|mri-safety)@v\d+\b/i', 'the DRAFT rule set', $answer);
 
         return [trim($answer), $steps];
     }

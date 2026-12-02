@@ -2,7 +2,41 @@
 
 Kept current by the coding agent. Paste each command as **one line** in the SSH session (right-click to paste).
 
-## 0. Next deploy — Road to 20/20 sprint (pushed, not deployed)
+## 0. Next deploy — Release candidate (pushed, **not deployed**; production is at `93d5548`)
+
+One new **additive** migration (no edits to deployed ones), no new `.env` variables:
+- `2026_12_06_000100_order_reconciliation` — `imaging_orders`: `reconciled_signature`, `reconciled_version`, `reconciled_at`,
+  `reconciled_by`, `linked_at`, `material_changed_at`, `fhir_intent`. Existing links are backfilled as reconciled at link time
+  (unless a review was pending).
+
+**The deploy and rollback scripts changed in this release.** Their SQLite checks are now standalone (PHP + PDO only), so
+they work with any release, including ones older than `db:verify`. Use the NEW scripts for this deploy:
+
+1. On the server (read-only): `cd ~/radcentria.navesrdi.com && git fetch origin && git show origin/main:scripts/deploy.sh > /tmp/rc-deploy.sh && git show origin/main:scripts/rollback.sh > /tmp/rc-rollback.sh`
+2. Deploy: `RC_APP_DIR=~/radcentria.navesrdi.com bash /tmp/rc-deploy.sh`
+   (a script outside the project needs `RC_APP_DIR`; without it the root check refuses to run — the earlier /tmp
+   instruction computed the wrong root). Maintenance mode → consistent `VACUUM INTO` snapshot (WAL included) with
+   integrity + foreign-key checks → code → migrations → integrity, SHA and asset checks → `release.json` → up.
+3. From the PC: `bash scripts/smoke.sh https://radcentria.navesrdi.com <final-sha>` — expect all PASS.
+4. `php artisan demo:reset` only before judging, never during.
+5. Rollback (code + data): `RC_APP_DIR=~/radcentria.navesrdi.com bash /tmp/rc-rollback.sh storage/app/backups/<stamp>-<sha>.sqlite 93d5548`
+   — before restoring it saves the CURRENT database with a consistent snapshot (`<db>.before-rollback-<stamp>`, WAL
+   data included), restores code + snapshot, verifies integrity, assets and SHA. From the next deploy on,
+   `bash scripts/deploy.sh` / `bash scripts/rollback.sh …` are enough.
+
+Rehearsed locally on a disposable clone (`bash scripts/deploy-drill.sh`, 23/23 PASS): bootstrap deploy from Sprint 4
+(`72243f6`) to HEAD, a failing migration that leaves maintenance on, recovery with rollback (data identical to the
+snapshot), and a rollback to Sprint 4 (no `db:verify` in it) with data present only in the WAL after a crashed writer.
+Nothing was run on the server.
+
+Behavior changes to know: a linked order that is cancelled, suspended, not an operational FHIR order, or that
+disagrees with the case plan (patient, modality, region, laterality, contrast) now blocks the safety check, the
+decision acknowledgement and the acquisition; acknowledging an order change no longer releases an incompatible plan
+(a protocol decision or an order amendment is required first). Proposal approvals revalidate the current catalog.
+A second decision on the same version gets "This case was updated by another professional…" (409). Patients reach
+the urgent alert through "Need help now?" → "I feel unwell right now" → explicit confirmation.
+
+## 0e. Previous — Road to 20/20 sprint: **deployed by the team** (`93d5548`), production smoke 11/11
 
 Three new **additive** migrations (no edits to deployed ones), no new `.env` variables:
 - `2026_12_05_000100_urgent_alert_lifecycle` — `urgent_alerts.stage`, `urgent_alerts.resolver_role`, table `urgent_alert_events`;

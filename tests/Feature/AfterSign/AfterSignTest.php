@@ -145,7 +145,7 @@ it('validates AI output: drops non-verbatim excerpts and intervals the excerpt d
         ['kind' => 'actionable_finding', 'excerpt' => 'A 9 mm indeterminate hypoattenuating nodule is seen in the right kidney lower pole, too small to characterize.', 'interval' => null, 'explicit' => false],
     ], $body);
     expect($items)->toHaveCount(3)
-        ->and($items[0]['due_interval'])->toBe('in 3 months')
+        ->and($items[0]['due_interval'])->toBe('3 months') // display form; the quote still states "in 3 months"
         ->and($items[1]['due_interval'])->toBeNull()
         ->and($items[2]['ai_status'])->toBe('needs_clarification');
 });

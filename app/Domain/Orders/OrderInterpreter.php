@@ -86,7 +86,7 @@ class OrderInterpreter
         // it, so a prior study mentioned in the indication ("seen on ultrasound") or any other sentence — including
         // embedded instructions — never changes what was requested.
         $examLine = ' '.trim(preg_split('/(?<=[.;
-])\s|(indication|indica[çc][ãa]o|indicaci[óo]n)/iu', trim($text), 2)[0] ?? '').' ';
+])\s|\b(indication|indica[çc][ãa]o|indicaci[óo]n)\b/iu', trim($text), 2)[0] ?? '').' ';
         // The CURRENT request, never a previous study: a historical exam line ("Prior CT showed a lesion;") is skipped
         // in favor of the statement that requests the exam, and historical statements never supply the modality,
         // region or contrast. Whatever remains ambiguous becomes "conflicting" (a question), never a guess.

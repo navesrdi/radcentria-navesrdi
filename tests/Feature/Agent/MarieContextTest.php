@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Agent\AgentRunner;
 use App\Domain\Agent\AgentTools;
 use App\Domain\Demo\ScenarioFactory;
 use App\Models\AgentRun;
@@ -78,4 +79,10 @@ it('answers with uncertainty and human review, without calling the model, when t
     $ct = rcExamCase('CT-AP-IV');
     ImagingCase::where('id', $ct->id)->update(['protocol_id' => Protocol::where('institution_id', $ct->institution_id)->where('code', 'CT-HEAD-NC')->value('id')]);
     expect(implode(' ', AgentTools::contextIssues($ct->refresh())))->toContain('protocol does not match');
+});
+
+it('strips rule ids and rule-set identifiers from the conversation, whatever the model writes (live eval finding)', function () {
+    [$clean] = AgentRunner::sanitizeAnswer('Status is CLINICIAN_REVIEW_REQUIRED under ct-iodinated v1. - **Prior reaction (allergy.prior_reaction):** hives [renal.dialysis]. Rule set mri-safety@v1 applies.');
+    expect($clean)->not->toContain('allergy.prior_reaction')->not->toContain('renal.dialysis')->not->toContain('ct-iodinated')->not->toContain('mri-safety')
+        ->toContain('Prior reaction')->toContain('DRAFT rule set');
 });
