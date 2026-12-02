@@ -18,6 +18,7 @@ use App\Models\CaseFact;
 use App\Models\EvidenceSource;
 use App\Models\FollowupItem;
 use App\Models\ImagingCase;
+use App\Models\ImagingOrder;
 use App\Models\Protocol;
 use App\Models\ReportVersion;
 use App\Models\User;
@@ -226,6 +227,12 @@ class CasePresenter
                 CaseState::ReadyForAcquisition, CaseState::Hold, CaseState::InformationRequired, CaseState::AcquisitionComplete], true)
                 ? $this->clinical->progressionBlockers($case) : [],
             'policy' => $policy->toArray(),
+            // Orders linked to this case (the requisition behind the exam), with any change waiting for review.
+            'orders' => ImagingOrder::where('imaging_case_id', $case->id)->latest('id')->get()->map(fn ($o) => [
+                'id' => $o->id, 'reference' => $o->reference, 'status' => $o->status, 'version' => $o->version, 'source' => $o->source,
+                'rawText' => $o->raw_text, 'reviewRequired' => $o->case_review_required, 'reviewReason' => $o->case_review_reason,
+                'proposalStatus' => $o->proposal['status'] ?? null, 'baseProtocol' => $o->proposal['base']['code'] ?? null,
+            ])->values(),
             'readiness' => app(ClinicalReadiness::class)->for($case),
             // R03: the findings a radiologist decision must review one by one (key + message), never pre-ticked.
             'reviewable' => collect(app(ScreeningEngine::class)->evaluate($case)['findings'])

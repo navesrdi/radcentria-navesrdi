@@ -9,6 +9,7 @@ use App\Domain\Safety\UrgencyService;
 use App\Domain\Screening\ScreeningEngine;
 use App\Models\ClinicianDecision;
 use App\Models\ImagingCase;
+use App\Models\ImagingOrder;
 use App\Models\MriImplant;
 use App\Models\Protocol;
 
@@ -169,10 +170,19 @@ class ClinicalGuard
     }
 
     /** @return list<string> every reason progression toward acquisition is blocked (empty = clear). */
+    /** A linked imaging order changed in a relevant way (modality, region, laterality, contrast) and was not reviewed. */
+    public function orderChangeBlocker(ImagingCase $case): ?string
+    {
+        $o = ImagingOrder::where('imaging_case_id', $case->id)->where('case_review_required', true)->latest('id')->first();
+
+        return $o ? __('The linked imaging order :ref changed (:what): a radiologist must review the change before the case can progress.', ['ref' => $o->reference, 'what' => $o->case_review_reason]) : null;
+    }
+
     public function progressionBlockers(ImagingCase $case, ?array $result = null): array
     {
         return array_values(array_filter([
             $this->urgentBlocker($case),
+            $this->orderChangeBlocker($case),
             $this->consentBlocker($case),
             ...$this->exceptionBlockers($case, $result),
             $this->protocolBlocker($case),

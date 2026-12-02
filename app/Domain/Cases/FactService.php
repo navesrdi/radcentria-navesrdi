@@ -198,7 +198,7 @@ class FactService
     /**
      * Invariant: if a safety-relevant fact is added after a decision, mark it stale and move the case to HOLD.
      */
-    public function invalidateDecisionsIfNeeded(ImagingCase $case, ?User $author): void
+    public function invalidateDecisionsIfNeeded(ImagingCase $case, ?User $author, string $reason = 'Safety-relevant information added after the decision'): void
     {
         $decision = $case->decisions()->where('is_stale', false)->latest('id')->first();
         $hasValidDecision = $decision && $decision->decision->permitsAcquisition();
@@ -208,7 +208,7 @@ class FactService
             || ($case->state === CaseState::ProtocolAssigned && $hasValidDecision);
 
         if ($decision && ! $decision->is_stale) {
-            $decision->update(['is_stale' => true, 'stale_reason' => 'Safety-relevant information added after the decision', 'stale_at' => now()]);
+            $decision->update(['is_stale' => true, 'stale_reason' => $reason, 'stale_at' => now()]);
             AuditLogger::record('decision.marked_stale', $author, $case, ['is_stale']);
         }
 

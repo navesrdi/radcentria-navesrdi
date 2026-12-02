@@ -48,6 +48,18 @@ interface Props {
     messages: ChatMessage[];
     passport: { issuedAt: string; redeemedAt: string | null; expired: boolean; revoked: boolean } | null;
     urgent: UrgentData;
+    orders: {
+        id: number;
+        reference: string;
+        status: string;
+        version: number;
+        source: string;
+        rawText: string;
+        reviewRequired: boolean;
+        reviewReason: string | null;
+        proposalStatus: string | null;
+        baseProtocol: string | null;
+    }[];
     aftersign: AfterSignData | null;
     blockers: string[];
     reviewable: { key: string; ruleId: string; message: string }[];
@@ -108,8 +120,35 @@ export default function CasePage() {
         <Panel title={t('Imaging order & protocol')} id="protocol-h">
             <p className="text-sm">
                 <span className="font-semibold">{t('Order')}:</span> {c.examName} · {c.modality} · {c.bodyRegion ?? t('region not recorded')} ·{' '}
-                {c.contrast === 'none' ? t('no contrast') : t('IV iodinated contrast')}
+                {c.contrast === 'none'
+                    ? t('no contrast')
+                    : c.contrast === 'iv_gadolinium'
+                      ? t('IV gadolinium-based contrast')
+                      : t('IV iodinated contrast')}
             </p>
+            {p.orders.map((o) => (
+                <div
+                    key={o.id}
+                    className={`mt-2 rounded-md border p-2 text-sm ${o.reviewRequired ? 'border-amber-500 bg-amber-50 dark:bg-amber-950' : ''}`}
+                >
+                    <p>
+                        <span className="font-semibold">{t('Requisition')}:</span>{' '}
+                        <Link className="underline" href={route('orders.show', o.id)}>
+                            {o.reference}
+                        </Link>{' '}
+                        · {t(o.status.replace(/_/g, ' '))} · {t('version :n', { n: o.version })}
+                        {o.baseProtocol ? ` · ${t('proposal')}: ${o.baseProtocol}` : ''}
+                    </p>
+                    <p lang="en" className="text-muted-foreground mt-0.5 line-clamp-2 text-xs" data-i18n-skip>
+                        {o.rawText}
+                    </p>
+                    {o.reviewRequired && (
+                        <p className="mt-1 font-medium text-amber-900 dark:text-amber-100">
+                            {t('Changed after linking (:what): radiologist review required on the order page.', { what: o.reviewReason ?? '' })}
+                        </p>
+                    )}
+                </div>
+            ))}
             {c.protocol ? (
                 <>
                     <p className="mt-2 text-sm font-semibold">
@@ -119,8 +158,13 @@ export default function CasePage() {
                         {c.protocol.indications}
                     </p>
                     <p className="text-muted-foreground mt-1 text-xs">
-                        {c.protocol.bodyRegion} · {t('Contrast')}: {c.protocol.contrast === 'none' ? t('none') : t('IV iodinated')} ·{' '}
-                        {c.protocol.notes && t(c.protocol.notes)}
+                        {c.protocol.bodyRegion} · {t('Contrast')}:{' '}
+                        {c.protocol.contrast === 'none'
+                            ? t('none')
+                            : c.protocol.contrast === 'iv_gadolinium'
+                              ? t('IV gadolinium-based')
+                              : t('IV iodinated')}{' '}
+                        · {c.protocol.notes && t(c.protocol.notes)}
                     </p>
                     <p className="mt-1 text-xs font-medium text-amber-800 dark:text-amber-300">{t('Demo protocol — synthetic')}</p>
                 </>

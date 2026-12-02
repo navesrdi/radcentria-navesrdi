@@ -11,8 +11,8 @@ Rules in force: no production deploy, no `demo:reset` on production, no destruct
 | # | Block | Priority | Status |
 |---|---|---|---|
 | 1 | §3 Urgent alert lifecycle (P0) | P0 | ✅ done |
-| 2 | §4 Order interpretation robustness (negation, history, separate sentences, contrast absence) | P0 | ⏳ next |
-| 3 | §5 Protocol confirmation integrity (central guard re-check, order changes, versions) | P0 | pending |
+| 2 | §4 Order interpretation robustness (negation, history, separate sentences, contrast absence) | P0 | ✅ done |
+| 3 | §5/§7 Protocol integrity + order ↔ case link (relevant change → stale decision + radiologist review) | P0 | ✅ done |
 | 4 | §10 Marie three-level presentation (conversation / grounding / audit) | P1 | pending |
 | 5 | §22 Judge experience: scenarios, guide states incl. urgent, role transitions | P1 | pending |
 | 6 | §11 CareLoop patient view, §13 My Questions, §16 .ics, §15 facility navigation | P1/P2 | pending |
@@ -35,11 +35,28 @@ Rules in force: no production deploy, no `demo:reset` on production, no destruct
   your alert". Also fixed: patient flash showed the alert time in UTC.
 - Tests: `tests/Feature/Workflow/UrgentLifecycleTest.php` (6), `scripts/urgent-check.mjs` (browser, both presets: PASS).
 
+### Block 2 — Order interpretation (P0)
+- Verified: the interpreter already left contrast "unknown" when absent, BUT the proposal then chose the contrast base
+  (CT-AP-IV) — absence of information effectively became contrast. Fixed: CT with unstated contrast → no base chosen,
+  candidates listed, question to the requester. The encephalitis module fired on the raw text (also on "no clinical
+  suspicion of" / "previous encephalitis"): now only current/uncertain clauses trigger adaptations. Clause analysis
+  (negated / historical / uncertain / current, EN/PT/ES); laterality from current clauses only (historical side noted);
+  "Contrast: yes/no" form field; "abdomen" alone ≠ abdomen + pelvis; unlabeled indication → state **inferred**
+  (needs confirmation); renal questions split (mass, stone, hematuria, known lesion); mortise view only for a
+  documented acute injury. Tests: `OrderIntelligenceTest` (18).
+### Block 3 — Protocol integrity and order ↔ case (P0, §5/§7)
+- Audit: `protocolGuard` (inside the transaction) already refuses DRAFT/inactive/other-institution/incompatible/
+  non-standing protocols; `protocolBlocker` re-checks at progression (a protocol retired after selection blocks).
+  Gap found: orders were never linked to cases (`imaging_case_id` unused) → an order change could not affect the case.
+- Fix: link order → case (same institution/sandbox; modality/region must match, else refused); a relevant change
+  (modality, region, laterality, contrast) of a linked order marks the case decision stale (HOLD where applicable) and
+  adds a progression blocker until a radiologist documents the review. Migration `2026_12_05_000200_order_case_review`.
+  Also fixed: the case panel labeled any contrast as "IV iodinated" (gadolinium MR orders).
+
 ## Next exact step
-Block 2: audit `app/Domain/Orders/OrderInterpreter.php` against brief §4 examples ("CT abdomen and pelvis. Indication:
-generalized abdominal pain." must leave contrast unknown; "No history of contrast reaction" is not "without contrast";
-"Previous encephalitis" / "No clinical suspicion of encephalitis" must not trigger the mesial-temporal module; "History
-of left ankle fracture, current right ankle trauma" → right, with the history noted).
+Block 4: Marie three-level presentation (§10): hide model id / run id / tool log / rule codes behind "Why this
+guidance?" (level 2) and "Technical audit" (level 3, staff only); translate step labels; keep the deterministic state
+panel separate from the conversation.
 
 ## External dependencies / blockers
 - Live AI smoke: needs explicit authorization for paid calls (not given in this sprint brief) → mocks only.

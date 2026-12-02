@@ -1,10 +1,13 @@
 <?php
 
+use App\Domain\Demo\ScenarioFactory;
 use App\Domain\Orders\OrderInterpreter;
 use App\Domain\Orders\OrderScenarios;
 use App\Domain\Orders\OrderService;
+use App\Domain\Workflow\ClinicalGuard;
 use App\Domain\Workflow\WorkflowException;
 use App\Models\ImagingOrder;
+use App\Models\Protocol;
 use Illuminate\Support\Facades\Http;
 
 beforeEach(fn () => seedDemo());
@@ -146,4 +149,101 @@ it('shows a clinical readiness projection that matches the guard (no probabiliti
     $mr = scenarioCase('demo-sp', 'mri_example');
     $this->actingAs(demoUser('demo-sp', 'nurse'))->get(route('cases.show', $mr))->assertInertia(fn ($p) => $p
         ->where('readiness', fn ($rows) => collect($rows)->firstWhere('key', 'mri')['status'] === 'blocked'));
+});
+
+function orderText($test, string $text): ImagingOrder
+{
+    $test->actingAs(demoUser('demo-sp', 'nurse'))->post(route('orders.store'), ['mode' => 'text', 'text' => $text])->assertRedirect();
+
+    return ImagingOrder::latest('id')->firstOrFail();
+}
+
+it('never reads the absence of contrast information as a contrast request (audit P0)', function () {
+    $o = orderText($this, 'CT abdomen and pelvis. Indication: generalized abdominal pain.');
+    expect($o->fields['contrast_requested']['state'])->toBe('unknown')
+        ->and($o->proposal['base'])->toBeNull()
+        ->and($o->proposal['status'])->toBe('needs_info')
+        ->and(collect($o->proposal['candidates'])->pluck('code')->sort()->values()->all())->toBe(['CT-AP-IV', 'CT-AP-NC'])
+        ->and(implode(' ', $o->proposal['questions']))->toContain('does not state whether IV contrast');
+    // "No history of contrast reaction" is about allergy history, not a "without contrast" request.
+    $n = orderText($this, 'CT abdomen and pelvis. No history of contrast reaction. Indication: abdominal pain.');
+    expect($n->fields['contrast_requested']['state'])->toBe('unknown')->and($n->proposal['base'])->toBeNull()
+        ->and($n->proposal['context']['negated'])->toContain('No history of contrast reaction');
+    // Explicit statements are honored, including a structured form field.
+    expect(orderText($this, 'CT abdomen and pelvis without contrast. Indication: flank pain.')->proposal['base']['code'])->toBe('CT-AP-NC');
+    expect(orderText($this, 'CT abdomen and pelvis. Contrast: yes. Indication: abdominal pain.')->fields['contrast_requested']['value'])->toBe('requested');
+});
+
+it('does not trigger the encephalitis adaptation when encephalitis is negated or historical', function () {
+    foreach (['MRI brain. Indication: headache. No clinical suspicion of encephalitis.', 'MRI brain. Indication: headache. Previous encephalitis in 2019.'] as $text) {
+        $o = orderText($this, $text);
+        expect(collect($o->proposal['adaptations'])->pluck('id')->all())->not->toContain('mr.mesial_temporal')
+            ->and($o->fields['hypothesis']['state'])->toBe('unknown');
+    }
+    $r = orderText($this, 'MRI brain. Rule out encephalitis.');
+    expect(collect($r->proposal['adaptations'])->pluck('id')->all())->toBe(['mr.mesial_temporal'])
+        ->and($r->fields['hypothesis']['note'])->toContain('not a confirmed diagnosis');
+});
+
+it('reads laterality per clause: a historical side is not the requested side', function () {
+    $o = orderText($this, 'X-ray ankle. History of left ankle fracture, current right ankle trauma.');
+    expect($o->fields['laterality'])->toMatchArray(['value' => 'right', 'state' => 'documented'])
+        ->and($o->fields['laterality']['note'])->toContain('History of left ankle fracture')
+        ->and($o->fields['indication']['state'])->toBe('inferred');
+    // An inferred indication is never treated as documented: it must be confirmed before a proposal.
+    expect($o->proposal['status'])->toBe('needs_info');
+    expect(orderText($this, 'Right wrist MRI. Indication: pain after fall.')->fields['laterality']['value'])->toBe('right');
+    expect(orderText($this, 'X-ray ankle. Indication: left ankle pain, right ankle pain.')->fields['laterality']['state'])->toBe('conflicting');
+});
+
+it('tells renal questions apart and suggests complementary ankle views only for a documented acute injury', function () {
+    $ids = fn (string $t) => collect(orderText($this, $t)->proposal['adaptations'])->pluck('id')->all();
+    expect($ids('CT abdomen and pelvis with IV contrast. Indication: renal mass characterization.'))->toBe(['ct.question_divergence'])
+        ->and($ids('CT abdomen and pelvis without contrast. Indication: suspected renal stone.'))->toBe(['ct.stone'])
+        ->and($ids('CT abdomen and pelvis with IV contrast. Indication: painless hematuria.'))->toBe(['ct.hematuria'])
+        ->and($ids('CT abdomen and pelvis with IV contrast. Indication: follow-up of known renal cyst.'))->toBe(['ct.known_lesion'])
+        ->and($ids('X-ray left ankle. Indication: chronic ankle pain for 2 years.'))->toBe([])
+        ->and($ids('X-ray left ankle. Indication: inversion injury today.'))->toBe(['xr.mortise']);
+    // Abdomen alone is never widened to abdomen + pelvis.
+    expect(orderText($this, 'CT abdomen with contrast. Indication: pain.')->fields['body_region']['value'])->toBe('Abdomen');
+});
+
+it('links an order to its case, refuses a mismatched exam, and requires a radiologist review when a linked order changes (scenario G)', function () {
+    $case = app(ScenarioFactory::class)->nurseValidate(scenarioCase('demo-sp', 'routine'), 0.9);
+    $nurse = demoUser('demo-sp', 'nurse');
+    $mri = orderText($this, 'MRI brain. Indication: headache.');
+    $this->post(route('orders.link', $mri), ['case_id' => $case->id, 'version' => $mri->version])->assertSessionHas('error', fn ($e) => str_contains($e, 'does not match'));
+
+    $o = orderText($this, 'CT abdomen and pelvis with IV contrast. Indication: follow-up of abdominal pain.');
+    $this->post(route('orders.link', $o), ['case_id' => $case->id, 'version' => $o->version])->assertSessionMissing('error');
+    expect($o->refresh()->imaging_case_id)->toBe($case->id);
+    $this->actingAs($nurse)->get(route('cases.show', $case))->assertInertia(fn ($p) => $p->where('orders.0.reference', $o->reference)->where('orders.0.reviewRequired', false));
+
+    // A non-relevant change (priority) does not flag; a relevant one (contrast) does, and blocks progression.
+    $this->post(route('orders.verify', $o), ['field' => 'priority', 'value' => 'routine', 'version' => $o->version])->assertSessionMissing('error');
+    expect($o->refresh()->case_review_required)->toBeFalse();
+    $this->post(route('orders.amend', $o), ['text' => 'CT abdomen and pelvis without contrast. Indication: follow-up of abdominal pain.', 'version' => $o->version])->assertSessionMissing('error');
+    expect($o->refresh()->case_review_required)->toBeTrue()->and($o->case_review_reason)->toContain('contrast_requested');
+    expect(implode(' ', app(ClinicalGuard::class)->progressionBlockers($case->refresh())))->toContain('changed');
+
+    $this->actingAs($nurse)->post(route('orders.case-reviewed', $o), ['note' => 'x', 'version' => $o->version])->assertForbidden();
+    $this->actingAs(demoUser('demo-sp', 'radiologist'))->post(route('orders.case-reviewed', $o), ['note' => 'Reviewed: the request now states no contrast (simulated).', 'version' => $o->version])->assertSessionMissing('error');
+    expect($o->refresh()->case_review_required)->toBeFalse()
+        ->and(app(ClinicalGuard::class)->orderChangeBlocker($case->refresh()))->toBeNull();
+});
+
+it('marks a decision stale when its linked order changes after the decision', function () {
+    $case = app(ScenarioFactory::class)->nurseValidate(scenarioCase('demo-us', 'routine'), 1.0);
+    $rad = demoUser('demo-us', 'radiologist');
+    $this->actingAs($rad)->post(route('orders.store'), ['mode' => 'text', 'text' => 'CT abdomen and pelvis with IV contrast. Indication: abdominal pain.']);
+    $o = ImagingOrder::latest('id')->first();
+    $this->post(route('orders.link', $o), ['case_id' => $case->id, 'version' => $o->version])->assertSessionMissing('error');
+    act($rad, $case, 'select_protocol', ['protocol_id' => Protocol::where('institution_id', $case->institution_id)->where('code', 'CT-AP-IV')->value('id'), 'reason' => 'Routine (simulated).']);
+    act($rad, $case->refresh(), 'record_decision', ['decision' => 'approve', 'reason' => 'Approved (simulated).']);
+    $d = $case->decisions()->latest('id')->first();
+    $this->post(route('orders.amend', $o->refresh()), ['text' => 'CT abdomen and pelvis without contrast. Indication: abdominal pain.', 'version' => $o->version]);
+    if ($d) {
+        expect($d->refresh()->is_stale)->toBeTrue()->and($d->stale_reason)->toContain('linked imaging order changed');
+    }
+    expect($o->refresh()->case_review_required)->toBeTrue();
 });

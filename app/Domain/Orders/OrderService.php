@@ -3,9 +3,11 @@
 namespace App\Domain\Orders;
 
 use App\Domain\Audit\AuditLogger;
+use App\Domain\Cases\FactService;
 use App\Domain\Workflow\WorkflowException;
 use App\Domain\Workflow\WorkflowPolicy;
 use App\Enums\Role;
+use App\Models\ImagingCase;
 use App\Models\ImagingOrder;
 use App\Models\Institution;
 use App\Models\User;
@@ -57,10 +59,82 @@ class OrderService
             $hist = $order->history ?? [];
             $hist[] = ['at' => now()->toIso8601String(), 'by' => $by->name, 'event' => 'requisition_amended', 'version' => $order->version + 1, 'previous_text' => $order->raw_text,
                 'note' => ($order->proposal['status'] ?? null) === 'approved' ? 'previous approval invalidated' : null];
+            $before = ImagingOrder::relevantSignature($order->fields);
             $order->update(['raw_text' => mb_substr(trim($text), 0, 5000), 'version' => $order->version + 1, 'history' => $hist]);
+            $order = $this->reinterpret($order->refresh(), $by, 'reinterpreted');
+            $this->flagCaseIfChanged($order, $by, $before);
 
-            return $this->reinterpret($order->refresh(), $by, 'reinterpreted');
+            return $order->refresh();
         });
+    }
+
+    /**
+     * Link an order to the imaging case it requests (same institution and sandbox). The order's documented exam must
+     * match the case's modality and region; a mismatch is refused rather than silently reconciled.
+     */
+    public function link(ImagingOrder $order, User $by, ImagingCase $case, int $expectedVersion): ImagingOrder
+    {
+        $this->authorize($order, $by);
+        abort_unless($case->institution_id === $order->institution_id && $case->sandbox_key === $order->sandbox_key, 403);
+
+        return DB::transaction(function () use ($order, $by, $case, $expectedVersion) {
+            $order = $this->lock($order, $expectedVersion);
+            if (in_array($order->status, ['cancelled'], true) || $case->state->isTerminal()) {
+                throw new WorkflowException(__('A cancelled order or a closed case cannot be linked.'));
+            }
+            $f = $order->fields ?? [];
+            $val = fn (string $k) => in_array($f[$k]['state'] ?? null, ['documented', 'verified'], true) ? $f[$k]['value'] : null;
+            if ($val('modality') !== $case->modality || $val('body_region') !== $case->body_region) {
+                throw new WorkflowException(__('The order (:o) does not match this case (:c): confirm the order fields or choose the right case.', [
+                    'o' => ($val('modality') ?? '?').' · '.($val('body_region') ?? '?'), 'c' => $case->modality.' · '.$case->body_region,
+                ]));
+            }
+            $hist = $order->history ?? [];
+            $hist[] = ['at' => now()->toIso8601String(), 'by' => $by->name, 'event' => 'linked_to_case', 'version' => $order->version, 'note' => $case->reference];
+            $order->update(['imaging_case_id' => $case->id, 'history' => $hist]);
+            AuditLogger::record('order.linked', $by, $case, [$order->reference]);
+
+            return $order->refresh();
+        });
+    }
+
+    /** A radiologist documents that a relevant change of a linked order was reviewed on the case. */
+    public function reviewCaseChange(ImagingOrder $order, User $by, string $note, int $expectedVersion): ImagingOrder
+    {
+        $this->authorize($order, $by);
+        abort_unless($by->role === Role::Radiologist, 403);
+        if (trim($note) === '') {
+            throw new WorkflowException(__('Write what was reviewed.'));
+        }
+
+        return DB::transaction(function () use ($order, $by, $note, $expectedVersion) {
+            $order = $this->lock($order, $expectedVersion);
+            if (! $order->case_review_required) {
+                throw new WorkflowException(__('No order change is waiting for review.'));
+            }
+            $hist = $order->history ?? [];
+            $hist[] = ['at' => now()->toIso8601String(), 'by' => $by->name, 'event' => 'case_change_reviewed', 'version' => $order->version, 'note' => mb_substr(trim($note), 0, 300)];
+            $order->update(['case_review_required' => false, 'case_review_reason' => null, 'history' => $hist]);
+            AuditLogger::record('order.change_reviewed', $by, $order->imagingCase, [$order->reference]);
+
+            return $order->refresh();
+        });
+    }
+
+    /** After an order change: if it is linked and the relevant interpretation changed, the case must be reviewed again. */
+    private function flagCaseIfChanged(ImagingOrder $order, User $by, array $before): void
+    {
+        $after = ImagingOrder::relevantSignature($order->fields);
+        if (! $order->imaging_case_id || $before === $after) {
+            return;
+        }
+        $changed = implode(', ', array_keys(array_filter($after, fn ($v, $k) => $before[$k] !== $v, ARRAY_FILTER_USE_BOTH)));
+        $order->update(['case_review_required' => true, 'case_review_reason' => mb_substr($changed, 0, 200)]);
+        $case = $order->imagingCase;
+        if ($case && ! $case->state->isTerminal()) {
+            app(FactService::class)->invalidateDecisionsIfNeeded($case->refresh(), $by, 'The linked imaging order changed after the decision ('.$changed.')');
+            AuditLogger::record('order.case_review_required', $by, $case, [$order->reference, $changed]);
+        }
     }
 
     /** A professional confirms or corrects one field (state "verified"); a material change invalidates the proposal. */
@@ -73,13 +147,17 @@ class OrderService
             $order = $this->lock($order, $expectedVersion);
             $fields = $order->fields ?? [];
             $before = $fields[$field]['value'] ?? null;
+            $signatureBefore = ImagingOrder::relevantSignature($order->fields);
             $fields[$field] = ['value' => $value === '' ? null : $value, 'state' => $value === null || $value === '' ? 'unknown' : 'verified',
                 'excerpt' => $fields[$field]['excerpt'] ?? null, 'verifiedBy' => $by->name, 'verifiedAt' => now()->toIso8601String()];
             $hist = $order->history ?? [];
             $hist[] = ['at' => now()->toIso8601String(), 'by' => $by->name, 'event' => 'field_verified', 'version' => $order->version + 1, 'note' => $field.': '.($before ?? '—').' → '.($value ?? '—')];
             $order->update(['fields' => $fields, 'version' => $order->version + 1, 'history' => $hist]);
 
-            return $this->refreshProposal($order->refresh(), $by, $before !== ($value ?: null));
+            $order = $this->refreshProposal($order->refresh(), $by, $before !== ($value ?: null));
+            $this->flagCaseIfChanged($order, $by, $signatureBefore);
+
+            return $order->refresh();
         });
     }
 

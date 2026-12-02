@@ -10,7 +10,7 @@ import { useState } from 'react';
 
 interface Field {
     value: string | null;
-    state: 'documented' | 'unknown' | 'conflicting' | 'verified';
+    state: 'documented' | 'inferred' | 'unknown' | 'conflicting' | 'verified';
     excerpt: string | null;
     note?: string;
     verifiedBy?: string;
@@ -35,6 +35,8 @@ interface Proposal {
     questions: string[];
     limitations: string[];
     safety: string[];
+    context?: { negated: string[]; historical: string[]; uncertain: string[] };
+    candidates?: { code: string; name: string; status: string }[];
     decision: { action: string; by: string; role: string; at: string; note: string; accepted: string[] } | null;
 }
 interface Props {
@@ -49,7 +51,11 @@ interface Props {
         fields: Record<string, Field>;
         proposal: Proposal | null;
         history: { at: string; by: string; event: string; version: number; note?: string | null }[];
+        case_review_required?: boolean;
+        case_review_reason?: string | null;
+        linkedCase: { id: number; reference: string; exam: string; patient: string | null } | null;
     };
+    linkable: { id: number; label: string }[];
     sources: EvidenceCard[];
     role: string;
     [key: string]: unknown;
@@ -58,6 +64,7 @@ interface Props {
 const STATE_CLS: Record<string, string> = {
     documented: 'bg-teal-50 text-teal-900 ring-teal-400 dark:bg-teal-950 dark:text-teal-100',
     verified: 'bg-sky-50 text-sky-950 ring-sky-400 dark:bg-sky-950 dark:text-sky-50',
+    inferred: 'bg-amber-50 text-amber-950 ring-amber-400 dark:bg-amber-950 dark:text-amber-50',
     unknown: 'bg-neutral-100 text-neutral-800 ring-neutral-300 dark:bg-neutral-800 dark:text-neutral-100',
     conflicting: 'bg-red-50 text-red-900 ring-red-400 dark:bg-red-950 dark:text-red-100',
 };
@@ -75,7 +82,9 @@ const FIELD_LABELS: Record<string, string> = {
 /** Order review: original requisition beside what was understood, then the Protocol Proposal Card. */
 export default function Order() {
     const t = useT();
-    const { order, sources, role } = usePage<Props>().props;
+    const { order, sources, role, linkable } = usePage<Props>().props;
+    const [linkTo, setLinkTo] = useState('');
+    const [reviewNote, setReviewNote] = useState('');
     const p = order.proposal;
     const [accepted, setAccepted] = useState<string[]>([]);
     const [note, setNote] = useState('');
@@ -116,30 +125,103 @@ export default function Order() {
                     </p>
                 </div>
                 <div className="grid gap-4 lg:grid-cols-2">
-                    <Panel title={t('Original requisition (preserved, never overwritten)')} id="orig-h">
-                        <p lang="en" className="text-sm whitespace-pre-wrap" data-i18n-skip>
-                            {order.raw_text}
-                        </p>
-                        {amend === null ? (
-                            <Button size="sm" variant="outline" className="mt-3" onClick={() => setAmend(order.raw_text)}>
-                                {t('Amend requisition (new version)')}
-                            </Button>
-                        ) : (
-                            <div className="mt-3 space-y-2">
-                                <label htmlFor="amend" className="text-xs font-medium">
-                                    {t('Amended requisition: the previous text stays in the history and the current proposal is invalidated')}
-                                </label>
-                                <Textarea id="amend" rows={4} value={amend} onChange={(e) => setAmend(e.target.value)} />
-                                <Button
-                                    size="sm"
-                                    disabled={busy || !amend.trim()}
-                                    onClick={() => send(route('orders.amend', order.id), { text: amend })}
-                                >
-                                    {t('Save new version')}
+                    <div className="space-y-4">
+                        <Panel title={t('Original requisition (preserved, never overwritten)')} id="orig-h">
+                            <p lang="en" className="text-sm whitespace-pre-wrap" data-i18n-skip>
+                                {order.raw_text}
+                            </p>
+                            {amend === null ? (
+                                <Button size="sm" variant="outline" className="mt-3" onClick={() => setAmend(order.raw_text)}>
+                                    {t('Amend requisition (new version)')}
                                 </Button>
-                            </div>
-                        )}
-                    </Panel>
+                            ) : (
+                                <div className="mt-3 space-y-2">
+                                    <label htmlFor="amend" className="text-xs font-medium">
+                                        {t('Amended requisition: the previous text stays in the history and the current proposal is invalidated')}
+                                    </label>
+                                    <Textarea id="amend" rows={4} value={amend} onChange={(e) => setAmend(e.target.value)} />
+                                    <Button
+                                        size="sm"
+                                        disabled={busy || !amend.trim()}
+                                        onClick={() => send(route('orders.amend', order.id), { text: amend })}
+                                    >
+                                        {t('Save new version')}
+                                    </Button>
+                                </div>
+                            )}
+                        </Panel>
+                        <Panel title={t('Imaging case')} id="link-h">
+                            {order.linkedCase ? (
+                                <p className="text-sm">
+                                    {t('Linked to')}{' '}
+                                    <a className="font-medium underline" href={route('cases.show', order.linkedCase.id)}>
+                                        {order.linkedCase.reference}
+                                    </a>{' '}
+                                    · {order.linkedCase.patient} · {order.linkedCase.exam}
+                                </p>
+                            ) : linkable.length ? (
+                                <div className="flex flex-wrap items-end gap-2">
+                                    <div className="min-w-60 flex-1">
+                                        <label htmlFor="link-case" className="text-xs font-medium">
+                                            {t('Link this order to the case it requests (exam must match)')}
+                                        </label>
+                                        <select
+                                            id="link-case"
+                                            className="border-input bg-background mt-1 h-10 w-full rounded-md border px-2 text-sm"
+                                            value={linkTo}
+                                            onChange={(e) => setLinkTo(e.target.value)}
+                                        >
+                                            <option value="">{t('Choose a case…')}</option>
+                                            {linkable.map((c) => (
+                                                <option key={c.id} value={c.id}>
+                                                    {c.label}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <Button
+                                        size="sm"
+                                        disabled={busy || !linkTo}
+                                        onClick={() => send(route('orders.link', order.id), { case_id: Number(linkTo) })}
+                                    >
+                                        {t('Link to case')}
+                                    </Button>
+                                </div>
+                            ) : (
+                                <p className="text-muted-foreground text-sm">{t('Not linked to a case.')}</p>
+                            )}
+                            {order.case_review_required && (
+                                <div
+                                    role="alert"
+                                    className="mt-3 rounded-md border-2 border-amber-500 bg-amber-50 p-3 text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-50"
+                                >
+                                    <p className="font-semibold">
+                                        {t(
+                                            'This order changed after it was linked (:what): the case cannot progress until a radiologist reviews the change.',
+                                            {
+                                                what: order.case_review_reason ?? '',
+                                            },
+                                        )}
+                                    </p>
+                                    {role === 'radiologist' && (
+                                        <div className="mt-2 space-y-2">
+                                            <label htmlFor="rev-note" className="text-xs font-medium">
+                                                {t('What you reviewed (recorded with your name)')}
+                                            </label>
+                                            <Textarea id="rev-note" rows={2} value={reviewNote} onChange={(e) => setReviewNote(e.target.value)} />
+                                            <Button
+                                                size="sm"
+                                                disabled={busy || !reviewNote.trim()}
+                                                onClick={() => send(route('orders.case-reviewed', order.id), { note: reviewNote })}
+                                            >
+                                                {t('Mark the order change as reviewed')}
+                                            </Button>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+                        </Panel>
+                    </div>
                     <Panel title={t('What was understood')} id="fields-h">
                         <dl className="space-y-2 text-sm">
                             {Object.entries(order.fields ?? {}).map(([k, f]) => (
@@ -266,6 +348,40 @@ export default function Order() {
                                     ))}
                                 </ul>
                             </fieldset>
+                        )}
+                        {p.candidates && p.candidates.length > 0 && (
+                            <div className="mt-3 text-sm">
+                                <p className="font-semibold">
+                                    {t('Catalog protocols that could match once the request is clarified (none is chosen)')}
+                                </p>
+                                <ul className="mt-1 ml-5 list-disc">
+                                    {p.candidates.map((c) => (
+                                        <li key={c.code}>
+                                            <span lang="en">
+                                                {c.code} — {c.name}
+                                            </span>{' '}
+                                            · {t(c.status)}
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        )}
+                        {p.context && (p.context.negated.length > 0 || p.context.historical.length > 0) && (
+                            <div className="mt-3 rounded-md border p-2 text-sm">
+                                <p className="font-semibold">{t('Read in context (never used as current findings)')}</p>
+                                {p.context.negated.length > 0 && (
+                                    <p>
+                                        <span className="font-medium">{t('Negated')}:</span>{' '}
+                                        <span lang="en">{p.context.negated.map((x) => `“${x}”`).join(' · ')}</span>
+                                    </p>
+                                )}
+                                {p.context.historical.length > 0 && (
+                                    <p>
+                                        <span className="font-medium">{t('History')}:</span>{' '}
+                                        <span lang="en">{p.context.historical.map((x) => `“${x}”`).join(' · ')}</span>
+                                    </p>
+                                )}
+                            </div>
                         )}
                         {(
                             [

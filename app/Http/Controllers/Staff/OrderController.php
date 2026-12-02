@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Staff;
 
+use App\Domain\Cases\CaseAccess;
 use App\Domain\Evidence\EvidenceCatalog;
 use App\Domain\Fhir\SiimFhirClient;
 use App\Domain\Orders\OrderScenarios;
@@ -10,6 +11,7 @@ use App\Domain\Workflow\WorkflowException;
 use App\Domain\Workflow\WorkflowPolicy;
 use App\Http\Controllers\Controller;
 use App\Models\EvidenceSource;
+use App\Models\ImagingCase;
 use App\Models\ImagingOrder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -92,7 +94,13 @@ class OrderController extends Controller
         $refs = collect($order->proposal['adaptations'] ?? [])->flatMap(fn ($a) => $a['refs'] ?? [])->unique()->values()->all();
 
         return Inertia::render('staff/order', [
-            'order' => $order->only(['id', 'reference', 'source', 'fhir_version', 'scenario', 'raw_text', 'status', 'version', 'fields', 'proposal', 'history']) + ['createdAt' => $order->created_at->toIso8601String()],
+            'order' => $order->only(['id', 'reference', 'source', 'fhir_version', 'scenario', 'raw_text', 'status', 'version', 'fields', 'proposal', 'history', 'case_review_required', 'case_review_reason'])
+                + ['createdAt' => $order->created_at->toIso8601String(),
+                    'linkedCase' => $order->imagingCase ? ['id' => $order->imagingCase->id, 'reference' => $order->imagingCase->reference, 'exam' => __($order->imagingCase->exam_name), 'patient' => $order->imagingCase->patient?->name] : null],
+            // Cases this user may link the order to (same institution and sandbox, still open).
+            'linkable' => $order->imaging_case_id ? [] : CaseAccess::scopeVisible(ImagingCase::query(), $request->user())
+                ->where('sandbox_key', $order->sandbox_key)->whereNotIn('state', ['COMPLETE', 'CANCELED'])->with('patient')->latest('id')->limit(30)->get()
+                ->map(fn ($c) => ['id' => $c->id, 'label' => $c->reference.' · '.$c->patient?->name.' · '.__($c->exam_name)])->values(),
             'sources' => EvidenceSource::whereIn('id', $refs)->get()->map(fn ($s) => EvidenceCatalog::card($s))->values(),
             'role' => $request->user()->role->value,
             'policy' => WorkflowPolicy::forUser($request->user())->toArray(),
@@ -113,6 +121,24 @@ class OrderController extends Controller
         $svc->verifyField($order, $request->user(), $d['field'], $d['value'] ?? null, (int) $d['version']);
 
         return back()->with('success', __('Field verified and recorded with your name.'));
+    }
+
+    public function link(Request $request, ImagingOrder $order, OrderService $svc): RedirectResponse
+    {
+        $d = $request->validate(['case_id' => ['required', 'integer'], 'version' => ['required', 'integer']]);
+        $case = ImagingCase::findOrFail($d['case_id']);
+        abort_unless(CaseAccess::canView($request->user(), $case), 403);
+        $svc->link($order, $request->user(), $case, (int) $d['version']);
+
+        return back()->with('success', __('Order linked to case :ref.', ['ref' => $case->reference]));
+    }
+
+    public function caseReviewed(Request $request, ImagingOrder $order, OrderService $svc): RedirectResponse
+    {
+        $d = $request->validate(['note' => ['required', 'string', 'max:1000'], 'version' => ['required', 'integer']]);
+        $svc->reviewCaseChange($order, $request->user(), $d['note'], (int) $d['version']);
+
+        return back()->with('success', __('Order change reviewed. The case decision, if any, still needs to be renewed.'));
     }
 
     public function decide(Request $request, ImagingOrder $order, OrderService $svc): RedirectResponse
