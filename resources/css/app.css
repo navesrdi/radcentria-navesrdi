@@ -360,3 +360,54 @@ main#main.max-w-xl {
 main#main.max-w-lg {
     --rc-main-max: 32rem;
 }
+
+/* UX audit (overlaps): floating layers never cover each other, primary buttons or inputs — at 320 px, with the
+   largest text size, in both themes. Order from the top: modal dialogs > Marie's panel > judge guide > launchers. */
+/* 1. Marie's launcher moves above the judge guide wherever the two would share the bottom edge. */
+@media (max-width: 767.98px) {
+    body.guide-open.guide-compact .marie-launcher {
+        bottom: calc(var(--rc-guide-h, 9rem) + 1.5rem);
+    }
+    body.guide-open.guide-compact:has(.marie-launcher) main#main {
+        padding-bottom: calc(var(--rc-guide-h, 9rem) + 6rem) !important;
+    }
+    html:has(body.guide-open.guide-compact .marie-launcher) {
+        scroll-padding-bottom: calc(var(--rc-guide-h, 9rem) + 5.5rem);
+    }
+}
+@media (max-width: 1279.98px) {
+    body.guide-open:not(.guide-compact):not(.guide-right) .marie-launcher {
+        bottom: calc(var(--rc-guide-h, 45vh) + 1rem);
+    }
+    body.guide-open:not(.guide-compact):not(.guide-right):has(.marie-launcher) main#main {
+        padding-bottom: calc(var(--rc-guide-h, 45vh) + 6rem);
+    }
+    html:has(body.guide-open:not(.guide-compact):not(.guide-right) .marie-launcher) {
+        scroll-padding-bottom: calc(var(--rc-guide-h, 45vh) + 5.5rem);
+    }
+}
+/* Without the guide, focused controls still scroll clear of the launcher. */
+html:has(.marie-launcher) {
+    scroll-padding-bottom: 5.5rem;
+}
+/* 2. Marie's panel, opened on purpose, is never covered by the guide: on phones and tablets (bottom sheet) the
+   guide steps aside until Marie is minimized; between 1024 and 1279 px the guide sheet stops at Marie's column. */
+@media (max-width: 1023.98px) {
+    body.marie-open [data-rc-guide] {
+        display: none;
+    }
+}
+@media (min-width: 1024px) and (max-width: 1279.98px) {
+    body.marie-open [data-rc-guide='sheet'] {
+        right: 26rem;
+    }
+}
+@media (min-width: 1024px) {
+    body.marie-open [data-rc-guide='compact'] {
+        max-width: calc(100vw - 28rem);
+    }
+}
+/* 3. The sticky patient header never hides the focused control (its height is measured by the layout). */
+html:has(.rc-patient-header) {
+    scroll-padding-top: calc(var(--rc-header-h, 4rem) + 0.75rem);
+}

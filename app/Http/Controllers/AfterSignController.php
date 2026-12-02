@@ -90,8 +90,8 @@ class AfterSignController extends Controller
             'excerpt' => ['nullable', 'string', 'max:1000'],
             'recommendation' => ['required', 'string', 'max:2000'],
             'recipient' => ['required', 'in:referring_physician,patient,both'],
-        ]);
-        $this->service->createManual($case, $request->user(), $data);
+        ] + self::SEEN); // the signed version the draft was written against: stale -> 409, nothing created
+        $this->service->createManual($case, $request->user(), $data, (int) $data['report_version_id'], (int) $data['report_version']);
 
         return back()->with('success', __('Item added as a draft awaiting review.'));
     }

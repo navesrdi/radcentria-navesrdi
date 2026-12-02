@@ -7,13 +7,13 @@ use App\Domain\Cases\CaseAccess;
 use App\Domain\Workflow\CaseState;
 use App\Domain\Workflow\WorkflowException;
 use App\Enums\Role;
-use App\Models\AuditEvent;
 use App\Models\FollowupItem;
 use App\Models\ImagingCase;
 use App\Models\ReportVersion;
 use App\Models\User;
 use App\Support\Tx;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 
 /**
  * AfterSign Lite: report lifecycle (pending → preliminary → final → amended) and closed-loop communication of
@@ -34,6 +34,35 @@ class AfterSignService
     public function latest(ImagingCase $case): ?ReportVersion
     {
         return ReportVersion::where('imaging_case_id', $case->id)->orderByDesc('version')->first();
+    }
+
+    /**
+     * "No follow-up needed" holds only for the version a radiologist confirmed it on, by identity: the CURRENT
+     * (highest-numbered) version must be signed and carry its own confirmation. An addendum/amendment never inherits
+     * it, not even one signed in the same second (no timestamp comparison).
+     */
+    public static function noFollowupConfirmed(ImagingCase $case): bool
+    {
+        $latest = ReportVersion::where('imaging_case_id', $case->id)->orderByDesc('version')->first();
+
+        return $latest !== null && $latest->isSigned() && $latest->no_followup_confirmed_at !== null;
+    }
+
+    /**
+     * Statuses that describe the CURRENT follow-up loop: every item of the current report version, plus items of
+     * earlier versions that are still open obligations (communicated/acknowledged/follow-up pending — flagged by the
+     * amendment). Closed items of earlier versions (resolved, rejected, superseded) stay in the history but never make
+     * a newer version look reviewed, dismissed or completed. Identity (report_version_id), never timestamps.
+     *
+     * @return Collection<int, string>
+     */
+    public static function currentLoopStatuses(ImagingCase $case): Collection
+    {
+        $latestId = ReportVersion::where('imaging_case_id', $case->id)->orderByDesc('version')->value('id');
+
+        return FollowupItem::where('imaging_case_id', $case->id)
+            ->where(fn ($q) => $q->where('report_version_id', $latestId)->orWhereIn('status', ['COMMUNICATED', 'ACKNOWLEDGED', 'FOLLOW_UP_PENDING']))
+            ->orderBy('id')->pluck('status');
     }
 
     // ---------- Report lifecycle ----------
@@ -205,10 +234,12 @@ class AfterSignService
             if (FollowupItem::where('imaging_case_id', $case->id)->whereIn('status', ['AWAITING_REVIEW', 'APPROVED', 'COMMUNICATED', 'ACKNOWLEDGED', 'FOLLOW_UP_PENDING'])->exists()) {
                 throw new WorkflowException(__('Open follow-up items exist: resolve or reject them first.'));
             }
-            $already = AuditEvent::where('imaging_case_id', $case->id)->where('event_type', 'aftersign.no_followup_confirmed')
-                ->where('created_at', '>=', $latest->created_at)->get()
-                ->contains(fn (AuditEvent $e) => in_array('report_v'.$latest->version, (array) $e->changed_fields, true));
-            if ($already) {
+            // Bound to this exact version row (id AND number), never inferred from timestamps; a newer version
+            // starts unconfirmed. Compare-and-swap: a repeat (or a concurrent click) records nothing twice.
+            $done = ReportVersion::where('id', $seenId)->where('version', $seenVersion)->where('imaging_case_id', $case->id)
+                ->whereIn('status', ['final', 'amended'])->whereNull('no_followup_confirmed_at')
+                ->update(['no_followup_confirmed_at' => now(), 'no_followup_confirmed_by' => $user->id]);
+            if ($done !== 1) {
                 return false;
             }
             AuditLogger::record('aftersign.no_followup_confirmed', $user, $case, ['report_v'.$latest->version]);
@@ -265,31 +296,48 @@ class AfterSignService
 
     // ---------- Communication tasks ----------
 
-    public function createManual(ImagingCase $case, User $user, array $data): FollowupItem
+    /**
+     * A clinician's manual draft is bound to the signed version they wrote it against ($seenId AND $seenVersion, from
+     * the page), never to "whatever is latest now". If that version is no longer the current one (amended meanwhile),
+     * the request is refused as stale (recoverable 409) and nothing is created. An identical repeat (double click,
+     * retry) returns the draft it already created.
+     */
+    public function createManual(ImagingCase $case, User $user, array $data, int $seenId, int $seenVersion): FollowupItem
     {
         $this->authorize($case, $user, [Role::Radiologist]);
-        $report = $this->latest($case);
-        if (! $report?->isSigned()) {
-            throw new WorkflowException(__('Add follow-up items to a signed report.'));
-        }
         $excerpt = trim((string) ($data['excerpt'] ?? ''));
-        if ($excerpt !== '' && ! str_contains(preg_replace('/\s+/u', ' ', $report->body), preg_replace('/\s+/u', ' ', $excerpt))) {
-            throw new WorkflowException(__('The supporting excerpt must be copied exactly from the signed report.'));
-        }
-        $item = FollowupItem::create([
-            'imaging_case_id' => $case->id,
-            'report_version_id' => $report->id,
+        $fields = [
             'kind' => array_key_exists($data['kind'] ?? '', FollowupItem::KINDS) ? $data['kind'] : 'follow_up_imaging',
             'excerpt' => $excerpt !== '' ? $excerpt : '(no excerpt — entered by the radiologist)',
-            'recommendation' => trim((string) $data['recommendation']),
+            'recommendation' => mb_substr(trim((string) ($data['recommendation'] ?? '')), 0, 2000),
             'recipient' => in_array($data['recipient'] ?? '', ['referring_physician', 'patient', 'both'], true) ? $data['recipient'] : 'referring_physician',
-            'origin' => 'manual',
-            'ai_status' => 'not_applicable',
-            'status' => 'AWAITING_REVIEW',
-        ]);
-        AuditLogger::record('aftersign.item_created', $user, $case, ['manual']);
+        ];
 
-        return $item;
+        return Tx::run(function () use ($case, $user, $excerpt, $fields, $seenId, $seenVersion) {
+            $report = $this->latest($case);
+            $this->requireSeen($report, $seenId, $seenVersion);
+            if (! $report->isSigned()) {
+                throw new WorkflowException(__('Add follow-up items to a signed report.'));
+            }
+            if ($excerpt !== '' && ! str_contains(preg_replace('/\s+/u', ' ', $report->body), preg_replace('/\s+/u', ' ', $excerpt))) {
+                throw new WorkflowException(__('The supporting excerpt must be copied exactly from the signed report.'));
+            }
+            $same = FollowupItem::where('imaging_case_id', $case->id)->where('report_version_id', $report->id)
+                ->where('origin', 'manual')->where('status', 'AWAITING_REVIEW')->where($fields)->first();
+            if ($same) {
+                return $same; // the same draft sent twice (double click / retry)
+            }
+            $item = FollowupItem::create($fields + [
+                'imaging_case_id' => $case->id,
+                'report_version_id' => $report->id, // === $seenId, checked above in this transaction
+                'origin' => 'manual',
+                'ai_status' => 'not_applicable',
+                'status' => 'AWAITING_REVIEW',
+            ]);
+            AuditLogger::record('aftersign.item_created', $user, $case, ['manual', 'report_v'.$report->version]);
+
+            return $item;
+        });
     }
 
     /** $seenId/$seenVersion: the report version the item was shown with. Stale → 409; identical repeat → no-op. */

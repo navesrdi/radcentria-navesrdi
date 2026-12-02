@@ -63,6 +63,20 @@ export function MarieFloating({
         setOpen(false);
         requestAnimationFrame(() => launcher.current?.focus());
     };
+    // Escape closes only the topmost layer: a modal dialog above Marie closes first (Radix marks the event handled);
+    // otherwise Marie minimizes (and marks it handled, so the judge guide below stays open) and focus returns to
+    // the launcher that opened her.
+    useEffect(() => {
+        if (!open) return;
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key !== 'Escape' || e.defaultPrevented) return;
+            if (document.querySelector('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]')) return;
+            e.preventDefault();
+            hide();
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [open]);
 
     return (
         <>
@@ -87,13 +101,7 @@ export function MarieFloating({
                 aria-modal="false"
                 aria-labelledby={titleId}
                 hidden={!open}
-                onKeyDown={(e) => {
-                    if (e.key === 'Escape') {
-                        e.stopPropagation();
-                        hide();
-                    }
-                }}
-                className="bg-card fixed inset-x-0 bottom-0 z-40 flex h-[78vh] flex-col rounded-t-2xl border-t shadow-2xl lg:inset-x-auto lg:top-0 lg:right-0 lg:h-auto lg:w-[26rem] lg:rounded-none lg:border-t-0 lg:border-l"
+                className="marie-panel bg-card fixed inset-x-0 bottom-0 z-40 flex h-[78vh] flex-col rounded-t-2xl border-t shadow-2xl lg:inset-x-auto lg:top-0 lg:right-0 lg:h-auto lg:w-[26rem] lg:rounded-none lg:border-t-0 lg:border-l"
             >
                 <div className="flex items-start justify-between gap-2 border-b px-4 py-3">
                     <h2 id={titleId} ref={title} tabIndex={-1} className="text-base font-semibold focus:outline-none">

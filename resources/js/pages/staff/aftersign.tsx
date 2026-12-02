@@ -55,7 +55,7 @@ export default function AfterSignDashboard() {
     return (
         <AppLayout breadcrumbs={[{ title: t('AfterSign follow-up'), href: '/aftersign' }]}>
             <Head title={t('AfterSign follow-up')} />
-            <div className="space-y-4 p-4 lg:p-6">
+            <div className="min-w-0 space-y-4 p-4 lg:p-6">
                 <div>
                     <h1 className="text-xl font-semibold">{t('AfterSign — closing the imaging care loop')}</h1>
                     <p className="text-muted-foreground text-sm">
@@ -74,7 +74,7 @@ export default function AfterSignDashboard() {
                     </details>
                 </div>
 
-                <dl className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+                <dl className="grid grid-cols-2 gap-2 min-[400px]:grid-cols-3 sm:grid-cols-6">
                     {[
                         [t('Reports to sign'), p.reportsPending.length],
                         [t('Awaiting approval'), p.awaitingApproval.length],
@@ -83,8 +83,8 @@ export default function AfterSignDashboard() {
                         [t('Follow-up pending'), p.followUpPending.length],
                         [t('Overdue'), p.overdue.length],
                     ].map(([l, n]) => (
-                        <div key={l} className="bg-card flex flex-col-reverse rounded-lg border px-3 py-2">
-                            <dt className="text-muted-foreground text-[11px] leading-tight">{l}</dt>
+                        <div key={l} className="bg-card flex min-w-0 flex-col-reverse rounded-lg border px-3 py-2">
+                            <dt className="text-muted-foreground text-[11px] leading-tight [overflow-wrap:anywhere]">{l}</dt>
                             <dd className="text-lg font-semibold">{n}</dd>
                         </div>
                     ))}
@@ -106,7 +106,7 @@ export default function AfterSignDashboard() {
                     ) : (
                         <ul className="space-y-1 text-sm">
                             {p.reportsPending.map((r) => (
-                                <li key={r.caseId}>
+                                <li key={r.caseId} className="[overflow-wrap:anywhere]">
                                     <Link href={route('cases.show', r.caseId)} className="text-brand-teal hover:underline">
                                         {r.patient} · {r.caseReference}
                                     </Link>
@@ -148,8 +148,8 @@ export default function AfterSignDashboard() {
                     title={t('Demo inbox — referring physician (simulated)')}
                     id="demo-inbox"
                     actions={
-                        <span className="text-muted-foreground inline-flex items-center gap-1 text-xs">
-                            <Inbox className="size-3.5" aria-hidden /> {t('No real email, SMS or messaging is sent')}
+                        <span className="text-muted-foreground inline-flex min-w-0 items-center gap-1 text-xs">
+                            <Inbox className="size-3.5 shrink-0" aria-hidden /> {t('No real email, SMS or messaging is sent')}
                         </span>
                     }
                 >

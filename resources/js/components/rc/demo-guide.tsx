@@ -52,14 +52,20 @@ export function DemoGuide({ side = 'left' }: { side?: 'left' | 'right' }) {
         localStorage.setItem('demo-guide-open', String(v));
         returnFocus.current = !v;
     };
-    // Escape closes the guide; focus goes back to the button that reopens it.
+    // Escape closes the guide only when it is the topmost layer: an open dialog or Marie's panel closes first
+    // (they mark the event handled). Focus goes back to the button that reopens the guide.
     useEffect(() => {
         if (!open) {
             if (returnFocus.current) toggleButton.current?.focus();
             returnFocus.current = false;
             return;
         }
-        const onKey = (e: KeyboardEvent) => e.key === 'Escape' && toggle(false);
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key !== 'Escape' || e.defaultPrevented) return;
+            if (document.body.classList.contains('marie-open')) return;
+            if (document.querySelector('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]')) return;
+            toggle(false);
+        };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
     }, [open]);
@@ -105,6 +111,7 @@ export function DemoGuide({ side = 'left' }: { side?: 'left' | 'right' }) {
             <button
                 ref={toggleButton}
                 type="button"
+                data-rc-guide="toggle"
                 onClick={() => toggle(true)}
                 className="bg-brand-navy fixed bottom-4 left-4 z-50 flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold text-white shadow-lg hover:opacity-90 focus-visible:ring-2 focus-visible:ring-teal-400 focus-visible:outline-none"
             >
@@ -121,6 +128,7 @@ export function DemoGuide({ side = 'left' }: { side?: 'left' | 'right' }) {
             <aside
                 ref={panel}
                 aria-label={t('Guided demo')}
+                data-rc-guide="compact"
                 className={`bg-card fixed bottom-3 z-50 w-[min(94vw,22rem)] rounded-xl border text-sm shadow-xl ${side === 'right' ? 'right-3' : 'left-3'}`}
             >
                 <div className="flex items-center justify-between gap-2 px-3 pt-2.5">
@@ -176,6 +184,7 @@ export function DemoGuide({ side = 'left' }: { side?: 'left' | 'right' }) {
         <aside
             ref={panel}
             aria-label={t('Guided demo')}
+            data-rc-guide="sheet"
             className={
                 side === 'right'
                     ? 'bg-card fixed inset-x-0 bottom-0 z-50 flex max-h-[45vh] flex-col overflow-hidden rounded-t-xl border text-sm shadow-2xl min-[1600px]:inset-x-auto min-[1600px]:top-[4.5rem] min-[1600px]:right-4 min-[1600px]:bottom-4 min-[1600px]:max-h-none min-[1600px]:w-[22rem] min-[1600px]:rounded-xl'

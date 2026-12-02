@@ -248,6 +248,10 @@ export default function CasePage() {
     };
     const openQuestions = p.patientQuestions.filter((q) => q.status === 'open').length > 0;
     const blockersPlain = p.blockers.map((b) => b.replace(/\s*\[[a-z0-9_.-]+\]\s*$/i, ''));
+    // Patient answers still waiting for nursing verification (same rule as the nurse checklist's "Confirm with the patient").
+    const pendingVerification = p.facts.filter(
+        (f) => f.key !== 'urgent_symptoms' && f.key !== 'staff_note' && f.current?.source === 'patient_reported' && f.safety,
+    ).length;
 
     // The main work area: one task per role. Everything else is one tab away.
     let main: React.ReactNode;
@@ -268,18 +272,20 @@ export default function CasePage() {
         );
     } else if (role === 'radiologist') {
         main = (
+            // Marie's recommendation and the decision come first in reading order (right after the header on phones, and
+            // for keyboard and screen-reader users); on wide screens they stay in the sticky right column.
             <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-                <div className="flex min-w-0 flex-col gap-4">
+                <div className="flex min-w-0 flex-col gap-4 xl:sticky xl:top-4 xl:order-2 xl:self-start">
+                    {recommendation}
+                    {actionsPanel}
+                    {orderPanel}
+                </div>
+                <div className="flex min-w-0 flex-col gap-4 xl:order-1">
                     <ChangesSinceIntake changes={p.changesSinceIntake} sinceVersion={lastDecisionVersion} />
                     <ScreeningPanel screening={p.screening} evidence={p.evidence} />
                     {p.escalations.length > 0 && (
                         <EscalationsAndDecisions escalations={p.escalations} decisions={p.decisions} evidence={p.evidence} />
                     )}
-                </div>
-                <div className="flex min-w-0 flex-col gap-4 xl:sticky xl:top-4 xl:self-start">
-                    {recommendation}
-                    {actionsPanel}
-                    {orderPanel}
                 </div>
             </div>
         );
@@ -378,6 +384,10 @@ export default function CasePage() {
                     urgentOpen={p.urgent.active && role !== 'admin'}
                     blockers={blockersPlain}
                     care={p.care}
+                    role={role}
+                    roleLabel={auth.user.roleLabel}
+                    pendingVerification={role === 'nurse' && !postAcquisition ? pendingVerification : 0}
+                    gatesOpen={role === 'radiologist' && blockersPlain.length > 0}
                 />
 
                 <div className="flex min-w-0 flex-col gap-4">{main}</div>
@@ -522,44 +532,70 @@ function CaseDetails({ c, passport }: { c: CaseHeader; passport: Props['passport
 /**
  * The next step, in one line: what this role can do now (workflow engine), or who acts next; the blockers from the
  * deterministic guard in words, one click away. Never several competing buttons: the action itself is in the work area.
+ * Never "nothing for you" when the next actor is the viewer's own role: the nurse is sent to the screening checklist.
  */
 function NextStep({
     actions,
     blockers,
     care,
     urgentOpen,
+    role,
+    roleLabel,
+    pendingVerification,
+    gatesOpen,
 }: {
     urgentOpen: boolean;
     actions: WorkflowAction[];
     blockers: string[];
     care: CareTimelineData;
+    role: string;
+    roleLabel: string;
+    pendingVerification: number;
+    gatesOpen: boolean;
 }) {
     const t = useT();
     const ready = actions.filter((a) => !a.blockedReason);
     const current = care.stages.find((s) => s.status === 'current' || s.status === 'blocked');
+    // Owners are role labels (optionally "Label · Name"); compare the role part with the viewer's own role label.
+    const ownTurn = !!current?.owner && !!roleLabel && current.owner.split(' · ')[0].trim() === roleLabel;
+    const nurseReview = role === 'nurse' && (pendingVerification > 0 || ownTurn);
     const text = urgentOpen
         ? t('First: handle the urgent alert above.')
-        : ready.length > 0
-          ? ready[0].label
-          : current?.owner
-            ? t('Nothing for you right now. Next: :owner.', { owner: current.owner })
-            : t('Nothing for you right now.');
+        : nurseReview
+          ? t('Review patient screening')
+          : ready.length > 0
+            ? ready[0].label
+            : ownTurn
+              ? t('Your turn: see what is blocking the next action below.')
+              : current?.owner
+                ? t('Nothing for you right now. Next: :owner.', { owner: current.owner })
+                : t('Nothing for you right now.');
+    const link = urgentOpen
+        ? null
+        : nurseReview
+          ? { href: '#facts-h', label: t('Go to the checklist') }
+          : ready.length > 0 || ownTurn
+            ? { href: '#actions-h', label: t('Go to the action') }
+            : null;
     return (
         <section aria-labelledby="next-h" className="bg-brand-navy/[0.04] dark:bg-card rounded-xl border px-4 py-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-                <p id="next-h" className="flex items-center gap-2 text-sm">
+                <p id="next-h" className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
                     <ArrowRight className={`size-4 shrink-0 ${urgentOpen ? 'text-red-700' : 'text-teal-700 dark:text-teal-300'}`} aria-hidden />
                     <span className="text-muted-foreground">{t('Next step')}:</span>
                     <strong className={urgentOpen ? 'text-red-800 dark:text-red-200' : ''}>{text}</strong>
+                    {!urgentOpen && nurseReview && pendingVerification > 0 && (
+                        <span className="text-muted-foreground text-xs">{t(':n patient answer(s) to verify', { n: pendingVerification })}</span>
+                    )}
                 </p>
-                {!urgentOpen && ready.length > 0 && (
-                    <a href="#actions-h" className="text-brand-teal text-sm font-medium underline dark:text-teal-300">
-                        {t('Go to the action')}
+                {link && (
+                    <a href={link.href} className="text-brand-teal text-sm font-medium underline dark:text-teal-300">
+                        {link.label}
                     </a>
                 )}
             </div>
             {blockers.length > 0 && (
-                <details className="mt-1">
+                <details className="mt-1" open={gatesOpen || undefined}>
                     <summary className="cursor-pointer text-xs font-medium text-red-800 dark:text-red-300">
                         <Ban className="mr-1 inline size-3.5" aria-hidden />
                         {t(':count safety gate(s) open (rules engine and workflow guard — not AI)', { count: blockers.length })}

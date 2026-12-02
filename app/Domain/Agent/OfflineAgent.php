@@ -108,7 +108,7 @@ class OfflineAgent
             'INFORMATION_REQUIRED' => 'Obtain the missing information before acquisition (missing data is never assumed negative).',
             'URGENT_HANDOFF' => 'Urgent: hand off to staff immediately; not handled by the routine queue.',
             'OUT_OF_SCOPE' => 'Out of scope for this rule set — route to the radiologist.',
-            default => 'Proceed per the workflow preset. "Screening complete" is not a permission to inject.',
+            default => 'Proceed with the radiologist-authorized plan. "Screening complete" is not a permission to inject.',
         });
         $answer = __('Screening status: :status.', ['status' => ScreeningStatus::from($status)->label()]).' '.($messages ? implode(' ', array_slice($messages, 0, 4)) : __('No flags among the evaluated rules.'));
 

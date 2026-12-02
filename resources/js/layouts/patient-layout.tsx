@@ -7,16 +7,26 @@ import { useT } from '@/lib/i18n';
 import { type SharedData } from '@/types';
 import { Link, usePage } from '@inertiajs/react';
 import { LogOut } from 'lucide-react';
+import { useEffect, useRef } from 'react';
 
 /** Mobile-first patient layout: one column, plain language, one obvious next step. */
 export default function PatientLayout({ children, headerAction }: { children: React.ReactNode; headerAction?: React.ReactNode }) {
     const { name } = usePage<SharedData>().props;
     const t = useT();
+    // The sticky header's real height (it wraps with large text on small screens) keeps focused controls clear of it.
+    const header = useRef<HTMLElement>(null);
+    useEffect(() => {
+        const el = header.current;
+        if (!el || typeof ResizeObserver === 'undefined') return;
+        const ro = new ResizeObserver(() => document.documentElement.style.setProperty('--rc-header-h', `${el.offsetHeight}px`));
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, []);
     return (
         <div className="bg-background min-h-screen">
             <DemoBanner />
             {/* Sticky: the "Need help now?" entry stays reachable while scrolling, also with Marie closed. */}
-            <header className="bg-brand-navy sticky top-0 z-30 text-white">
+            <header ref={header} className="rc-patient-header bg-brand-navy sticky top-0 z-30 text-white">
                 <div className="mx-auto flex max-w-xl flex-wrap items-center justify-between gap-2 px-4 py-2.5">
                     <Link href="/my" className="flex items-center gap-2 font-semibold">
                         <AppLogoIcon className="size-6 text-teal-300" />

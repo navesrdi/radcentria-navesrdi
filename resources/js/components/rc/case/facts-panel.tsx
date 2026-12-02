@@ -323,10 +323,23 @@ export function NurseChecklist({ facts, caseId, version, canEdit }: { facts: Fac
                 </ul>
             </section>
         );
+    const pending = toConfirm.length + missing.length + unknown.length;
+    // Titled like the nurse's "Next step" call to action, so the target is identifiable at a glance.
     return (
         <Panel
-            title={t('Verification checklist')}
+            title={
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    {t('Review patient screening')}
+                    <span className="text-muted-foreground text-xs font-normal">{t('Verification checklist')}</span>
+                    {pending > 0 && (
+                        <span className="inline-flex min-w-6 justify-center rounded-full bg-amber-100 px-1.5 text-xs text-amber-900 dark:bg-amber-900 dark:text-amber-50">
+                            {pending}
+                        </span>
+                    )}
+                </span>
+            }
             id="facts-h"
+            className={`scroll-mt-4 ${pending > 0 ? 'border-amber-400 ring-1 ring-amber-300 dark:border-amber-700 dark:ring-amber-800' : ''}`}
             actions={<span className="text-muted-foreground text-xs">{t('Originals are never erased')}</span>}
         >
             {toConfirm.length + missing.length + unknown.length === 0 && (

@@ -32,7 +32,10 @@ class AfterSignPresenter
                 'signedAt' => $v->signed_at?->toIso8601String(), 'createdAt' => $v->created_at?->toIso8601String(),
                 'releasedAt' => $v->released_at?->toIso8601String(), 'amendmentReason' => $v->amendment_reason,
                 'extractionStatus' => $v->extraction_status, 'extractionOrigin' => $v->extraction_origin,
+                'noFollowupConfirmedAt' => $v->no_followup_confirmed_at?->toIso8601String(),
             ])->values(),
+            // Per version, by identity: a newer version (addendum/amendment) starts unconfirmed.
+            'noFollowupConfirmed' => $latest !== null && $latest->isSigned() && $latest->no_followup_confirmed_at !== null,
             'diff' => $latest && $previousSigned && $latest->status === 'amended' ? self::diff($previousSigned->body, $latest->body) + ['from' => $previousSigned->version, 'to' => $latest->version] : null,
             'items' => $items->map(fn ($i) => $this->item($i, $latest))->values(),
             'templates' => ['report' => SyntheticReports::CT_AP_FOLLOWUP, 'amendment' => SyntheticReports::CT_AP_AMENDMENT],
@@ -91,7 +94,9 @@ class AfterSignPresenter
     {
         $caseIds = CaseAccess::scopeVisible(ImagingCase::query(), $user)->pluck('id');
         $items = FollowupItem::with('reportVersion', 'imagingCase.patient')->whereIn('imaging_case_id', $caseIds)->orderBy('id')->get();
-        $row = fn (FollowupItem $i) => $this->item($i) + ['caseId' => $i->imaging_case_id, 'caseReference' => $i->imagingCase->reference, 'patient' => $i->imagingCase->patient->name];
+        // Current version per case (highest number), so items of an amended/superseded version are never shown as current.
+        $latestByCase = ReportVersion::whereIn('imaging_case_id', $items->pluck('imaging_case_id')->unique())->orderBy('version')->get()->keyBy('imaging_case_id');
+        $row = fn (FollowupItem $i) => $this->item($i, $latestByCase->get($i->imaging_case_id)) + ['caseId' => $i->imaging_case_id, 'caseReference' => $i->imagingCase->reference, 'patient' => $i->imagingCase->patient->name];
         $awaitingReport = ImagingCase::with('patient')->whereIn('id', $caseIds)->whereIn('state', array_map(fn ($s) => $s->value, AfterSignService::REPORT_STATES))
             ->get()->filter(function (ImagingCase $c) {
                 $latest = ReportVersion::where('imaging_case_id', $c->id)->orderByDesc('version')->first();

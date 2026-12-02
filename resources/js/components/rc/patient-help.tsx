@@ -4,7 +4,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { useT } from '@/lib/i18n';
 import { router } from '@inertiajs/react';
 import { ArrowLeft, ChevronRight, LifeBuoy, MessageCircleQuestion, Phone, Siren } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 export interface HelpStatus {
     active: boolean;
@@ -35,6 +35,10 @@ export function HelpButton({
     const [view, setView] = useState<'menu' | 'team' | 'urgent'>('menu');
     const [busy, setBusy] = useState(false);
     const [failed, setFailed] = useState(false);
+    // Escape (or the close button) returns focus to "Need help now?", unless the person chose a destination
+    // (Marie or the questions section), which then receives focus itself.
+    const trigger = useRef<HTMLButtonElement>(null);
+    const handedOff = useRef(false);
     const close = () => {
         setOpen(false);
         setView('menu');
@@ -46,6 +50,7 @@ export function HelpButton({
         router.post(route('patient.urgent', caseId), {}, { preserveScroll: true, onError: () => setFailed(true), onFinish: () => setBusy(false) });
     };
     const toQuestions = () => {
+        handedOff.current = true;
         close();
         requestAnimationFrame(() => {
             document.getElementById('sec-questions')?.setAttribute('open', '');
@@ -54,6 +59,7 @@ export function HelpButton({
         });
     };
     const askMarie = () => {
+        handedOff.current = true;
         close();
         window.dispatchEvent(new CustomEvent('rc:open-marie'));
     };
@@ -63,8 +69,13 @@ export function HelpButton({
     return (
         <>
             <button
+                ref={trigger}
                 type="button"
-                onClick={() => setOpen(true)}
+                aria-haspopup="dialog"
+                onClick={() => {
+                    handedOff.current = false;
+                    setOpen(true);
+                }}
                 className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-xs font-medium whitespace-nowrap focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none sm:px-3 sm:text-sm ${
                     status.active
                         ? 'border-red-300 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-100'
@@ -75,7 +86,14 @@ export function HelpButton({
                 {status.active && <span className="sr-only"> {t('(urgent alert sent)')}</span>}
             </button>
             <Dialog open={open} onOpenChange={(v) => (v ? setOpen(true) : close())}>
-                <DialogContent className="max-h-[calc(100dvh-1rem)] max-w-md overflow-y-auto">
+                <DialogContent
+                    className="max-h-[calc(100dvh-1rem)] max-w-md overflow-y-auto"
+                    onCloseAutoFocus={(e) => {
+                        e.preventDefault();
+                        if (!handedOff.current) trigger.current?.focus();
+                        handedOff.current = false;
+                    }}
+                >
                     <DialogHeader>
                         <DialogTitle>{t('Need help now?')}</DialogTitle>
                         <DialogDescription>

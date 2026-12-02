@@ -186,8 +186,8 @@ export default function AdminIndex() {
                 <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[auto_1fr]">
                     <dt className="text-muted-foreground">{t('Name')}</dt>
                     <dd>{p.institution.name}</dd>
-                    <dt className="text-muted-foreground">{t('Workflow preset')}</dt>
-                    <dd>{p.institution.presetLabel}</dd>
+                    <dt className="text-muted-foreground">{t('Workflow')}</dt>
+                    <dd>{t('RadCentria workflow — patient-centered, radiologist-led, AI-assisted')}</dd>
                 </dl>
                 <p className="text-muted-foreground mt-4 text-xs">
                     {t('Site placeholders (demo values, to be set by the site): lab recency :days days · passport validity :hours h.', {
@@ -322,9 +322,8 @@ export default function AdminIndex() {
                 <div>
                     <h1 className="text-xl font-semibold">{p.institution.name}</h1>
                     <p className="text-muted-foreground text-sm">
-                        {t('Preset: :preset. Admins configure workflow for their own institution only and have no access to clinical records.', {
-                            preset: p.institution.presetLabel,
-                        })}
+                        {t('RadCentria workflow — patient-centered, radiologist-led, AI-assisted')}.{' '}
+                        {t('Admins configure workflow for their own institution only and have no access to clinical records.')}
                     </p>
                 </div>
 

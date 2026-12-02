@@ -299,8 +299,31 @@ function ActionForm({ a, props }: { a: WorkflowAction; props: Props }) {
     );
 }
 
+function ActionItem({ a, props }: { a: WorkflowAction; props: Props }) {
+    return (
+        <div>
+            <ActionForm a={a} props={props} />
+            {a.blockedReason && (
+                <p className="mt-1.5 flex items-start gap-1.5 text-xs text-red-800 dark:text-red-300">
+                    <Ban className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+                    <span>
+                        <span className="font-semibold">{t('Blocked:')}</span> {a.blockedReason}
+                    </span>
+                </p>
+            )}
+        </div>
+    );
+}
+
 export function ActionsPanel(props: Props) {
-    const { actions, locked } = props;
+    const { actions, locked, role } = props;
+    // Radiologist: the applicable decision comes first (in an exception, "Record decision"); actions the workflow
+    // guard blocks right now are collapsed below it, with their blocked reasons kept visible inside the disclosure.
+    // One render tree either way, so a decision being typed is never remounted when polling changes the blocked list.
+    const ready = actions.filter((a) => !a.blockedReason);
+    const blocked = actions.filter((a) => a.blockedReason);
+    const collapse = role === 'radiologist' && ready.length > 0 && blocked.length > 0;
+    const first = collapse ? [...ready].sort((x, y) => Number(y.name === 'record_decision') - Number(x.name === 'record_decision')) : actions;
     return (
         <Panel title={t('Your next step')} id="actions-h">
             {locked && actions.length > 0 && (
@@ -314,20 +337,22 @@ export function ActionsPanel(props: Props) {
                 </p>
             ) : (
                 <div className="space-y-4">
-                    {actions.map((a) => (
-                        <div key={a.name}>
-                            <ActionForm a={a} props={props} />
-                            {a.blockedReason && (
-                                <p className="mt-1.5 flex items-start gap-1.5 text-xs text-red-800 dark:text-red-300">
-                                    <Ban className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-                                    <span>
-                                        <span className="font-semibold">{t('Blocked:')}</span> {a.blockedReason}
-                                    </span>
-                                </p>
-                            )}
-                        </div>
+                    {first.map((a) => (
+                        <ActionItem key={a.name} a={a} props={props} />
                     ))}
                 </div>
+            )}
+            {collapse && (
+                <details className="mt-4 border-t pt-3">
+                    <summary className="text-muted-foreground cursor-pointer text-xs font-medium">
+                        {t('Other actions (unavailable now) (:n)', { n: blocked.length })}
+                    </summary>
+                    <div className="mt-3 space-y-4">
+                        {blocked.map((a) => (
+                            <ActionItem key={a.name} a={a} props={props} />
+                        ))}
+                    </div>
+                </details>
             )}
         </Panel>
     );

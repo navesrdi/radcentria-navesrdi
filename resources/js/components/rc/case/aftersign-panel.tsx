@@ -131,7 +131,11 @@ function LoopStepper({ status }: { status: string }) {
                 const state = i < current ? 'done' : i === current ? 'current' : 'pending';
                 const Icon = state === 'done' ? CheckCircle2 : state === 'current' ? CircleDot : Circle;
                 return (
-                    <li key={step} aria-current={state === 'current' ? 'step' : undefined} className="inline-flex items-center gap-1">
+                    <li
+                        key={step}
+                        aria-current={state === 'current' ? 'step' : undefined}
+                        className="inline-flex max-w-full min-w-0 items-center gap-1"
+                    >
                         {i > 0 && <ChevronRight className="text-muted-foreground size-3" aria-hidden />}
                         <span
                             className={
@@ -167,6 +171,9 @@ function Disclosure({ summary, children }: { summary: string; children: React.Re
         </details>
     );
 }
+
+/** Long (translated) action labels wrap on narrow screens instead of overflowing the card. */
+const WRAP_BTN = 'h-auto min-h-9 max-w-full whitespace-normal py-1.5 text-left';
 
 function postTo(url: string, data: Record<string, unknown>, setBusy: (b: boolean) => void) {
     setBusy(true);
@@ -211,20 +218,22 @@ export function FollowupCard({
     const showMessages = item.status !== 'AWAITING_REVIEW' && mode === 'view';
 
     return (
-        <li className={`rounded-lg border p-3 text-sm ${item.status === 'SUPERSEDED' || item.status === 'REJECTED' ? 'opacity-70' : ''}`}>
-            <div className="flex flex-wrap items-center gap-1.5">
-                <span className="font-semibold">{item.kindLabel}</span>
-                <span className="bg-muted inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium">
-                    <StatusIcon className="size-3" aria-hidden />
-                    {item.statusLabel}
+        <li
+            className={`min-w-0 rounded-lg border p-3 text-sm [overflow-wrap:anywhere] ${item.status === 'SUPERSEDED' || item.status === 'REJECTED' ? 'opacity-70' : ''}`}
+        >
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                <span className="min-w-0 font-semibold">{item.kindLabel}</span>
+                <span className="bg-muted inline-flex max-w-full min-w-0 items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium whitespace-normal">
+                    <StatusIcon className="size-3 shrink-0" aria-hidden />
+                    <span className="min-w-0">{item.statusLabel}</span>
                 </span>
                 {item.overdue && (
-                    <span className="inline-flex items-center gap-1 rounded bg-red-700 px-1.5 py-0.5 text-[11px] font-bold text-white">
+                    <span className="inline-flex max-w-full items-center gap-1 rounded bg-red-700 px-1.5 py-0.5 text-[11px] font-bold text-white">
                         <AlertTriangle className="size-3" aria-hidden /> {t('Overdue')}
                     </span>
                 )}
                 {showCase && item.caseId && (
-                    <a href={route('cases.show', item.caseId)} className="text-brand-teal text-[11px] font-medium hover:underline">
+                    <a href={route('cases.show', item.caseId)} className="text-brand-teal max-w-full min-w-0 text-[11px] font-medium hover:underline">
                         {item.patient} · {item.caseReference}
                     </a>
                 )}
@@ -282,8 +291,8 @@ export function FollowupCard({
                 </Disclosure>
             )}
             <Disclosure summary={t('Details')}>
-                <p className="inline-flex items-center gap-1">
-                    <Bot className="size-3" aria-hidden /> {t(originLabel[item.origin])}
+                <p className="inline-flex flex-wrap items-center gap-1">
+                    <Bot className="size-3 shrink-0" aria-hidden /> {t(originLabel[item.origin])}
                     {item.reportVersion && <> · {t('report v:version', { version: item.reportVersion })}</>}
                 </p>
                 {aiStatusLabel[item.aiStatus] && <p>{t(aiStatusLabel[item.aiStatus])}</p>}
@@ -294,10 +303,10 @@ export function FollowupCard({
             </Disclosure>
 
             {!closed && mode === 'view' && (
-                <div className="mt-2 flex flex-wrap gap-2">
+                <div className="mt-2 flex min-w-0 flex-wrap gap-2">
                     {canEdit && item.status === 'AWAITING_REVIEW' && item.isLatestVersion && (
                         <>
-                            <Button size="sm" onClick={() => setMode('approve')}>
+                            <Button size="sm" className={WRAP_BTN} onClick={() => setMode('approve')}>
                                 {t('Review & approve')}
                             </Button>
                             <Button size="sm" variant="outline" onClick={() => setMode('reject')}>
@@ -306,17 +315,28 @@ export function FollowupCard({
                         </>
                     )}
                     {canEdit && item.status === 'APPROVED' && (
-                        <Button size="sm" disabled={busy || !item.isLatestVersion} onClick={() => postTo(url('communicate'), seen, setBusy)}>
+                        <Button
+                            size="sm"
+                            className={WRAP_BTN}
+                            disabled={busy || !item.isLatestVersion}
+                            onClick={() => postTo(url('communicate'), seen, setBusy)}
+                        >
                             <Send className="size-3.5" /> {t('Send (in-platform: demo inbox / patient portal)')}
                         </Button>
                     )}
                     {canAcknowledge && item.status === 'COMMUNICATED' && item.recipient !== 'patient' && !item.physicianAckAt && (
-                        <Button size="sm" variant="outline" disabled={busy} onClick={() => postTo(url('acknowledge-physician'), {}, setBusy)}>
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            className={WRAP_BTN}
+                            disabled={busy}
+                            onClick={() => postTo(url('acknowledge-physician'), {}, setBusy)}
+                        >
                             <Inbox className="size-3.5" /> {t('Acknowledge as referring physician (simulated)')}
                         </Button>
                     )}
                     {canAcknowledge && ['ACKNOWLEDGED', 'FOLLOW_UP_PENDING'].includes(item.status) && (
-                        <Button size="sm" variant="outline" onClick={() => setMode('resolve')}>
+                        <Button size="sm" variant="outline" className={WRAP_BTN} onClick={() => setMode('resolve')}>
                             {t('Mark follow-up resolved')}
                         </Button>
                     )}
@@ -373,9 +393,10 @@ export function FollowupCard({
                             <Input id={`due-${item.id}`} type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
                         </div>
                     </div>
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
                         <Button
                             size="sm"
+                            className={WRAP_BTN}
                             disabled={
                                 busy || !recommendation.trim() || !responsible || (recipient !== 'referring_physician' && !patientMessage.trim())
                             }
@@ -408,9 +429,10 @@ export function FollowupCard({
                         {mode === 'reject' ? t('Why is this not actionable?') : t('How was the follow-up resolved?')}
                     </FieldLabel>
                     <Textarea id={`n-${item.id}`} rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
                         <Button
                             size="sm"
+                            className={WRAP_BTN}
                             disabled={busy || !note.trim()}
                             onClick={() => postTo(url(mode), mode === 'reject' ? { reason: note } : { resolution: note }, setBusy)}
                         >
@@ -467,15 +489,15 @@ export function AfterSignPanel({ caseId, data }: { caseId: number; data: AfterSi
             title={t('AfterSign — report and follow-up loop')}
             id="aftersign-h"
             actions={
-                <span className="text-muted-foreground text-xs">
+                <span className="text-muted-foreground min-w-0 text-xs">
                     {t('Synthetic reports · in-platform communication only · AI drafts, clinicians decide')}
                 </span>
             }
         >
             <div className="space-y-4">
                 <section aria-label={t('Report')}>
-                    <p className="flex flex-wrap items-center gap-2 text-sm">
-                        <FileSignature className="size-4 text-teal-700" aria-hidden />
+                    <p className="flex min-w-0 flex-wrap items-center gap-2 text-sm [overflow-wrap:anywhere]">
+                        <FileSignature className="size-4 shrink-0 text-teal-700" aria-hidden />
                         <span className="font-semibold">{t('Report:')}</span>
                         {latest ? (
                             <>
@@ -572,13 +594,20 @@ export function AfterSignPanel({ caseId, data }: { caseId: number; data: AfterSi
                                 <Button
                                     size="sm"
                                     variant="outline"
+                                    className={WRAP_BTN}
                                     disabled={busy}
                                     onClick={() => postTo(route('reports.release', caseId), seen, setBusy)}
                                 >
                                     {t('Release signed report to patient portal')}
                                 </Button>
                             )}
-                            <Button size="sm" variant="outline" disabled={busy} onClick={() => postTo(route('reports.extract', caseId), {}, setBusy)}>
+                            <Button
+                                size="sm"
+                                variant="outline"
+                                className={WRAP_BTN}
+                                disabled={busy}
+                                onClick={() => postTo(route('reports.extract', caseId), {}, setBusy)}
+                            >
                                 <Bot className="size-3.5" /> {t('Re-run draft extraction')}
                             </Button>
                             <Button
@@ -592,7 +621,16 @@ export function AfterSignPanel({ caseId, data }: { caseId: number; data: AfterSi
                             >
                                 {t('Amend report')}
                             </Button>
-                            <Button size="sm" variant="outline" onClick={() => setAdding((v) => !v)}>
+                            <Button
+                                size="sm"
+                                variant="outline"
+                                className={WRAP_BTN}
+                                onClick={() => {
+                                    setAdding((v) => !v);
+                                    // The draft is bound to the signed version on screen when the form was opened.
+                                    setEditBase(seen);
+                                }}
+                            >
                                 {t('Add follow-up item manually')}
                             </Button>
                         </div>
@@ -660,7 +698,7 @@ export function AfterSignPanel({ caseId, data }: { caseId: number; data: AfterSi
                             <Button
                                 size="sm"
                                 disabled={busy || !manual.recommendation.trim()}
-                                onClick={() => postTo(route('followups.create', caseId), manual, setBusy)}
+                                onClick={() => postEdit(route('followups.create', caseId), manual)}
                             >
                                 {t('Add as draft')}
                             </Button>

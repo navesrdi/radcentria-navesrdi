@@ -201,7 +201,7 @@ const CAPABILITIES: { icon: typeof Route; title: string; body: string }[] = [
     {
         icon: GitBranch,
         title: 'Institutional workflows',
-        body: 'Configurable presets and toggles that can never disable safety gates; policy versioned per case.',
+        body: 'One RadCentria workflow: patient-centered, radiologist-led, AI-assisted. Site settings can never disable safety gates; policy versioned per case.',
     },
     {
         icon: FileSignature,
@@ -307,19 +307,43 @@ export default function Welcome() {
                             <p className="mt-1 text-sm font-medium tracking-wide text-white/80 uppercase">
                                 {t('Patient-centered. Radiologist-led. AI-assisted.')}
                             </p>
-                            <div className="mt-6 flex flex-wrap gap-3">
-                                <a
-                                    href="#journey"
-                                    className="bg-brand-teal inline-flex min-h-11 items-center gap-1.5 rounded-md px-4 text-sm font-semibold text-white hover:opacity-90"
-                                >
-                                    {t('Explore the patient journey')} <ArrowDown className="size-4" aria-hidden />
-                                </a>
+                            {/* Exactly one dominant call to action: the guided sandbox (same as the judge section). */}
+                            <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3">
+                                {demoMode && demoInst ? (
+                                    <button
+                                        type="button"
+                                        disabled={entering !== null}
+                                        onClick={() => {
+                                            localStorage.setItem('demo-guide-open', 'true');
+                                            startSandbox(demoInst.id);
+                                        }}
+                                        className="bg-brand-teal focus-visible:ring-offset-brand-navy inline-flex min-h-12 items-center gap-2 rounded-md px-5 text-base font-semibold text-white shadow-md hover:opacity-90 focus-visible:ring-2 focus-visible:ring-teal-300 focus-visible:ring-offset-2 focus-visible:outline-none disabled:opacity-60"
+                                    >
+                                        <FlaskConical className="size-5" aria-hidden />
+                                        {entering === -demoInst.id && judgeScenario === 'ct' ? t('Creating…') : t('Start the guided demo')}
+                                    </button>
+                                ) : (
+                                    <a
+                                        href="#journey"
+                                        className="bg-brand-teal inline-flex min-h-11 items-center gap-1.5 rounded-md px-4 text-sm font-semibold text-white hover:opacity-90"
+                                    >
+                                        {t('Explore the patient journey')} <ArrowDown className="size-4" aria-hidden />
+                                    </a>
+                                )}
+                                {demoMode && demoInst && (
+                                    <a
+                                        href="#journey"
+                                        className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-white/90 underline underline-offset-4 hover:text-white"
+                                    >
+                                        {t('Explore the patient journey')} <ArrowDown className="size-4" aria-hidden />
+                                    </a>
+                                )}
                                 {demoMode && (
                                     <a
                                         href="#demo"
-                                        className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-white/40 px-4 text-sm font-semibold text-white hover:bg-white/10"
+                                        className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-white/90 underline underline-offset-4 hover:text-white"
                                     >
-                                        <FlaskConical className="size-4" aria-hidden /> {t('Try the live demo')}
+                                        {t('Explore on your own')}
                                     </a>
                                 )}
                             </div>
@@ -367,10 +391,10 @@ export default function Welcome() {
                                             localStorage.setItem('demo-guide-open', 'true');
                                             startSandbox(demoInst.id);
                                         }}
-                                        className="bg-brand-teal inline-flex min-h-12 items-center gap-1.5 rounded-md px-5 text-base font-semibold text-white hover:opacity-90 disabled:opacity-60"
+                                        className="border-brand-teal text-brand-teal bg-card inline-flex min-h-12 items-center gap-1.5 rounded-md border-2 px-5 text-base font-semibold hover:bg-teal-50 disabled:opacity-60 dark:text-teal-300 dark:hover:bg-teal-950"
                                     >
                                         <FlaskConical className="size-5" aria-hidden />
-                                        {entering === -demoInst.id ? t('Creating…') : t('Start the guided demo')}
+                                        {entering === -demoInst.id && judgeScenario === 'ct' ? t('Creating…') : t('Start a fresh sandbox case')}
                                     </button>
                                 )}
                                 <a href="#demo" className="inline-flex min-h-12 items-center gap-1.5 rounded-md border px-4 text-sm font-semibold">

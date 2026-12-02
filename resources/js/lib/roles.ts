@@ -7,5 +7,5 @@ export const roleMeta: Record<Role, { icon: LucideIcon; blurb: string }> = {
     nurse: { icon: HeartPulse, blurb: 'Redeem passport, validate facts with provenance' },
     technologist: { icon: ScanLine, blurb: 'Protocol card, technical questions, exceptions' },
     radiologist: { icon: Stethoscope, blurb: 'Context, sources, documented decision' },
-    admin: { icon: Settings2, blurb: 'Workflow preset, toggles, audit log' },
+    admin: { icon: Settings2, blurb: 'Institutional settings, audit log' },
 };

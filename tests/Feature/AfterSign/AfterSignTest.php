@@ -132,8 +132,8 @@ it('falls back to deterministic rules when the AI fails, and keeps the manual pa
     $this->actingAs($rad)->post(route('reports.extract', $case))->assertSessionHas('success', fn ($m) => str_contains($m, 'deterministic rules'));
     expect(FollowupItem::where('imaging_case_id', $case->id)->where('status', 'AWAITING_REVIEW')->pluck('origin')->unique()->all())->toBe(['offline_rules']);
 
-    $this->actingAs($rad)->post(route('followups.create', $case), ['kind' => 'clinical_evaluation', 'excerpt' => 'Not in the report at all', 'recommendation' => 'x', 'recipient' => 'referring_physician'])->assertSessionHas('error');
-    $this->actingAs($rad)->post(route('followups.create', $case), ['kind' => 'clinical_evaluation', 'excerpt' => '', 'recommendation' => 'Discuss with urology (synthetic).', 'recipient' => 'referring_physician'])->assertSessionMissing('error');
+    $this->actingAs($rad)->post(route('followups.create', $case), ['kind' => 'clinical_evaluation', 'excerpt' => 'Not in the report at all', 'recommendation' => 'x', 'recipient' => 'referring_physician'] + reportSeen($case))->assertSessionHas('error');
+    $this->actingAs($rad)->post(route('followups.create', $case), ['kind' => 'clinical_evaluation', 'excerpt' => '', 'recommendation' => 'Discuss with urology (synthetic).', 'recipient' => 'referring_physician'] + reportSeen($case))->assertSessionMissing('error');
     expect(FollowupItem::where('imaging_case_id', $case->id)->where('origin', 'manual')->exists())->toBeTrue();
 });
 
