@@ -7,12 +7,17 @@ use App\Domain\Cases\FactCatalog;
 use App\Domain\Cases\FactService;
 use App\Domain\Cases\FactSource;
 use App\Domain\Evidence\EvidenceCatalog;
+use App\Domain\Orders\OrderCaseCheck;
+use App\Domain\Protocols\ExamCatalog;
 use App\Domain\Screening\ScreeningEngine;
 use App\Domain\Workflow\CaseState;
+use App\Domain\Workflow\ClinicalGuard;
+use App\Domain\Workflow\DecisionType;
 use App\Domain\Workflow\WorkflowEngine;
 use App\Models\AgentRun;
 use App\Models\CaseFact;
 use App\Models\ImagingCase;
+use App\Models\ImagingOrder;
 use App\Models\Protocol;
 use App\Models\User;
 
@@ -72,7 +77,7 @@ class AgentTools
                 ],
             ],
             'evaluate_screening' => [
-                'description' => 'Run the deterministic CT iodinated-contrast screening rule set (code, not AI) on the current facts. Returns status, findings with rule ids and source ids, and the CKD-EPI 2021 eGFR context.',
+                'description' => 'Run the deterministic screening rule set that applies to THIS case (CT iodinated contrast, or MRI safety including gadolinium when ordered) — code, not AI — on the current facts. Returns the rule set identity, status, findings with rule ids and source ids, and the eGFR context when relevant.',
                 'inputSchema' => $empty,
             ],
             'find_approved_protocol' => [
@@ -213,11 +218,22 @@ class AgentTools
                 'provenance' => $f->source_type->label(),
             ] + ($channel === 'patient' ? [] : ['note' => $f->note]);
         }
+        // Canonical context, read from the case record itself (never reused from another modality): the real modality,
+        // region, contrast type, the safety rule set that applies and the official workflow step.
+        $issues = self::contextIssues($case);
+        $set = ScreeningEngine::rulesetFor($case);
         $result = [
             'exam' => $case->exam_name,
-            'contrast' => $case->contrast === 'iv_iodinated' ? 'IV iodinated contrast' : 'no contrast',
+            'modality' => $case->modality,
+            'region' => ExamCatalog::regionFor($case),
+            'contrast' => OrderCaseCheck::contrastLabel($case->contrast),
+            'contrastType' => $case->contrast,
+            'safetyContext' => self::safetyContext($case),
+            'ruleSet' => $set['id'].' '.$set['version'].' ('.$set['status'].')',
             'scheduledAt' => $case->scheduled_at?->toDateTimeString(),
             'step' => $case->state->label(),
+            'contextConsistent' => $issues === [],
+            'contextIssues' => $issues,
             'facts' => $facts,
             'notAnswered' => array_values(array_map(fn ($k) => FactCatalog::get($k)['label'], array_filter(FactCatalog::requiredKeysFor($case), fn ($k) => ! isset($current[$k])))),
         ];
@@ -226,12 +242,65 @@ class AgentTools
                 'patient' => ['age' => $case->patient->ageOn(), 'sex' => $case->patient->sex, 'synthetic' => true],
                 'caseVersion' => $case->version,
                 'workflowPreset' => $case->preset->label(),
-                'protocol' => $case->protocol?->only(['code', 'name', 'contrast']),
+                'protocol' => $case->protocol?->only(['code', 'name', 'modality', 'body_region', 'contrast', 'status']),
                 'indication' => $case->clinical_indication,
+                // Official, deterministic blockers (the case panels stay the source of truth).
+                'openBlockers' => app(ClinicalGuard::class)->progressionBlockers($case),
             ];
         }
 
         return [$result, 'Read case facts', count($facts).' facts with provenance'];
+    }
+
+    /** Which safety review applies, in words, derived from the case's own modality and contrast. */
+    public static function safetyContext(ImagingCase $case): string
+    {
+        return match (true) {
+            $case->modality === 'MR' && $case->contrast === 'iv_gadolinium' => 'MRI safety screening (implants and devices) and gadolinium contrast review',
+            $case->modality === 'MR' => 'MRI safety screening (implants and devices); no contrast ordered',
+            $case->modality === 'CT' && $case->contrast === 'iv_iodinated' => 'CT iodinated contrast screening',
+            $case->modality === 'CT' => 'CT without contrast: no contrast screening applies',
+            default => 'not determined',
+        };
+    }
+
+    /**
+     * Inconsistencies in the case context that make guidance unsafe: contrast type vs. modality, the protocol vs. the
+     * exam (unless a radiologist documented the change), a missing region, or a linked order that disagrees. When any
+     * is present the assistant answers with uncertainty and routes to a human (enforced in AgentRunner, not left to AI).
+     *
+     * @return list<string>
+     */
+    public static function contextIssues(ImagingCase $case): array
+    {
+        $out = [];
+        if ($case->modality === 'MR' && $case->contrast === 'iv_iodinated') {
+            $out[] = 'MRI exam recorded with iodinated contrast';
+        }
+        if ($case->modality === 'CT' && $case->contrast === 'iv_gadolinium') {
+            $out[] = 'CT exam recorded with gadolinium contrast';
+        }
+        if (! in_array($case->contrast, ['none', 'iv_iodinated', 'iv_gadolinium'], true)) {
+            $out[] = 'contrast type not recorded';
+        }
+        if (ExamCatalog::regionFor($case) === null) {
+            $out[] = 'anatomical region not recorded';
+        }
+        $guard = app(ClinicalGuard::class);
+        if ($case->protocol) {
+            $d = $guard->resolvingDecision($case);
+            $modified = $d && $d->decision === DecisionType::ModifyProtocol && (int) $d->protocol_id === (int) $case->protocol_id;
+            if ($why = ExamCatalog::incompatibility($case, $case->protocol, allowContrastChange: $modified)) {
+                $out[] = 'protocol does not match the exam: '.$why;
+            }
+        }
+        foreach (ImagingOrder::where('imaging_case_id', $case->id)->whereNotIn('status', OrderCaseCheck::INACTIVE)->get() as $o) {
+            if ($guard->orderProblems($o, $case)) {
+                $out[] = 'linked order '.$o->reference.' disagrees with the case';
+            }
+        }
+
+        return $out;
     }
 
     private function pending(ImagingCase $case): array
@@ -286,10 +355,12 @@ class AgentTools
     public function evaluate(ImagingCase $case): array
     {
         $r = $this->screening->evaluate($case);
-        $set = ScreeningEngine::ruleSet();
+        $set = ScreeningEngine::rulesetFor($case); // modality-specific: MR cases are never evaluated as CT iodinated
 
         return [[
             'ruleSet' => $set['id'].' '.$set['version'].' ('.$set['status'].' — pending clinical approval)',
+            'modality' => $case->modality,
+            'contrast' => OrderCaseCheck::contrastLabel($case->contrast),
             'status' => $r['status']->value,
             'findings' => array_map(fn ($f) => ['ruleId' => $f['ruleId'], 'outcome' => $f['outcome'], 'message' => $f['message'], 'sources' => $f['sources']], $r['findings']),
             'egfr' => $r['egfr'],

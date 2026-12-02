@@ -87,6 +87,16 @@ class AgentRunner
             }
         }
 
+        // Deterministic guard: an inconsistent case context (e.g. an MRI recorded with iodinated contrast, a protocol that
+        // does not match the exam) gets a safe answer of uncertainty and a human review — the model is not called.
+        if ($issues = AgentTools::contextIssues($case->refresh())) {
+            $this->trace($run, 'guard', 'Case context inconsistent: human review', implode('; ', $issues));
+
+            return $this->finalize($run, $case, $user, $this->abstain($channel === 'patient' ? 'patient' : 'professional', $channel === 'patient'
+                ? 'Some details of your exam need to be confirmed by your care team before I can help with this. Please ask the staff at your imaging center.'
+                : 'The case information is inconsistent, so I cannot give guidance on it safely. A professional must review the case record (exam, contrast, protocol and linked order) first.'));
+        }
+
         if ($blocked) {
             $this->trace($run, 'guard', 'Offline demo mode', $blocked);
 
