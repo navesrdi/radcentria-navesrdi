@@ -12,7 +12,19 @@ function submitFacts(caseId: number, version: number, items: Record<string, unkn
     router.post(route('cases.facts', caseId), { version, items } as never, { preserveScroll: true, onFinish: onDone });
 }
 
-function FactRow({ item, caseId, version, canEdit }: { item: FactItem; caseId: number; version: number; canEdit: boolean }) {
+export function FactRow({
+    item,
+    caseId,
+    version,
+    canEdit,
+    compact = false,
+}: {
+    item: FactItem;
+    caseId: number;
+    version: number;
+    canEdit: boolean;
+    compact?: boolean;
+}) {
     const [mode, setMode] = useState<'view' | 'correct'>('view');
     const [showHistory, setShowHistory] = useState(false);
     const [value, setValue] = useState<string>(item.current?.value ?? '');
@@ -73,7 +85,7 @@ function FactRow({ item, caseId, version, canEdit }: { item: FactItem; caseId: n
                         {cur && <ProvenanceChip source={cur.source} />}
                         {needsValidation && <span className="text-[11px] font-semibold text-amber-700">{t('needs validation')}</span>}
                     </div>
-                    {cur && (
+                    {cur && (!compact || showHistory || mode === 'correct') && (
                         <p className="text-muted-foreground mt-0.5 text-xs">
                             {cur.author ? `${cur.author.name} (${cur.author.role})` : (cur.sourceDetail ?? t('System'))}
                             {cur.source === 'imported' && cur.author && cur.sourceDetail ? ` · Imported · ${cur.sourceDetail}` : ''} ·{' '}
@@ -83,7 +95,7 @@ function FactRow({ item, caseId, version, canEdit }: { item: FactItem; caseId: n
                     )}
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
-                    {item.history.length > 1 && (
+                    {(item.history.length > 1 || (compact && cur)) && (
                         <Button
                             variant="ghost"
                             size="sm"
@@ -271,6 +283,81 @@ export function FactsPanel({
                     );
                 })}
             </div>
+        </Panel>
+    );
+}
+
+/**
+ * Nursing verification workspace (release candidate UX): what the patient answered, what must be confirmed, what is
+ * missing or unknown — each item confirmable or correctable in place (originals preserved, provenance one click away).
+ */
+export function NurseChecklist({ facts, caseId, version, canEdit }: { facts: FactItem[]; caseId: number; version: number; canEdit: boolean }) {
+    const visible = facts.filter((f) => f.key !== 'urgent_symptoms' && f.key !== 'staff_note');
+    const toConfirm = visible.filter((f) => f.current?.source === 'patient_reported' && f.safety);
+    const missing = visible.filter((f) => !f.current && (f.required || f.type === 'lab'));
+    const unknown = visible.filter((f) => f.current?.value === 'unknown' && !toConfirm.includes(f));
+    const confirmed = visible.filter((f) => f.current && !toConfirm.includes(f) && !unknown.includes(f));
+    const optional = visible.filter((f) => !f.current && !missing.includes(f));
+    const section = (title: string, hint: string, items: FactItem[], tone: string) =>
+        items.length > 0 && (
+            <section aria-label={title} className="py-3 first:pt-0">
+                <h3 className="flex items-baseline gap-2 text-sm font-semibold">
+                    <span className={`inline-flex min-w-6 justify-center rounded-full px-1.5 text-xs ${tone}`}>{items.length}</span> {title}
+                    <span className="text-muted-foreground text-xs font-normal">{hint}</span>
+                </h3>
+                <ul className="mt-1 divide-y">
+                    {items.map((item) => (
+                        <FactRow key={item.key} item={item} caseId={caseId} version={version} canEdit={canEdit} compact />
+                    ))}
+                </ul>
+            </section>
+        );
+    return (
+        <Panel
+            title={t('Verification checklist')}
+            id="facts-h"
+            actions={<span className="text-muted-foreground text-xs">{t('Originals are never erased')}</span>}
+        >
+            {toConfirm.length + missing.length + unknown.length === 0 && (
+                <p className="mb-2 flex items-center gap-1.5 text-sm font-medium text-teal-800 dark:text-teal-200">
+                    <Check className="size-4" aria-hidden /> {t('Every answer is confirmed. Nothing is missing.')}
+                </p>
+            )}
+            <div className="divide-y">
+                {section(
+                    t('Confirm with the patient'),
+                    t('answered by the patient'),
+                    toConfirm,
+                    'bg-amber-100 text-amber-900 dark:bg-amber-900 dark:text-amber-50',
+                )}
+                {section(t('Missing'), t('not answered or not recorded'), missing, 'bg-red-100 text-red-900 dark:bg-red-900 dark:text-red-50')}
+                {section(
+                    t('Unknown — follow up'),
+                    t('never treated as "no"'),
+                    unknown,
+                    'bg-amber-100 text-amber-900 dark:bg-amber-900 dark:text-amber-50',
+                )}
+            </div>
+            {confirmed.length > 0 && (
+                <details className="mt-2 border-t pt-2">
+                    <summary className="cursor-pointer text-sm font-medium">{t('Confirmed (:n)', { n: confirmed.length })}</summary>
+                    <ul className="mt-1 divide-y">
+                        {confirmed.map((item) => (
+                            <FactRow key={item.key} item={item} caseId={caseId} version={version} canEdit={canEdit} compact />
+                        ))}
+                    </ul>
+                </details>
+            )}
+            {optional.length > 0 && (
+                <details className="mt-2 border-t pt-2">
+                    <summary className="text-muted-foreground cursor-pointer text-sm">{t('Other items (:n)', { n: optional.length })}</summary>
+                    <ul className="mt-1 divide-y">
+                        {optional.map((item) => (
+                            <FactRow key={item.key} item={item} caseId={caseId} version={version} canEdit={canEdit} compact />
+                        ))}
+                    </ul>
+                </details>
+            )}
         </Panel>
     );
 }

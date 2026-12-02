@@ -48,6 +48,7 @@ export function HelpButton({
     const toQuestions = () => {
         close();
         requestAnimationFrame(() => {
+            document.getElementById('sec-questions')?.setAttribute('open', '');
             document.getElementById('myq-h')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
             document.getElementById('myq-body')?.focus({ preventScroll: true });
         });

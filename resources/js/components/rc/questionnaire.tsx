@@ -65,10 +65,14 @@ export function Questionnaire({
     const heading = useRef<HTMLHeadingElement>(null);
     const errorBox = useRef<HTMLDivElement>(null);
 
+    // Resume where something is still missing — never at a stale later step (e.g. jumping straight to an unrelated
+    // question). A step the patient went back to stays where they left it.
     useEffect(() => {
+        const firstIncomplete = groups.findIndex((g) => g.items.some((q) => q.required && q.value === null));
+        const target = firstIncomplete === -1 ? groups.length : firstIncomplete;
         const s = Number(sessionStorage.getItem(storageKey));
-        if (Number.isFinite(s) && s > 0 && s < total) setStep(s);
-    }, [storageKey, total]);
+        setStep(Number.isFinite(s) && s >= 0 && s < target ? s : target);
+    }, [storageKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const go = (s: number) => {
         setErrors([]);

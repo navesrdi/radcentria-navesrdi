@@ -33,6 +33,13 @@ export function DemoGuide({ side = 'left' }: { side?: 'left' | 'right' }) {
     const t = useT();
     const [open, setOpen] = useState(false);
     const [busy, setBusy] = useState(false);
+    // Compact by default: the current step and its one action. The full list is one click away.
+    const [expanded, setExpandedState] = useState(false);
+    useEffect(() => setExpandedState(localStorage.getItem('demo-guide-expanded') === 'true'), []);
+    const setExpanded = (v: boolean) => {
+        localStorage.setItem('demo-guide-expanded', String(v));
+        setExpandedState(v);
+    };
 
     useEffect(() => {
         const stored = localStorage.getItem('demo-guide-open');
@@ -67,14 +74,15 @@ export function DemoGuide({ side = 'left' }: { side?: 'left' | 'right' }) {
         }
         body.classList.add('guide-open');
         body.classList.toggle('guide-right', side === 'right');
+        body.classList.toggle('guide-compact', !expanded);
         const el = panel.current;
         const ro = el ? new ResizeObserver(() => document.documentElement.style.setProperty('--rc-guide-h', `${el.offsetHeight}px`)) : null;
         if (el && ro) ro.observe(el);
         return () => {
             ro?.disconnect();
-            body.classList.remove('guide-open', 'guide-right');
+            body.classList.remove('guide-open', 'guide-right', 'guide-compact');
         };
-    }, [open, guide, side]);
+    }, [open, guide, side, expanded]);
 
     if (!guide) return null;
 
@@ -105,6 +113,65 @@ export function DemoGuide({ side = 'left' }: { side?: 'left' | 'right' }) {
         );
     }
 
+    if (!expanded) {
+        const cur = guide.current !== null ? guide.steps[guide.current] : null;
+        const target = guide.alert ? { ...guide.alert, key: 'alert', path: null, done: false } : cur;
+        const canGo = target ? (target.key === 'sandbox' ? !guide.caseId : !!target.userId && !!guide.caseId) : false;
+        return (
+            <aside
+                ref={panel}
+                aria-label={t('Guided demo')}
+                className={`bg-card fixed bottom-3 z-50 w-[min(94vw,22rem)] rounded-xl border text-sm shadow-xl ${side === 'right' ? 'right-3' : 'left-3'}`}
+            >
+                <div className="flex items-center justify-between gap-2 px-3 pt-2.5">
+                    <p className="flex items-center gap-1.5 text-xs font-semibold">
+                        <Compass className="text-brand-teal size-4 dark:text-teal-300" aria-hidden /> {t('Judge guide')}
+                        {guide.caseId && guide.current !== null && (
+                            <span className="text-muted-foreground font-normal">
+                                · {t('Step :n of :total', { n: guide.current + 1, total: guide.steps.length })}
+                            </span>
+                        )}
+                    </p>
+                    <span className="flex items-center gap-1">
+                        <button type="button" onClick={() => setExpanded(true)} className="text-brand-teal text-xs underline dark:text-teal-300">
+                            {t('All steps')}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => toggle(false)}
+                            aria-label={t('Minimize guide (Escape)')}
+                            className="hover:bg-muted rounded p-0.5 focus-visible:ring-2 focus-visible:ring-teal-400 focus-visible:outline-none"
+                        >
+                            <ChevronDown className="size-4" />
+                        </button>
+                    </span>
+                </div>
+                <div className="px-3 pt-1 pb-3">
+                    {target ? (
+                        <>
+                            <p className={`leading-snug font-medium ${guide.alert ? 'text-red-800 dark:text-red-200' : ''}`}>{target.title}</p>
+                            <p className="text-muted-foreground mt-0.5 line-clamp-2 text-xs">{target.detail}</p>
+                            {canGo && (
+                                <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => go(target)}
+                                    className={`mt-2 inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-60 ${guide.alert ? 'bg-red-700' : 'bg-brand-teal'}`}
+                                >
+                                    {target.key === 'sandbox' ? t('Start sandbox') : t('Open as :role', { role: target.roleLabel ?? '' })}
+                                </button>
+                            )}
+                        </>
+                    ) : (
+                        <p role="status" className="text-xs">
+                            {guide.completion ?? t('Journey complete. Try another scenario or the other workflow example below.')}
+                        </p>
+                    )}
+                </div>
+            </aside>
+        );
+    }
+
     return (
         <aside
             ref={panel}
@@ -119,14 +186,19 @@ export function DemoGuide({ side = 'left' }: { side?: 'left' | 'right' }) {
                 <p className="flex items-center gap-1.5 font-semibold">
                     <Compass className="size-4 text-teal-300" aria-hidden /> {t('Judge guide')}
                 </p>
-                <button
-                    type="button"
-                    onClick={() => toggle(false)}
-                    aria-label={t('Minimize guide (Escape)')}
-                    className="rounded opacity-80 hover:opacity-100 focus-visible:ring-2 focus-visible:ring-teal-400 focus-visible:outline-none"
-                >
-                    <ChevronDown className="size-4" />
-                </button>
+                <span className="flex items-center gap-2">
+                    <button type="button" onClick={() => setExpanded(false)} className="text-xs underline opacity-90 hover:opacity-100">
+                        {t('Compact')}
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => toggle(false)}
+                        aria-label={t('Minimize guide (Escape)')}
+                        className="rounded opacity-80 hover:opacity-100 focus-visible:ring-2 focus-visible:ring-teal-400 focus-visible:outline-none"
+                    >
+                        <ChevronDown className="size-4" />
+                    </button>
+                </span>
             </div>
             <div className="overflow-auto p-3">
                 <p className="text-muted-foreground text-xs">

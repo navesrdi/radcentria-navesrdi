@@ -68,7 +68,9 @@ class FactCatalog
             'pregnancy' => [
                 'label' => 'Possible pregnancy',
                 'question' => 'Is there any chance you could be pregnant?',
-                'type' => 'tri', 'patient' => true, 'safety' => true, 'required' => true, 'femaleOnly' => true, 'group' => 'Pregnancy',
+                'type' => 'tri', 'patient' => true, 'safety' => true, 'required' => true, 'group' => 'Pregnancy',
+                // Asked to everyone: never inferred from administrative sex or gender, name or appearance (release candidate UX).
+                'why' => 'We ask everyone, because it cannot be assumed from sex or gender. If it cannot apply to you, answer "No".',
                 'modalities' => ['CT', 'MR'],
             ],
             // ---- MRI safety (Sprint 5, DRAFT; ACR Manual on MR Safety). The patient's words are never a classification.
@@ -159,7 +161,6 @@ class FactCatalog
     {
         return collect(self::all())
             ->filter(fn ($d) => $d['patient'] && self::appliesTo($d, $modality, $contrast))
-            ->reject(fn ($d) => ($d['femaleOnly'] ?? false) && $patient->sex === 'M')
             ->sortBy(fn ($d) => $d['group'] === 'Pregnancy' ? 1 : 0) // stable: the exam's own topics first, pregnancy last
             ->all();
     }
@@ -169,7 +170,6 @@ class FactCatalog
     {
         return collect(self::all())
             ->filter(fn ($d) => $d['required'] && self::appliesTo($d, $modality, $contrast))
-            ->reject(fn ($d) => ($d['femaleOnly'] ?? false) && $patient->sex === 'M')
             ->keys()
             ->all();
     }

@@ -41,7 +41,7 @@ const STATUS: Record<string, string> = { open: 'Waiting for an answer', answered
  * "My Questions": the patient leaves a question for a specific member of the care team. A professional's answer is
  * shown with who answered (never mixed with Marie's educational replies). Not a channel for urgent symptoms.
  */
-export function MyQuestions({ caseId, questions }: { caseId: number; questions: MyQuestion[] }) {
+export function MyQuestions({ caseId, questions, bare = false }: { caseId: number; questions: MyQuestion[]; bare?: boolean }) {
     const t = useT();
     const [audience, setAudience] = useState('nurse');
     const [body, setBody] = useState('');
@@ -55,8 +55,8 @@ export function MyQuestions({ caseId, questions }: { caseId: number; questions: 
         );
     };
     return (
-        <section aria-labelledby="myq-h" className="bg-card rounded-xl border p-4">
-            <h2 id="myq-h" className="flex items-center gap-1.5 text-base font-semibold">
+        <section aria-labelledby="myq-h" className={bare ? '' : 'bg-card rounded-xl border p-4'}>
+            <h2 id="myq-h" className={bare ? 'sr-only' : 'flex items-center gap-1.5 text-base font-semibold'}>
                 <MessageCircleQuestion className="size-5" aria-hidden /> {t('My questions for the care team')}
             </h2>
             <p className="text-muted-foreground mt-1 text-sm">

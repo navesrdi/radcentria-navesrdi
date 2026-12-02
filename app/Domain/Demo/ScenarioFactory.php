@@ -130,9 +130,7 @@ class ScenarioFactory
             ['key' => 'metformin', 'value' => 'no'],
             ['key' => 'hypertension_treated', 'value' => 'yes'],
         ];
-        if ($sex === 'F') {
-            $a[] = ['key' => 'pregnancy', 'value' => 'no'];
-        }
+        $a[] = ['key' => 'pregnancy', 'value' => 'no']; // asked to everyone (never inferred from sex)
 
         return $a;
     }
@@ -145,9 +143,7 @@ class ScenarioFactory
             ['key' => 'mr_implant_description', 'value' => 'A stimulator was placed in my back after spine surgery in 2019. I don\'t know the brand. I think I have a card at home.'],
             ['key' => 'mr_metal_fragments', 'value' => 'no'],
         ];
-        if ($sex === 'F') {
-            $a[] = ['key' => 'pregnancy', 'value' => 'no'];
-        }
+        $a[] = ['key' => 'pregnancy', 'value' => 'no']; // asked to everyone (never inferred from sex)
 
         return $a;
     }
@@ -156,9 +152,7 @@ class ScenarioFactory
     {
         $a = array_map(fn ($k) => ['key' => $k, 'value' => 'no'],
             ['prior_contrast_reaction', 'kidney_disease', 'dialysis', 'diabetes', 'metformin', 'hypertension_treated']);
-        if ($sex === 'F') {
-            $a[] = ['key' => 'pregnancy', 'value' => 'no'];
-        }
+        $a[] = ['key' => 'pregnancy', 'value' => 'no']; // asked to everyone (never inferred from sex)
 
         return $a;
     }

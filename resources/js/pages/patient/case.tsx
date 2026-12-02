@@ -21,12 +21,13 @@ import {
     ExternalLink,
     HelpCircle,
     MapPin,
+    MessageCircleQuestion,
     QrCode,
     RefreshCw,
     Route,
     Sparkles,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 interface Props {
     case: {
@@ -155,6 +156,15 @@ export default function PatientCase() {
     const c = p.case;
     const [saving, setSaving] = useState<string | null>(null);
     const [open, setOpen] = useState<Record<string, boolean>>({});
+    // Questionnaire focus mode: opened ONLY by the patient's explicit action (kept across a reload in this tab).
+    const focusKey = `rc-q-open-${c.id}`;
+    const [focus, setFocusState] = useState(false);
+    useEffect(() => setFocusState(sessionStorage.getItem(focusKey) === '1'), [focusKey]);
+    const setFocus = (v: boolean) => {
+        sessionStorage.setItem(focusKey, v ? '1' : '0');
+        setFocusState(v);
+        window.scrollTo({ top: 0 });
+    };
     usePoll(10000, { only: ['case', 'care', 'passport', 'urgent', 'urgentAlert', 'aftersign', 'postExamTask', 'myQuestions'] });
 
     const reload = () => router.reload({ only: ['messages', 'questions', 'drafts', 'urgent', 'urgentAlert', 'case', 'care'] });
@@ -170,7 +180,12 @@ export default function PatientCase() {
             { preserveScroll: true, onFinish: () => setSaving(null) },
         );
     };
-    const submit = () => router.post(route('cases.action', [c.id, 'submit_intake']), { version: c.version }, { preserveScroll: true });
+    const submit = () =>
+        router.post(
+            route('cases.action', [c.id, 'submit_intake']),
+            { version: c.version },
+            { preserveScroll: true, onSuccess: () => setFocus(false) },
+        );
 
     const suggestions = p.canEdit
         ? [
@@ -181,10 +196,14 @@ export default function PatientCase() {
         : [t('How should I prepare for my exam?'), t('What should I bring?'), t('Who can I talk to about my results?')];
     const primary = primaryFor(p, t);
     const done = ['ACQUISITION_COMPLETE', 'COMPLETE'].includes(c.state);
-    // The questionnaire opens from the primary action (or stays open once started in this tab).
-    const showQuestionnaire = p.canEdit && (open.questionnaire || p.questions.some((q) => q.value !== null));
+    // Never opens by itself (e.g. after confirming a Marie proposal): only from "Start / Continue pre-screening".
+    const showQuestionnaire = p.canEdit && focus;
     const reveal = (target: string | null) => {
         if (!target) return;
+        if (target === 'questionnaire') {
+            setFocus(true);
+            return;
+        }
         setOpen((o) => ({ ...o, [target]: true }));
         requestAnimationFrame(() => document.getElementById(`sec-${target}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
     };
@@ -195,8 +214,59 @@ export default function PatientCase() {
         postExamOpen: p.postExamTask?.status === 'OPEN',
     };
 
+    const marie = (
+        <MarieFloating
+            caseId={c.id}
+            context="patient"
+            channel="patient"
+            audience="patient"
+            messages={p.messages}
+            onDone={reload}
+            renderAnswer={(m) => <PatientAnswer m={m} />}
+            extraTop={p.canEdit && p.drafts.length > 0 ? <DraftsConfirm drafts={p.drafts} saving={saving} onConfirm={confirmDraft} /> : undefined}
+            suggestions={suggestions}
+            placeholder={p.canEdit ? t('Type your answer or a question…') : t('Ask a question about your exam…')}
+            emptyText={
+                p.canEdit
+                    ? t(
+                          "Hi, I'm Marie. I can explain the questions or note your answers for you to confirm. I can't clear you for the exam; your care team reviews everything.",
+                      )
+                    : t("Hi, I'm Marie. I can explain what to expect. For anything about your own care, your care team is the right contact.")
+            }
+        />
+    );
+    const headerAction = <HelpButton caseId={c.id} institution={c.institution} contact={p.facility?.contact ?? null} status={help} />;
+
+    // Focus mode: only the guided questionnaire (answers are saved as they are given; "Save and close" returns home).
+    if (showQuestionnaire) {
+        return (
+            <PatientLayout headerAction={headerAction}>
+                <Head title={t('Pre-screening')} />
+                <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                        <p className="text-muted-foreground text-xs">{c.examName}</p>
+                        <h1 className="text-lg font-semibold">{t('Pre-screening')}</h1>
+                    </div>
+                    <Button variant="outline" size="sm" onClick={() => setFocus(false)}>
+                        {t('Save and close')}
+                    </Button>
+                </div>
+                {p.drafts.length > 0 && (
+                    <div className="rc-drafts-page">
+                        <DraftsConfirm drafts={p.drafts} saving={saving} onConfirm={confirmDraft} />
+                    </div>
+                )}
+                <Questionnaire caseId={c.id} questions={p.questions} saving={saving} onSave={save} onSubmit={submit} />
+                <p className="text-muted-foreground text-center text-xs">
+                    {t('Your answers are saved as you go. You can close and continue later.')}
+                </p>
+                {marie}
+            </PatientLayout>
+        );
+    }
+
     return (
-        <PatientLayout headerAction={<HelpButton caseId={c.id} institution={c.institution} contact={p.facility?.contact ?? null} status={help} />}>
+        <PatientLayout headerAction={headerAction}>
             <Head title={t('My exam')} />
 
             <section className="bg-card rounded-2xl border p-5 shadow-sm" aria-labelledby="hello-h">
@@ -210,9 +280,7 @@ export default function PatientCase() {
                     <span aria-hidden>·</span>
                     <span>{c.institution}</span>
                 </p>
-                <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-2.5 py-1 text-xs font-medium text-teal-900 dark:bg-teal-950 dark:text-teal-100">
-                    <span className="size-1.5 rounded-full bg-teal-600" aria-hidden /> {c.stateLabel}
-                </p>
+                <JourneyLine care={p.care} fallback={c.stateLabel} onOpen={() => reveal('journey')} />
                 {(help.active || help.postExamOpen) && (
                     <p role="status" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-950 dark:bg-red-950 dark:text-red-100">
                         {help.active
@@ -237,12 +305,6 @@ export default function PatientCase() {
             {p.canEdit && p.drafts.length > 0 && (
                 <div className="rc-drafts-page">
                     <DraftsConfirm drafts={p.drafts} saving={saving} onConfirm={confirmDraft} />
-                </div>
-            )}
-
-            {showQuestionnaire && (
-                <div id="sec-questionnaire" className="scroll-mt-20">
-                    <Questionnaire caseId={c.id} questions={p.questions} saving={saving} onSave={save} onSubmit={submit} />
                 </div>
             )}
 
@@ -317,29 +379,18 @@ export default function PatientCase() {
                         <WhereToGo caseId={c.id} facility={p.facility} scheduled={!!c.scheduledAt} bare />
                     </Row>
                 )}
+                <Row
+                    id="questions"
+                    title={p.myQuestions.length ? t('My questions (:n)', { n: p.myQuestions.length }) : t('My questions for the care team')}
+                    icon={<MessageCircleQuestion className="size-5" aria-hidden />}
+                    open={open.questions}
+                    onToggle={(v) => setOpen((o) => ({ ...o, questions: v }))}
+                >
+                    <MyQuestions caseId={c.id} questions={p.myQuestions} bare />
+                </Row>
             </section>
 
-            <MyQuestions caseId={c.id} questions={p.myQuestions} />
-
-            <MarieFloating
-                caseId={c.id}
-                context="patient"
-                channel="patient"
-                audience="patient"
-                messages={p.messages}
-                onDone={reload}
-                renderAnswer={(m) => <PatientAnswer m={m} />}
-                extraTop={p.canEdit && p.drafts.length > 0 ? <DraftsConfirm drafts={p.drafts} saving={saving} onConfirm={confirmDraft} /> : undefined}
-                suggestions={suggestions}
-                placeholder={p.canEdit ? t('Type your answer or a question…') : t('Ask a question about your exam…')}
-                emptyText={
-                    p.canEdit
-                        ? t(
-                              "Hi, I'm Marie. I can explain the questions or note your answers for you to confirm. I can't clear you for the exam; your care team reviews everything.",
-                          )
-                        : t("Hi, I'm Marie. I can explain what to expect. For anything about your own care, your care team is the right contact.")
-                }
-            />
+            {marie}
         </PatientLayout>
     );
 }
@@ -382,6 +433,33 @@ function DraftsConfirm({
                 ))}
             </ul>
         </section>
+    );
+}
+
+/** My journey at a glance: the current stage and progress, one tap for every step. */
+function JourneyLine({ care, fallback, onOpen }: { care: CareTimelineData; fallback: string; onOpen: () => void }) {
+    const t = useT();
+    const stages = care.stages.filter((s) => s.status !== 'not_applicable');
+    const idx = stages.findIndex((s) => s.status === 'current' || s.status === 'blocked');
+    const done = stages.filter((s) => s.status === 'done').length;
+    const current = idx >= 0 ? stages[idx] : null;
+    return (
+        <button type="button" onClick={onOpen} className="mt-4 block w-full text-left" aria-label={t('My journey')}>
+            <div className="flex items-center justify-between gap-2 text-sm">
+                <span className="font-medium">{current ? current.label : fallback}</span>
+                <span className="text-muted-foreground text-xs">
+                    {t('Step :n of :total', { n: Math.min(done + 1, stages.length), total: stages.length })}
+                </span>
+            </div>
+            <div className="mt-1.5 flex gap-1" aria-hidden>
+                {stages.map((s) => (
+                    <span
+                        key={s.key}
+                        className={`h-1.5 flex-1 rounded-full ${s.status === 'done' ? 'bg-brand-teal' : s.status === 'current' ? 'bg-teal-300' : s.status === 'blocked' ? 'bg-amber-400' : 'bg-muted'}`}
+                    />
+                ))}
+            </div>
+        </button>
     );
 }
 
