@@ -215,7 +215,7 @@ function ActionForm({ a, props }: { a: WorkflowAction; props: Props }) {
                                         onChange={(e) => setReviewed(e.target.checked ? [...reviewed, f.key] : reviewed.filter((k) => k !== f.key))}
                                     />
                                     <label htmlFor={`${id}-f-${f.key}`}>
-                                        {f.message} <code className="text-muted-foreground font-mono text-[11px]">{f.ruleId}</code>
+                                        <span title={f.ruleId}>{f.message}</span>
                                     </label>
                                 </li>
                             ))}

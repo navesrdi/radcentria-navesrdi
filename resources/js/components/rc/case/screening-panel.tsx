@@ -43,7 +43,7 @@ export function ScreeningPanel({ screening, evidence }: { screening: Screening; 
                             }`}
                         >
                             <p className="text-xs font-semibold">
-                                {t(outcomeLabel[f.outcome] ?? f.outcome)} · <code className="font-mono text-[11px]">{f.ruleId}</code>
+                                <span title={f.ruleId}>{t(outcomeLabel[f.outcome] ?? f.outcome)}</span>
                             </p>
                             <p className="mt-0.5">{f.message}</p>
                             {f.sources.length > 0 && (

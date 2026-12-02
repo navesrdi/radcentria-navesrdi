@@ -35,7 +35,33 @@ async function enterRole(page, role) {
     return openAs(page, role);
 }
 
+async function shared(page, hospital, role, caseId) {
+    await page.goto(base + '/', { waitUntil: 'networkidle' });
+    const card = page.locator('div.rounded-lg.border', { hasText: hospital });
+    await Promise.all([page.waitForURL((u) => u.pathname !== '/'), card.locator('button', { hasText: role }).first().click()]);
+    await page.waitForLoadState('networkidle');
+    await page.goto(`${base}/cases/${caseId}`, { waitUntil: 'networkidle' });
+    await page.waitForTimeout(600);
+}
 const shots = {
+    tech: async (vp, tag) => {
+        const ctx = await browser.newContext({ viewport: vp });
+        const page = await ctx.newPage();
+        await page.addInitScript(() => localStorage.setItem('demo-guide-open', 'false'));
+        await shared(page, 'Brazilian Medical Center', 'Technologist', 8);
+        await page.screenshot({ path: `${out}/tech-${tag}.png` });
+        await page.screenshot({ path: `${out}/tech-full-${tag}.png`, fullPage: true });
+        await ctx.close();
+    },
+    rad: async (vp, tag) => {
+        const ctx = await browser.newContext({ viewport: vp });
+        const page = await ctx.newPage();
+        await page.addInitScript(() => localStorage.setItem('demo-guide-open', 'false'));
+        await shared(page, 'Brazilian Medical Center', 'Radiologist', 8);
+        await page.screenshot({ path: `${out}/rad-decision-${tag}.png` });
+        await page.screenshot({ path: `${out}/rad-decision-full-${tag}.png`, fullPage: true });
+        await ctx.close();
+    },
     patient: async (vp, tag) => {
         const ctx = await browser.newContext({ viewport: vp });
         const page = await ctx.newPage();

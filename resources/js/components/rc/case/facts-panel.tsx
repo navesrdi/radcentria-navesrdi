@@ -298,6 +298,17 @@ export function NurseChecklist({ facts, caseId, version, canEdit }: { facts: Fac
     const unknown = visible.filter((f) => f.current?.value === 'unknown' && !toConfirm.includes(f));
     const confirmed = visible.filter((f) => f.current && !toConfirm.includes(f) && !unknown.includes(f));
     const optional = visible.filter((f) => !f.current && !missing.includes(f));
+    const [bulkBusy, setBulkBusy] = useState(false);
+    // One explicit action for "I went through these answers with the patient and they are as reported".
+    const confirmAll = () => {
+        setBulkBusy(true);
+        submitFacts(
+            caseId,
+            version,
+            toConfirm.map((f) => ({ key: f.key, value: f.current!.value, supersedes_id: f.current!.id, note: t('Confirmed with patient') })),
+            () => setBulkBusy(false),
+        );
+    };
     const section = (title: string, hint: string, items: FactItem[], tone: string) =>
         items.length > 0 && (
             <section aria-label={title} className="py-3 first:pt-0">
@@ -329,6 +340,13 @@ export function NurseChecklist({ facts, caseId, version, canEdit }: { facts: Fac
                     t('answered by the patient'),
                     toConfirm,
                     'bg-amber-100 text-amber-900 dark:bg-amber-900 dark:text-amber-50',
+                )}
+                {canEdit && toConfirm.length > 1 && (
+                    <div className="pb-3">
+                        <Button size="sm" variant="outline" disabled={bulkBusy} onClick={confirmAll}>
+                            <Check className="size-3.5" /> {t('Confirm all :n as reported by the patient', { n: toConfirm.length })}
+                        </Button>
+                    </div>
                 )}
                 {section(t('Missing'), t('not answered or not recorded'), missing, 'bg-red-100 text-red-900 dark:bg-red-900 dark:text-red-50')}
                 {section(

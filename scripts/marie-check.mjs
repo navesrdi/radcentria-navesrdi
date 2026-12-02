@@ -40,6 +40,8 @@ try {
         await Promise.all([page.waitForResponse((r) => r.request().method() !== 'GET'), page.locator('header select').first().selectOption(locale)]);
         await page.reload({ waitUntil: 'networkidle' });
     }
+    // Marie lives in the "Marie" tab of the workspace (one click from the header).
+    await page.getByRole('tab', { name: /^Marie$/ }).click();
     const panel = page.locator('section[aria-labelledby="agent-h"]');
     await panel.locator('textarea').fill(locale === 'pt-BR' ? 'O que ainda falta verificar?' : 'What still needs verification before routing?');
     const before = await panel.locator('[data-marie-answer]').count();
