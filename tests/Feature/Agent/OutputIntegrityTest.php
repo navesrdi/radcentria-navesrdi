@@ -50,7 +50,8 @@ function oiRun($test, string $slug, string $scenario, string $role, array $input
 
 function oiAssertFallback(array $state, string $leak): void
 {
-    expect($state['final']['answer'])->toBe(AgentRunner::NEUTRAL_FALLBACK)
+    // The neutral fallback is shown in the run's language (EN, PT or ES), never in English during a PT/ES chat.
+    expect($state['final']['answer'])->toBeIn([AgentRunner::NEUTRAL_FALLBACK, __(AgentRunner::NEUTRAL_FALLBACK, [], 'pt_BR'), __(AgentRunner::NEUTRAL_FALLBACK, [], 'es_419')])
         ->and($state['final']['meta']['validated'])->toBeFalse()
         ->and($state['final']['meta']['kind'])->toBe('fallback')
         ->and(mb_strtolower(json_encode($state['final'], JSON_UNESCAPED_UNICODE)))->not->toContain(mb_strtolower($leak));
