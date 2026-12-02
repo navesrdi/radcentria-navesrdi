@@ -265,7 +265,7 @@ for (const locale of ['en', 'pt-BR', 'es-419']) {
     const page = await ctx.newPage();
     await enterShared(page, HOSP, 'Nurse');
     await page.goto(base + '/worklist', { waitUntil: 'networkidle' });
-    const link = page.getByRole('link', { name: /Rafael Implante/ }).first();
+    const link = page.getByRole('link', { name: /Jordan Implant|Rafael Implante/ }).first();
     if (await link.count()) {
         await Promise.all([page.waitForURL(/\/cases\/\d+$/), link.click()]);
         await page.goto(page.url() + '/mri-safety', { waitUntil: 'networkidle' });

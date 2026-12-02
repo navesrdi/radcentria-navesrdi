@@ -29,7 +29,7 @@ async function enterShared(hospital, role) {
 try {
     await enterShared('RadCentria Medical Center', 'Nurse');
     await page.goto(base + '/worklist', { waitUntil: 'networkidle' });
-    await Promise.all([page.waitForURL(/\/cases\/\d+$/), page.getByRole('link', { name: /Rafael Implante/ }).first().click()]);
+    await Promise.all([page.waitForURL(/\/cases\/\d+$/), page.getByRole('link', { name: /Jordan Implant|Rafael Implante/ }).first().click()]);
     const caseUrl = page.url();
     await page.getByRole('link', { name: 'Open the MRI Safety Navigator' }).click();
     await page.waitForURL(/mri-safety/);

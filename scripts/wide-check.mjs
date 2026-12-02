@@ -113,7 +113,7 @@ for (const width of [1280, 1920, 2560]) {
             else {
                 await page.goto(base + '/worklist', { waitUntil: 'networkidle' });
                 const href = await page.locator('a[href*="/cases/"]').first().getAttribute('href');
-                await page.goto(base + href, { waitUntil: 'networkidle' });
+                await page.goto(href.startsWith('http') ? href : base + href, { waitUntil: 'networkidle' });
             }
             const off = await offCenter(page, 'main#main > div.mx-auto', 'main#main');
             check(off !== null && off <= tol, `${tag} ${name}: content centered next to the sidebar (off by ${off}px)`);

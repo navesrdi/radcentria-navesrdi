@@ -32,7 +32,7 @@ try {
     await Promise.all([
         page.waitForURL(/\/cases\/\d+$/),
         page
-            .getByRole('link', { name: /Beatriz Amostra/ })
+            .getByRole('link', { name: /Alex Placeholder|Beatriz Amostra/ })
             .first()
             .click(),
     ]);

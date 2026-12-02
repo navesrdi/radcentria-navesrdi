@@ -23,7 +23,7 @@ export function CenterOfCare({ className }: { className?: string }) {
     const nodes = [
         { x: 200, y: 62, label: t('Nursing'), sub: t('verifies and screens') },
         { x: 334, y: 262, label: t('Radiologist'), sub: t('decides'), lead: true },
-        { x: 66, y: 262, label: t('Technologist'), sub: t('verifies safety and acquires') },
+        { x: 66, y: 262, label: t('Technologist'), sub: t('verifies and acquires') },
     ];
     const requester = { x: 70, y: 96, label: t('Requesting physician'), sub: t('orders · receives results') };
     return (
@@ -90,7 +90,7 @@ export function CenterOfCare({ className }: { className?: string }) {
                         >
                             {n.label}
                         </text>
-                        <text x={n.x} y={n.y + (n.lead ? 52 : 50)} textAnchor="middle" className="fill-current text-[11px] opacity-80">
+                        <text x={n.x} y={n.y + (n.lead ? 52 : 50)} textAnchor="middle" className="fill-current opacity-80" {...fit(n.sub, 120, 11)}>
                             {n.sub}
                         </text>
                     </g>
