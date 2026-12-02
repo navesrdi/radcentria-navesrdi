@@ -221,7 +221,7 @@ function AvailChip({ avail, label }: { avail: Avail; label?: string }) {
         simulated: { text: 'Simulated', cls: 'bg-amber-50 text-amber-950 ring-amber-400 dark:bg-amber-950 dark:text-amber-50' },
         planned: { text: 'Planned', cls: 'bg-neutral-100 text-neutral-800 ring-neutral-300 dark:bg-neutral-800 dark:text-neutral-100' },
     }[avail];
-    return <span className={`rounded px-1 py-px text-[10px] font-semibold ring-1 ${map.cls}`}>{label ?? t(map.text)}</span>;
+    return <span className={`inline-block rounded px-1 py-px text-[10px] font-semibold whitespace-nowrap ring-1 ${map.cls}`}>{label ?? t(map.text)}</span>;
 }
 
 export default function Welcome() {
