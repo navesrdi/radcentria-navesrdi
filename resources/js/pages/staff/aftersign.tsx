@@ -2,7 +2,7 @@ import { FollowupCard, type FollowupItemView } from '@/components/rc/case/afters
 import { Panel } from '@/components/rc/fields';
 import AppLayout from '@/layouts/app-layout';
 import { Head, Link, usePage, usePoll } from '@inertiajs/react';
-import { Inbox } from 'lucide-react';
+import { ChevronRight, Inbox } from 'lucide-react';
 
 import { t } from '@/lib/i18n';
 interface Props {
@@ -59,13 +59,22 @@ export default function AfterSignDashboard() {
                 <div>
                     <h1 className="text-xl font-semibold">{t('AfterSign — closing the imaging care loop')}</h1>
                     <p className="text-muted-foreground text-sm">
-                        {t(
-                            'From the signed report to an acknowledged, tracked follow-up. Drafts come from the AI or deterministic rules and always quote the report; a clinician approves every communication. Nothing leaves the platform: the referring physician is simulated by the labeled demo inbox below.',
-                        )}
+                        {t('Synthetic reports · in-platform communication only · AI drafts, clinicians decide')}
                     </p>
+                    <details className="group mt-1 text-xs">
+                        <summary className="text-brand-teal focus-visible:ring-ring inline-flex cursor-pointer list-none items-center gap-1 rounded font-medium focus-visible:ring-2 focus-visible:outline-none [&::-webkit-details-marker]:hidden">
+                            <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" aria-hidden />
+                            {t('How AfterSign works')}
+                        </summary>
+                        <p className="text-muted-foreground mt-1 max-w-3xl pl-4.5">
+                            {t(
+                                'From the signed report to an acknowledged, tracked follow-up. Drafts come from the AI or deterministic rules and always quote the report; a clinician approves every communication. Nothing leaves the platform: the referring physician is simulated by the labeled demo inbox below.',
+                            )}
+                        </p>
+                    </details>
                 </div>
 
-                <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+                <dl className="grid grid-cols-3 gap-2 sm:grid-cols-6">
                     {[
                         [t('Reports to sign'), p.reportsPending.length],
                         [t('Awaiting approval'), p.awaitingApproval.length],
@@ -74,9 +83,9 @@ export default function AfterSignDashboard() {
                         [t('Follow-up pending'), p.followUpPending.length],
                         [t('Overdue'), p.overdue.length],
                     ].map(([l, n]) => (
-                        <div key={l} className="bg-card rounded-lg border p-3">
-                            <dt className="text-muted-foreground text-xs">{l}</dt>
-                            <dd className="text-2xl font-semibold">{n}</dd>
+                        <div key={l} className="bg-card flex flex-col-reverse rounded-lg border px-3 py-2">
+                            <dt className="text-muted-foreground text-[11px] leading-tight">{l}</dt>
+                            <dd className="text-lg font-semibold">{n}</dd>
                         </div>
                     ))}
                 </dl>
@@ -91,7 +100,7 @@ export default function AfterSignDashboard() {
                     />
                 )}
 
-                <Panel title={`Reports awaiting signature (${p.reportsPending.length})`} id="reports-pending">
+                <Panel title={`${t('Reports awaiting signature')} (${p.reportsPending.length})`} id="reports-pending">
                     {p.reportsPending.length === 0 ? (
                         <p className="text-muted-foreground text-sm">{t('No completed exams without a signed report.')}</p>
                     ) : (

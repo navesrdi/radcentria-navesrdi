@@ -4,7 +4,22 @@ import { formatDateTime } from '@/components/rc/status';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { router, usePage } from '@inertiajs/react';
-import { AlertTriangle, Bot, CheckCircle2, Clock, FileSignature, History, Inbox, PenLine, Send, XCircle } from 'lucide-react';
+import {
+    AlertTriangle,
+    Bot,
+    CheckCircle2,
+    ChevronRight,
+    Circle,
+    CircleDot,
+    Clock,
+    FileSignature,
+    History,
+    Inbox,
+    PenLine,
+    Send,
+    XCircle,
+} from 'lucide-react';
+import * as React from 'react';
 import { useEffect, useState } from 'react';
 
 import { t } from '@/lib/i18n';
@@ -86,6 +101,72 @@ const statusIcon: Record<string, typeof Bot> = {
     SUPERSEDED: History,
 };
 
+const aiStatusLabel: Record<string, string> = {
+    extracted: 'Extraction: explicit in the report',
+    needs_clarification: 'Extraction: needs clarification',
+};
+
+/**
+ * The loop for one recommendation. "Acknowledgment" is a read confirmation; only "Follow-up" (resolved) is clinical
+ * completion. Each step shows its state with an icon shape and text (screen readers get the state in words), never
+ * color alone. Rejected and superseded items have no live loop and show their status chip only.
+ */
+const LOOP_STEPS = ['Report', 'Recommendation', 'Human review', 'Communication', 'Acknowledgment', 'Follow-up'] as const;
+const loopPosition: Record<string, number> = {
+    AWAITING_REVIEW: 2,
+    APPROVED: 3,
+    COMMUNICATED: 4,
+    ACKNOWLEDGED: 5,
+    FOLLOW_UP_PENDING: 5,
+    RESOLVED: 6,
+};
+
+function LoopStepper({ status }: { status: string }) {
+    const current = loopPosition[status];
+    if (current === undefined) return null;
+    return (
+        <ol aria-label={t('Follow-up loop')} className="mt-2 flex flex-wrap items-center gap-x-1 gap-y-1 text-[11px]">
+            {LOOP_STEPS.map((step, i) => {
+                const state = i < current ? 'done' : i === current ? 'current' : 'pending';
+                const Icon = state === 'done' ? CheckCircle2 : state === 'current' ? CircleDot : Circle;
+                return (
+                    <li key={step} aria-current={state === 'current' ? 'step' : undefined} className="inline-flex items-center gap-1">
+                        {i > 0 && <ChevronRight className="text-muted-foreground size-3" aria-hidden />}
+                        <span
+                            className={
+                                state === 'current'
+                                    ? 'text-foreground inline-flex items-center gap-1 rounded-full border border-teal-600 px-1.5 py-0.5 font-semibold'
+                                    : state === 'done'
+                                      ? 'inline-flex items-center gap-1 text-teal-800 dark:text-teal-300'
+                                      : 'text-muted-foreground inline-flex items-center gap-1'
+                            }
+                        >
+                            <Icon className="size-3.5" aria-hidden />
+                            {t(step)}
+                            <span className="sr-only">
+                                ({state === 'done' ? t('step done') : state === 'current' ? t('current step') : t('step not started')})
+                            </span>
+                        </span>
+                    </li>
+                );
+            })}
+        </ol>
+    );
+}
+
+/** Secondary information on demand: a native disclosure (keyboard and screen-reader friendly). */
+function Disclosure({ summary, children }: { summary: string; children: React.ReactNode }) {
+    return (
+        <details className="group mt-1.5 text-xs">
+            <summary className="text-muted-foreground hover:text-foreground focus-visible:ring-ring inline-flex cursor-pointer list-none items-center gap-1 rounded font-medium focus-visible:ring-2 focus-visible:outline-none [&::-webkit-details-marker]:hidden">
+                <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" aria-hidden />
+                {summary}
+            </summary>
+            <div className="mt-1 space-y-1 pl-4.5">{children}</div>
+        </details>
+    );
+}
+
 function postTo(url: string, data: Record<string, unknown>, setBusy: (b: boolean) => void) {
     setBusy(true);
     router.post(url, data as never, { preserveScroll: true, onFinish: () => setBusy(false) });
@@ -115,45 +196,48 @@ export function FollowupCard({
     const url = (t: string) => route('followups.transition', [item.id, t]);
     const closed = ['RESOLVED', 'REJECTED', 'SUPERSEDED'].includes(item.status);
 
+    const StatusIcon = statusIcon[item.status] ?? Clock;
+    const dates = [
+        item.approvedAt && t('Approved by a clinician :date', { date: formatDateTime(item.approvedAt) }),
+        item.communicatedAt && t('Sent :date', { date: formatDateTime(item.communicatedAt) }),
+        item.physicianAckAt && t('Physician acknowledged (simulated) :date', { date: formatDateTime(item.physicianAckAt) }),
+        item.patientAckAt && t('Patient acknowledged :date', { date: formatDateTime(item.patientAckAt) }),
+        item.resolvedAt && `${t('Resolved :date', { date: formatDateTime(item.resolvedAt) })}: ${item.resolution}`,
+    ].filter(Boolean) as string[];
+    // Approved wording only: while the item awaits review, the draft is read and edited in "Review & approve".
+    const showMessages = item.status !== 'AWAITING_REVIEW' && mode === 'view';
+
     return (
         <li className={`rounded-lg border p-3 text-sm ${item.status === 'SUPERSEDED' || item.status === 'REJECTED' ? 'opacity-70' : ''}`}>
             <div className="flex flex-wrap items-center gap-1.5">
                 <span className="font-semibold">{item.kindLabel}</span>
                 <span className="bg-muted inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium">
-                    {(() => {
-                        const I = statusIcon[item.status] ?? Clock;
-                        return <I className="size-3" aria-hidden />;
-                    })()}
+                    <StatusIcon className="size-3" aria-hidden />
                     {item.statusLabel}
                 </span>
-                <span className="text-muted-foreground inline-flex items-center gap-0.5 text-[11px]">
-                    <Bot className="size-3" aria-hidden /> {t(originLabel[item.origin])}
-                </span>
-                {item.reportVersion && (
-                    <span className="text-muted-foreground text-[11px]">· {t('report v:version', { version: item.reportVersion })}</span>
-                )}
-                {showCase && item.caseId && (
-                    <a href={route('cases.show', item.caseId)} className="text-brand-teal text-[11px] font-medium hover:underline">
-                        · {item.patient} · {item.caseReference}
-                    </a>
-                )}
                 {item.overdue && (
                     <span className="inline-flex items-center gap-1 rounded bg-red-700 px-1.5 py-0.5 text-[11px] font-bold text-white">
                         <AlertTriangle className="size-3" aria-hidden /> {t('Overdue')}
                     </span>
                 )}
+                {showCase && item.caseId && (
+                    <a href={route('cases.show', item.caseId)} className="text-brand-teal text-[11px] font-medium hover:underline">
+                        {item.patient} · {item.caseReference}
+                    </a>
+                )}
             </div>
+            <LoopStepper status={item.status} />
             {item.aiStatus === 'needs_clarification' && (
-                <p className="mt-1 flex items-center gap-1 text-xs font-medium text-amber-900 dark:text-amber-200">
+                <p className="mt-1.5 flex items-center gap-1 text-xs font-medium text-amber-900 dark:text-amber-200">
                     <AlertTriangle className="size-3.5" aria-hidden /> {t('The report is not explicit here: clarify before approving.')}
                 </p>
             )}
             {item.amendmentFlag && (
-                <p className="mt-1 flex items-center gap-1 rounded bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-950 dark:bg-amber-900 dark:text-amber-50">
+                <p className="mt-1.5 flex items-center gap-1 rounded bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-950 dark:bg-amber-900 dark:text-amber-50">
                     <AlertTriangle className="size-3.5" aria-hidden /> {item.reviewNote}
                 </p>
             )}
-            <blockquote className="mt-1.5 border-l-2 border-teal-600 pl-2 text-xs italic">
+            <blockquote className="mt-2 border-l-2 border-teal-600 pl-2 text-xs italic">
                 <span className="sr-only">{t('Quoted from the signed report:')} </span>
                 <span data-i18n-skip>&ldquo;{item.excerpt}&rdquo;</span>
             </blockquote>
@@ -178,20 +262,33 @@ export function FollowupCard({
                     </>
                 )}
             </p>
-            {item.status !== 'AWAITING_REVIEW' && <p className="mt-1 text-xs whitespace-pre-line">{item.recommendation}</p>}
-            {item.patientMessage && item.status !== 'AWAITING_REVIEW' && (
-                <p className="text-muted-foreground mt-1 text-xs">
-                    <span className="font-medium">{t('Patient sees:')}</span> {item.patientMessage}
-                </p>
+
+            {showMessages && (
+                <Disclosure summary={t('Messages')}>
+                    <p className="whitespace-pre-line">
+                        <span className="font-medium">
+                            {item.recipient === 'patient' ? t('Communication') : t('Communication to the referring physician')}:
+                        </span>{' '}
+                        {item.recommendation}
+                    </p>
+                    {item.patientMessage && (
+                        <p>
+                            <span className="font-medium">{t('Patient sees:')}</span> {item.patientMessage}
+                        </p>
+                    )}
+                </Disclosure>
             )}
-            <p className="text-muted-foreground mt-1 text-[11px]">
-                {item.approvedAt && t('Approved by a clinician :date', { date: formatDateTime(item.approvedAt) })}
-                {item.communicatedAt && ` · ${t('Sent :date', { date: formatDateTime(item.communicatedAt) })}`}
-                {item.physicianAckAt && ` · ${t('Physician acknowledged (simulated) :date', { date: formatDateTime(item.physicianAckAt) })}`}
-                {item.patientAckAt && ` · ${t('Patient acknowledged :date', { date: formatDateTime(item.patientAckAt) })}`}
-                {item.resolvedAt && ` · ${t('Resolved :date', { date: formatDateTime(item.resolvedAt) })}: ${item.resolution}`}
-                {(item.status === 'REJECTED' || item.status === 'SUPERSEDED') && item.reviewNote && ` ${item.reviewNote}`}
-            </p>
+            <Disclosure summary={t('Details')}>
+                <p className="inline-flex items-center gap-1">
+                    <Bot className="size-3" aria-hidden /> {t(originLabel[item.origin])}
+                    {item.reportVersion && <> · {t('report v:version', { version: item.reportVersion })}</>}
+                </p>
+                {aiStatusLabel[item.aiStatus] && <p>{t(aiStatusLabel[item.aiStatus])}</p>}
+                {dates.map((d) => (
+                    <p key={d}>{d}</p>
+                ))}
+                {(item.status === 'REJECTED' || item.status === 'SUPERSEDED') && item.reviewNote && <p>{item.reviewNote}</p>}
+            </Disclosure>
 
             {!closed && mode === 'view' && (
                 <div className="mt-2 flex flex-wrap gap-2">
@@ -546,19 +643,21 @@ export function AfterSignPanel({ caseId, data }: { caseId: number; data: AfterSi
                             <MarieHeader context="aftersign" size={24} />
                         </div>
                         {latest.extractionStatus && (
-                            <p className="text-muted-foreground mt-1 text-xs">
-                                {t(
-                                    'Draft extraction on v:version: :status (:origin). Every item quotes the report; intervals appear only when the report states them. A clinician approves every communication.',
-                                    {
-                                        version: latest.version,
-                                        status: t(latest.extractionStatus.replace('_', ' ')),
-                                        origin:
-                                            latest.extractionOrigin === 'ai'
-                                                ? t('Marie (AI), validated against the report text')
-                                                : t('deterministic rules, no AI'),
-                                    },
-                                )}
-                            </p>
+                            <Disclosure summary={t('How these drafts were made')}>
+                                <p className="text-muted-foreground">
+                                    {t(
+                                        'Draft extraction on v:version: :status (:origin). Every item quotes the report; intervals appear only when the report states them. A clinician approves every communication.',
+                                        {
+                                            version: latest.version,
+                                            status: t(latest.extractionStatus.replace('_', ' ')),
+                                            origin:
+                                                latest.extractionOrigin === 'ai'
+                                                    ? t('Marie (AI), validated against the report text')
+                                                    : t('deterministic rules, no AI'),
+                                        },
+                                    )}
+                                </p>
+                            </Disclosure>
                         )}
                         {active.length === 0 && (
                             <p className="text-muted-foreground mt-1 text-sm">
