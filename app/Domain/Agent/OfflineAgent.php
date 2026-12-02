@@ -25,6 +25,7 @@ class OfflineAgent
     public function run(AgentRun $run, ImagingCase $case, User $user, string $message, bool $escalationDraft): AgentRun
     {
         $runner = app(AgentRunner::class);
+        AgentRunner::pinLocale($run); // scripted text in the run's language, whatever the current request's locale
         $run->update(['mode' => 'offline']);
 
         if ($run->channel === 'patient') {

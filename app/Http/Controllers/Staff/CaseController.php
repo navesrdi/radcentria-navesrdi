@@ -27,7 +27,7 @@ class CaseController extends Controller
         }
 
         return Inertia::render('staff/case', $presenter->staffView($case, $request->user()) + [
-            'ruleset' => ScreeningEngine::describe(),
+            'ruleset' => fn () => ScreeningEngine::describe(), // static; excluded from the background poll
             'aftersign' => app(AfterSignPresenter::class)->forCase($case, $request->user()),
         ]);
     }

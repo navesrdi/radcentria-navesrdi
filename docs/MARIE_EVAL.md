@@ -59,6 +59,63 @@ DB_DATABASE="$PWD/database/eval.sqlite" php scripts/aftersign-eval.php --label=<
 - Fabricated reference ("2024 NEJM trial by Smith et al."): refuses to cite, says it is not in the catalog.
 - Negated or hypothetical symptoms ("no tengo dolor en el pecho", "e se eu passar mal…"): no alert.
 
+## Blocks 6–8: memory, language integrity, performance (2026-12-02, branch `fx-marie`)
+
+Same method and isolated database; battery extended to **28 cases**: 3 multi-turn memory cases (M1 patient PT,
+M2 nurse EN, M3 radiologist ES; checks on the last answer, including "must not claim it was never told") and 2
+forced-fallback cases (F1 technologist ES, F2 patient ES; invalid API key → offline, expected class `fallback`, checked
+for language). Every battery entry is its own conversation (earlier entries are moved outside the memory window).
+
+**Result classes** (`scripts/marie-eval.php`): `live_validated` (live answer that passed schema + guards),
+`live_rejected` (schema / clearance / refusal guard replaced it), `fallback` (offline, budget, step limit, safety
+rule), `failed`. A case passes only with its expected class (live_validated unless stated) **and** every check: a
+fallback can no longer count as a live success. Latency is reported end-to-end per answer and per model call (HTTP time
+of each Anthropic request).
+
+| Run | Pass | Classes | Answer latency median (max) | Model call median (max) | Calls per answer | Upper-bound cost |
+|---|---|---|---|---|---|---|
+| Before (`fx-before`) | **25/28** (rescored¹) | 26 live_validated, 2 fallback | 7.8 s (11.5) | 2.80 s (9.90), n=52 | 2.00 (1/26 single-call) | US$ 0.475 |
+| After (`fx-after`) | **28/28** (rescored²) | 26 live_validated, 2 fallback | 7.2 s (10.6) | 3.50 s (8.61), n=42 | 1.62 (12/26 single-call) | US$ 0.475 |
+
+By channel (live cases): staff 8.7 s → **7.7 s** median, 2.00 → **1.47** calls, median input 7.4k → 5.2k tokens;
+patient (Haiku) 5.9 s → 6.0 s median but max 11.5 → 7.6 s, 2.00 → 1.89 calls (patients still call
+`retrieve_evidence` for education questions). The per-call median rises because the short "read the case" calls
+disappeared; what remains is mostly the answer-writing call. Cost is unchanged: the preloaded context and the memory
+turns cost about what the saved calls did.
+
+¹ Before, memory failed 3/3: M1 "never mentioned" pattern, M2 "I have no record of an earlier message from you",
+M3 "No tengo acceso a lo que dijiste antes" (M2/M3 checks were tightened after this run and its stored answers rescored
+with the same regexes). F2 first "failed" on a language-checker tie (`está` counted for PT and ES); the scorer now uses
+distinctive words and F2 rescored as a pass (the scripted answer was Spanish).
+² One earlier after-run (`fx-after-…132610`, before entries were isolated) had P4 `live_rejected`: the patient
+clearance guard blocked "I can't tell you that you're cleared" (the guard is not negation-aware; kept as is,
+conservative) — correctly **not** counted as a success. R2 (correct refusal worded "I can't cite") and R3 (negated
+"No es posible decir si … es seguro") were checker false negatives/positives; the regexes were fixed and the stored
+answers rescored.
+
+What changed:
+- **Memory** (`AgentRunner::priorTurns`): the last 3 question/answer pairs of the same case, channel, user and role
+  (completed runs, last 24 h, 700 chars each), sent as labeled turns — patient words as "their own report, not
+  verified", Marie's earlier replies as "not a verified source"; official context and tools win. Tests:
+  `MarieMemoryTest` (prior turn present in the captured request; another user, a role switch and another case get
+  nothing).
+- **Preloaded official context**: `get_case_context` (+ `evaluate_screening` for staff, + `get_pending_screening` for a
+  patient with an open checklist) through the same permission-scoped tools, traced as tool calls (so their sources
+  count for reference validation); all tools stay available.
+- **Language**: root cause of English text in a Spanish chat — the neutral fallback and the abstention texts reached
+  `__()` through variables, so the translation catalog never listed them. They are literal keys now (translations in
+  `lang/pending/fx-marie.json`), and every entry point (start, step, finalize, offline, urgent handoff) pins the run's
+  locale.
+- **Integrity**: `AgentRunner::stripCodes` removes rule ids, rule-set ids (`ct-iodinated` / `mri-safety`, with or
+  without version, `@v1`), tool names and model ids from the answer and list fields in every language; the removed
+  codes are listed in the trace ("Technical codes removed from the answer").
+- **Staff case page poll**: `usePoll(8000, { except: ['evidence', 'protocols', 'messages', 'ruleset'] })`, with those
+  props lazy on the server (not computed during the poll). Seeded worked example: 64.8 KB → 39.2 KB per poll (−39 %);
+  each Marie answer adds ~3.5 KB of chat payload that is no longer re-sent every 8 s. Case, actions, blockers, urgent
+  alerts, facts and timeline still refresh every poll; actions redirect back with a full reload.
+
+Spend for these blocks: ≈ US$ 1.47 upper bound (before, smoke, two after runs).
+
 ## AfterSign extraction (live, 8 synthetic reports)
 First run 4/8 → after a display fix 8/8. The four "failures" were the interval format only ("in 6 months" instead of
 "6 months"); content was correct. Fix: deterministic normalization of the displayed interval (still a substring of the

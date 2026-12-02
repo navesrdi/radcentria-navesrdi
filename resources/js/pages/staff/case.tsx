@@ -77,7 +77,9 @@ export default function CasePage() {
     const c = p.case;
     const role = auth.user.role;
 
-    usePoll(8000);
+    // Background refresh keeps case, actions, blockers, urgent alerts, facts and timeline fresh; it skips the heavy,
+    // rarely-changing props (evidence catalog, protocol library, rule set, chat history: Marie reloads it herself).
+    usePoll(8000, { except: ['evidence', 'protocols', 'messages', 'ruleset'] });
 
     // Optimistic concurrency: the version this user is working from. Background polling never replaces it silently.
     // The user's own submissions are adopted automatically; anyone else's change must be reviewed before acting.
